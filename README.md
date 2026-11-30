@@ -33,8 +33,10 @@ Web & Application Layer
     ↓  app.py, web/：页面、路由入口、系统启动
 API Layer
     ↓  api/：外部接口、请求编排、响应封装
-Agents Layer
-    ↓  agents/：AI Agent、任务路由、对话流程控制
+Orchestration Layer（LangGraph）
+    ↓  agent_graph/：对话状态、路由、跨回合追问续接
+Domain Layer
+    ↓  agents/<子模块>/：意图理解、事实问答、检索、预约规则、行为分析
 Services Layer
     ↓  services/：业务逻辑、推荐算法、向量处理
 DB Layer
@@ -44,30 +46,42 @@ DB Layer
 ### 调用方向
 
 - Web 层调用 API 层
-- API 层调用 Agents 层或 Services 层
-- Agents 层调用 Services 层
+- 聊天入口 `api/chat_handler_graph.py` 调用 `agent_graph`
+- `agent_graph` 的节点调用 `agents/` 与 `services/` 的领域实现
 - Services 层调用 DB 层
 
 回访提醒在生成问候时会直接读取主持人档期，这是当前代码里的一处例外。
 
-## Agent 设计
+## 对话编排（agent_graph）
 
-### Task Classification Agent
-
-任务分类 Agent 是系统的主调度器，负责分析用户输入、判断任务类型，并把请求分发给合适的专业 Agent。
+对话由一张 LangGraph 状态图驱动，节点按**副作用**拆分：纯状态 / 一次 LLM / 读库 / 写库 / 产生追问。
 
 ```text
-已登录用户输入 → 待分类时先做事实查询 → 未命中再分类 → 预约 / 咨询 / 暂不支持
+START → turn_entry ─┬─(取消)──────────────→ end_turn → END
+                    ├─(接上待答问题)──────→ dispatch
+                    └─(否则) → split → understand → dispatch
+
+dispatch ─┬─ book ───────→ commit_check ─→ commit_ask / commit_lookup / commit_summary / commit_write
+          ├─ consult ────→ dispatch
+          ├─ chat ───────→ dispatch
+          ├─ ask_unclear → dispatch
+          └─ end ────────→ end_turn
 ```
 
-主要职责：
+关键设计：
 
-- 只在待分类状态下拦截事实问题，查完回到待分类
-- 判断预约、咨询，以及暂不支持的支付、统计和其他问题
-- 为每个登录用户维护独立对话状态
-- 预约或咨询进行中时，把后续输入留在当前 Agent
+- **先接答案，再分类。** 每次追问都会记成一条"待答问题"（`source` / `original_question` / `known` / `missing` / `expected`）。下一句进来先尝试归位，接上了就直接回到原业务节点，不再过分类。
+- **两层澄清。** 语义层（听不懂你想干嘛）由 `ask_unclear` 负责；执行层（知道你要干嘛但缺人数/时间）由 `consult` / `commit_ask` 自己负责 —— 归类拿不到各业务的必填项，这一层必须业务自己判。
+- **跨回合不用 interrupt。** 一次调用跑到 `END` 就结束，下次从 `START` 进，状态由 checkpointer 按 `thread_id` 恢复。
+- **只有一个写库点。** `commit_write`，其余节点都不写数据库。
 
-### Consultation Agent
+详见 [`agent_graph/README.md`](./agent_graph/README.md) 与 [`docs/agent-graph-migration.md`](./docs/agent-graph-migration.md)。
+
+## 领域能力
+
+图里的节点只做编排，具体能力都在 `agents/` 的子模块里。
+
+### 咨询与知识问答
 
 咨询 Agent 负责知识问答场景，使用 RAG 流程从知识库中检索相关内容，再结合大模型生成回答。
 
@@ -82,7 +96,7 @@ DB Layer
 - 生成自然语言回答
 - 回答结束后回到待分类
 
-### Appointment Agent
+### 预约规则与档期匹配
 
 预约 Agent 负责预约相关流程，包括解析用户输入、校验游戏和主持类型、匹配主持人、生成确认消息等。
 
@@ -100,7 +114,7 @@ DB Layer
 - 信息不全时追问，并保留已经收集的槽位
 - 预约写入成功后附上天气说明，然后回到待分类
 
-### User Behavior Agent
+### 用户行为分析
 
 用户行为 Agent 更偏向后台智能分析，不完全依赖用户显式请求。它会根据交互记录、预约历史和偏好数据分析用户行为，为后续推荐提供依据。
 
@@ -115,9 +129,9 @@ DB Layer
 - 在营业时间内查找该主持人的空闲时段
 - 生成回访问候。页面和接口都只看当前登录用户
 
-### Factual Reply
+### 事实问答
 
-事实回复不是第六个分类标签。归类机器人在调用分类模型之前，用规则判断这句话能不能直接查库回答。
+事实回复不是第六个分类标签。图在调用分类模型之前，用规则判断这句话能不能直接查库回答。
 
 ```text
 待分类 → 事实问题 → 读取档期 / 主持人 / 游戏 / 我的预约 → 直接回复 → 回到待分类
@@ -162,7 +176,7 @@ Agent 负责智能流程，Service 负责业务逻辑，Repository 负责数据�
 ## 技术栈
 
 - **后端框架**：FastAPI、Uvicorn
-- **AI 框架**：LangChain
+- **AI 框架**：LangChain、LangGraph（对话编排 + checkpointer）
 - **大模型接入**：兼容 OpenAI 格式的模型提供商，例如 Qwen、DeepSeek、Zhipu、OpenAI、Azure OpenAI
 - **向量检索**：FAISS
 - **数据库**：SQLite、SQLAlchemy
@@ -178,22 +192,23 @@ Agent 负责智能流程，Service 负责业务逻辑，Repository 负责数据�
 
 ```text
 Smart appointment AI agent/
-├── agents/                         # 多 Agent 智能层
-│   ├── task_classification_agent.py # 任务分类与主路由
-│   ├── consultant_agent.py          # RAG 咨询 Agent
-│   ├── appointment_agent.py         # 智能预约 Agent
-│   ├── user_behavior_agent.py       # 用户行为分析 Agent
-│   ├── factual/                     # 分类前的档期、主持人和游戏查询
-│   ├── task_classification/         # 意图识别、状态管理、路由逻辑
+├── agent_graph/                    # 对话编排（LangGraph StateGraph）
+│   ├── graph.py                     # 节点接线 + checkpointer
+│   ├── state.py                     # 三层状态契约
+│   ├── pending.py                   # 待答问题的生命周期
+│   ├── nlu.py                       # 拆句 / 意图理解 / JSON 容错
+│   ├── ports.py                     # 外部依赖端口 + 工厂
+│   ├── nodes/                       # entry / classify / booking / consult / commit / finish
+│   └── examples/live_chat.py        # 真依赖验证脚本
+├── agents/                         # 领域实现（不含编排）
+│   ├── user_behavior_agent.py       # 用户行为分析 agent
+│   ├── factual/                     # 档期、主持人和游戏的事实问答
 │   ├── consultant/                  # 知识检索、提示词、回答生成
 │   ├── appointment/                 # 预约解析、主持人匹配、消息构建
 │   └── user_behavior/               # 行为记录、偏好管理、模式分析
 ├── api/                             # API 编排层
 │   ├── auth.py                      # 注册、登录、退出、当前用户
-│   ├── appointment.py               # 预约接口
-│   ├── consultation.py              # 咨询接口
-│   ├── task.py                      # 任务分类接口
-│   ├── chat_handler.py              # 按用户隔离的流式聊天
+│   ├── chat_handler_graph.py        # 按用户隔离的流式聊天（走 agent_graph）
 │   ├── host.py                      # 主持人管理接口
 │   ├── knowledge.py                 # 知识库管理接口
 │   └── user_behavior_analysis.py    # 当前用户的行为分析接口
@@ -331,8 +346,10 @@ pytest
 运行单个测试文件：
 
 ```bash
-pytest tests/test_factual_replies.py
+pytest tests/test_agent_graph.py
 ```
+
+当前基线：**62 passed / 0 failed**。
 
 ## 主要页面
 
@@ -353,7 +370,7 @@ pytest tests/test_factual_replies.py
 
 ### 更完整的多 Agent 协作
 
-- 增加 Agent 之间的直接通信，减少所有任务都经过归类机器人转发。
+- 让编排层暴露事件流，前端可以按节点展示处理进度。
 - 补上定时推荐任务里的实际生成逻辑，并让回访可以主动送到用户。
 - 把预约、推荐、咨询之间的上下文记忆保存下来。当前每个用户的对话状态只放在进程内存中，重启后槽位会清空。
 

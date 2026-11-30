@@ -13,8 +13,8 @@ from config.time_config import time_config
 
 ASK_TIME = "[REPLY][归类机器人]请问要查哪一天、几点？"
 ASK_HOST = "[REPLY][归类机器人]请问要查哪一位主持人？"
-UNKNOWN_HOST = "[REPLY][归类机器人]没有找到这位主持人。"
-UNKNOWN_GAME = "[REPLY][归类机器人]目录里没有这款游戏，我不能确定人数或时长。"
+UNKNOWN_HOST = "[REPLY][归类机器人]抱歉，没有找到这位主持人。"
+UNKNOWN_GAME = "[REPLY][归类机器人]抱歉，目录里没有这款游戏，我不能确定人数或时长。"
 
 
 def _reply(text: str) -> str:

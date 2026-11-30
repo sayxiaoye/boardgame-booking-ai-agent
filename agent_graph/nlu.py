@@ -1,0 +1,133 @@
+"""NLU：拆句 + 逐片段理解 + 检索查询拼装。
+
+最初这三个纯函数放在 `agents/task_classification/sentence_flow.py` 里，
+迁移时直接 import 复用。现在旧模块已删除，它们归这里 —— 只有一份实现。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, List, Optional
+
+from langchain_core.prompts import ChatPromptTemplate
+
+SLOT_FIELDS = ("game", "player_count", "start_time", "duration", "host_type", "host_name")
+
+BOOKING_INTENTS = {
+    "slot",
+    "cancel",
+    "agree_host",
+    "reject_host",
+    "agree_summary",
+    "reject_summary",
+}
+INTENTS = BOOKING_INTENTS | {"question", "status", "chitchat", "unclear"}
+
+SYSTEM_PROMPT = (
+    "你是桌游预约系统的意图理解和歧义判断。"
+    "只输出一个 JSON 对象，不要输出解释。"
+    "intent 只能是 question、slot、status、chitchat、cancel、agree_host、"
+    "reject_host、agree_summary、reject_summary、unclear 之一。"
+    "clear 为 true 或 false。不明确时 clear 为 false，ask 只追问缺少的那一项。"
+    "understood 是结合上下文后的完整意思。"
+    "source 用 db、kb 或 both：档期、档案、人数、时长用 db，玩法、收费、地址用 kb。"
+    "slots 只放这次明确说出的 game、player_count、start_time、duration、host_type、host_name。"
+    "question_time、question_game、question_host 只属于这一问，不能写进 slots。"
+    "question_host 只填用户这一问点出的真人姓名；问谁有空或只说「主持人」时必须为 null。"
+    "无法判断时 intent 为 unclear 且 clear 为 false。"
+)
+
+_FRAGMENT_SPLIT = re.compile(r"[。！？?!；;\n]+")
+
+
+def split_fragments(text: str) -> List[str]:
+    """只按句末标点切开，不决定交给谁。"""
+    parts = [part.strip() for part in _FRAGMENT_SPLIT.split(text or "") if part.strip()]
+    return parts or [""]
+
+
+def parse_model_output(content: str) -> Dict[str, Any]:
+    """解析模型输出。解析不了就当作"不明确"，不用词表猜意图。"""
+    text = (content or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?", "", text).strip()
+        text = re.sub(r"```$", "", text).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        return {}
+    try:
+        data = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    intent = data.get("intent")
+    if intent not in INTENTS or not isinstance(data.get("clear"), bool):
+        return {}
+    if intent == "unclear":
+        data["clear"] = False
+    return data
+
+
+def build_chain(llm: Any):
+    prompt = ChatPromptTemplate.from_messages([("system", SYSTEM_PROMPT), ("human", "{payload}")])
+    return prompt | llm
+
+
+def payload_for(
+    fragment: str,
+    draft: Dict[str, Any],
+    recent: List[Dict[str, str]],
+    pending_text: Optional[str],
+) -> str:
+    return json.dumps(
+        {
+            "fragment": fragment,
+            "draft": {k: draft.get(k) for k in SLOT_FIELDS},
+            "clarification": pending_text,
+            "recent": recent[-4:],
+        },
+        ensure_ascii=False,
+    )
+
+
+async def understand(
+    chain: Any,
+    fragment: str,
+    draft: Dict[str, Any],
+    recent: Optional[List[Dict[str, str]]] = None,
+    pending_text: Optional[str] = None,
+) -> Dict[str, Any]:
+    """一个片段 → 一条结构化理解结果。"""
+    message = await chain.ainvoke({"payload": payload_for(fragment, draft, recent or [], pending_text)})
+    content = message.content if isinstance(getattr(message, "content", None), str) else str(message)
+    data = parse_model_output(content)
+    if not data:
+        return {"intent": "unclear", "clear": False, "ask": "请再说清楚一点。", "fragment": fragment}
+    data["fragment"] = fragment
+    if not data.get("clear"):
+        data["ask"] = data.get("ask") or "请再说清楚一点。"
+    return data
+
+
+def build_query(original: str, draft: Dict[str, Any], item: Dict[str, Any]) -> str:
+    """把"原问题 + 已知槽位"拼成检索查询。
+
+    单说一句「下午3点」时，原始问题「谁有空」会丢，所以两边都带上。
+    """
+    parts = [original]
+    when = item.get("question_time") or draft.get("start_time") or ""
+    if when and str(when) not in original:
+        parts.append(str(when))
+    host = item.get("question_host") or ""
+    if host and str(host) not in original:
+        parts.append(str(host))
+    count = draft.get("player_count")
+    if count and str(count) not in original:
+        parts.append(f"{count}人")
+    game = item.get("question_game") or draft.get("game") or ""
+    if game and str(game) not in original:
+        parts.append(str(game))
+    return " ".join(p for p in parts if p)

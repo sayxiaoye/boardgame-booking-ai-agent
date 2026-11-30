@@ -1,5 +1,11 @@
 # 归类、预约、咨询流程
 
+> **实现状态（已更新）**：对话编排已落地为 `agent_graph/`（LangGraph StateGraph）。
+> 本文与最终实现的差异（如 `book_*` 合并成一个节点、`commit` 拆成 check/lookup/summary/write、
+> `clarification` 字符串改为 `pending` 对象、跨回合改用 checkpointer 而非同轮循环）
+> 见 [`agent-graph-migration.md`](./agent-graph-migration.md)。
+> 本文保留为设计底稿。
+
 > 来源：`architecture .jpg` 的前三栏，作为讨论起点。  
 > 范围：预约机器人、归类机器人、咨询机器人。用户行为机器人不在本文。  
 > 工作方式：分析和修改以本文为准。当前系统代码只用于最初把图整理出来；后续讨论不要求每轮回去对照代码。代码里已有的做法若与本文冲突，不自动视为正确答案。  

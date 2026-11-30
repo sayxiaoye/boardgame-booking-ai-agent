@@ -8,7 +8,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from api.auth import require_login
-from api.chat_handler import ProcessUserInput_stream
+from api.chat_handler_graph import ProcessUserInput_stream
 import logging
 
 # 创建logger实例

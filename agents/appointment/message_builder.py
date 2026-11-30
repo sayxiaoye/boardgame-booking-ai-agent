@@ -18,6 +18,7 @@ def is_status_question(text: str) -> bool:
     markers = (
         "预约状态", "当前预约", "我的预约", "预约进度",
         "查预约", "预约了吗", "约了什么", "有没有预约", "约好了吗",
+        "我约到哪了", "约到哪了",
     )
     return any(item in normalized for item in markers)
 
@@ -105,6 +106,24 @@ class MessageBuilder:
                 return f"\n机器人：抱歉，{host_name}在这个时段没空，也没有同类型的主持人能顶上。请换个时间，或改主持类型。\n"
             return f"\n机器人：抱歉，没有找到名为「{host_name}」的主持人。请确认姓名，或改由我们按类型安排。\n"
         return "\n机器人：抱歉，这个时段没有合适的主持人空闲。请换个时间，或改成自助（如果这款游戏允许）。\n"
+
+    def create_booking_summary(self, appointment_history: Dict[str, Any]) -> str:
+        """落单前的确认摘要（等用户回复"确认"才真正写入）。"""
+        game = appointment_history.get("game") or "桌游"
+        players = appointment_history.get("player_count") or "-"
+        start_time = appointment_history.get("start_time") or "-"
+        duration = appointment_history.get("duration") or "-"
+        note = "（已按建议时长）" if appointment_history.get("duration_defaulted") else ""
+        if appointment_history.get("host_type") == "self_play":
+            host = "自助，不安排主持"
+        else:
+            host = appointment_history.get("host_name") or (
+                host_type_label(appointment_history.get("host_type")) or "暂未指定"
+            )
+        return (
+            f"请确认预约：《{game}》，{players}人，{start_time}，时长{duration}{note}，"
+            f"主持：{host}。回复「确认」我就为您锁定。"
+        )
 
     def create_missing_info_questions(self, missing_info: List[str], appointment_history: Dict[str, Any] = None) -> str:
         questions = [self.missing_info_prompts.get(field, f"请补充{field}") for field in missing_info]

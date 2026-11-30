@@ -154,6 +154,23 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             
             return [self._preference_to_dict(preference) for preference in preferences]
 
+    def delete_user_preference(self, user_id: str, preference_type: str) -> bool:
+        """删除某类偏好。
+
+        `preference_value` 是 NOT NULL，所以"清除偏好"不能写 None —— 必须删行。
+        旧实现写 None，被数据库拒绝，`clear_all_preferences()` 一直是空操作。
+        """
+        with self.session_manager.session_scope() as session:
+            deleted = (
+                session.query(UserPreference)
+                .filter(
+                    UserPreference.user_id == user_id,
+                    UserPreference.preference_type == preference_type,
+                )
+                .delete(synchronize_session=False)
+            )
+            return bool(deleted)
+
     def get_top_preferences(self, user_id: str, preference_type: str, limit: int = 5) -> List[Dict[str, Any]]:
         """
         获取用户特定类型的高置信度偏好

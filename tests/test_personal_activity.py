@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 os.environ["SKIP_SYSTEM_INIT"] = "1"
 
 from agents.appointment.appointment_database import AppointmentDatabase
-from agents.appointment_agent import AppointmentAgent
 from agents.consultant.consultation_processor import ConsultationProcessor
 from db.base.session_manager import SessionManager
 from db.models import User, UserBehavior, UserPreference
@@ -67,12 +66,8 @@ def test_saved_appointment_behavior_and_preferences_belong_to_that_user(tmp_path
     )
     assert service.get_user_preferences("16") == []
 
-    agent = AppointmentAgent.__new__(AppointmentAgent)
-    agent.user_id = "15"
-    agent.appointment_database = database
-    assert agent._latest_saved_appointment()["game"] == "血染钟楼"
-    agent.user_id = "16"
-    assert agent._latest_saved_appointment() is None
+    # 「最近一次已确认」同样按用户隔离：16 查不到 15 的预约
+    assert service.get_user_behaviors("16", action_type="appointment") == []
 
 
 def test_consultation_record_uses_current_user(monkeypatch):
@@ -94,12 +89,12 @@ def test_consultation_record_uses_current_user(monkeypatch):
 
 
 def test_anonymous_chat_is_rejected_before_agent_and_writes_nothing(client, monkeypatch):
-    import api.chat_handler as chat_handler
+    import api.chat_handler_graph as chat_handler
 
-    def forbidden(user_id):
+    async def forbidden(user_id):
         raise AssertionError("未登录不应创建 Agent")
 
-    monkeypatch.setattr(chat_handler, "build_task_agent", forbidden)
+    monkeypatch.setattr(chat_handler, "get_chat_app", forbidden)
     before = _behavior_count()
     response = client.post("/chat/stream", json={"message": "我想预约"})
     assert response.status_code == 401
@@ -116,39 +111,37 @@ def test_public_pages_do_not_require_login_or_write_behavior(client):
 
 
 def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
-    import api.chat_handler as chat_handler
+    import api.chat_handler_graph as chat_handler
 
     names = ["path-user-a", "path-user-b"]
+    seen = {}
     try:
-        chat_handler.reset_task_agents()
+        chat_handler.reset_conversations()
 
-        def build(user_id):
-            class Appointment:
-                def __init__(self):
-                    self.user_id = str(user_id)
-                    self.appointment_history = {}
-                    self.appointment_database = AppointmentDatabase(user_id=str(user_id))
+        class FakeApp:
+            """替身图：只记录是哪个用户发的哪句话，用来验证按用户隔离。"""
 
-            class Task:
-                def __init__(self):
-                    self.appointment_agent = Appointment()
+            def __init__(self, user_id):
+                self.user_id = str(user_id)
 
-                async def classify_task_stream(self, text):
-                    self.appointment_agent.appointment_history["utterance"] = text
-                    if text.startswith("完成预约:"):
-                        game = text.split(":", 1)[1]
-                        self.appointment_agent.appointment_database.save_appointment(
-                            None,
-                            datetime(2026, 11, 24, 13, 0),
-                            datetime(2026, 11, 24, 14, 30),
-                            {"game": game, "host_type": "pro_host", "player_count": 4},
-                            f"session-{user_id}",
-                        )
-                    yield "ok"
+            async def ainvoke(self, payload, config):
+                text = payload["user_input"]
+                seen[self.user_id] = text
+                if text.startswith("完成预约:"):
+                    game = text.split(":", 1)[1]
+                    AppointmentDatabase(user_id=self.user_id).save_appointment(
+                        None,
+                        datetime(2026, 11, 24, 13, 0),
+                        datetime(2026, 11, 24, 14, 30),
+                        {"game": game, "host_type": "pro_host", "player_count": 4},
+                        f"session-{self.user_id}",
+                    )
+                return {"replies": ["ok"]}
 
-            return Task()
+        async def fake_get_app(user_id):
+            return FakeApp(user_id)
 
-        monkeypatch.setattr(chat_handler, "build_task_agent", build)
+        monkeypatch.setattr(chat_handler, "get_chat_app", fake_get_app)
         other = TestClient(client.app)
         client.post(
             "/api/auth/register",
@@ -167,8 +160,8 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
                 user.username: str(user.id)
                 for user in session.query(User).filter(User.username.in_(names))
             }
-        assert chat_handler._agents[id_by_name[names[0]]].appointment_agent.appointment_history["utterance"] == "未完成预约甲"
-        assert chat_handler._agents[id_by_name[names[1]]].appointment_agent.appointment_history["utterance"] == "未完成预约乙"
+        assert seen[id_by_name[names[0]]] == "未完成预约甲"
+        assert seen[id_by_name[names[1]]] == "未完成预约乙"
 
         legacy = UserBehaviorService().record_behavior(
             user_id="default_user",
@@ -196,7 +189,7 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
         assert client.get("/api/auth/me").json() == {"authenticated": False}
         assert client.get("/api/user-behavior/analysis").status_code == 401
     finally:
-        chat_handler.reset_task_agents()
+        chat_handler.reset_conversations()
         _cleanup(names)
         manager = SessionManager()
         with manager.session_scope() as session:

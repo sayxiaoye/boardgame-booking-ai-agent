@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  .wrap { width: 800px; font-size: 13px; line-height: 1.5; }
+  h2 { font-size: 15px; margin: 0 0 4px; font-weight: 650; letter-spacing: .02em; }
+  h2:not(:first-child) { margin-top: 22px; }
+  .sub { color: var(--muted-foreground); font-size: 12px; margin-bottom: 12px; }
+
+  .node {
+    display: inline-block;
+    border: 1px solid var(--border);
+    background: var(--card);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .node.entry { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .node.pure { border-style: dashed; }
+  .node.io { border-radius: 14px; }
+  .node.dim { color: var(--muted-foreground); }
+  .node.warn { border-color: var(--accent); }
+
+  .row { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: nowrap; }
+  .row.left { justify-content: flex-start; }
+  .arrow { color: var(--muted-foreground); font-size: 12px; }
+  .v { text-align: center; color: var(--muted-foreground); font-size: 11px; height: 20px; line-height: 20px; }
+  .lbl { color: var(--muted-foreground); font-size: 10.5px; }
+  .spacer { height: 6px; }
+
+  .band {
+    border-left: 3px solid var(--border);
+    padding: 6px 0 6px 12px;
+    margin: 8px 0;
+  }
+  .band .cap { color: var(--muted-foreground); font-size: 10.5px; margin-bottom: 4px; letter-spacing: .06em; }
+
+  .split2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: center; }
+
+  table { border-collapse: collapse; font-size: 11.5px; width: 100%; }
+  th, td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--card); font-weight: 600; }
+  code { font-family: ui-monospace, monospace; font-size: 11px; opacity: .9; }
+  .note { color: var(--muted-foreground); font-size: 11px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h2>agent_graph 主流程</h2>
+  <div class="sub">14 个节点。拆法不是"一个 if 一个节点"，而是<b>按副作用拆</b>：纯状态 / 读库 / 写库 / 追问 各成一块。</div>
+
+  <div class="row"><span class="node io dim">START</span></div>
+  <div class="v">↓</div>
+  <div class="row"><span class="node entry">turn_entry</span><span class="lbl">① 先接 pending 的答案　② 才决定要不要分类</span></div>
+
+  <div class="v">↓ 三个出口</div>
+  <div class="split2">
+    <div>
+      <div class="lbl">说了"算了"</div>
+      <div class="row"><span class="node dim">end_turn</span></div>
+    </div>
+    <div>
+      <div class="lbl">是答案 / 不是答案</div>
+      <div class="row">
+        <span class="node warn">dispatch 直达</span><span class="arrow">／</span>
+        <span class="node">split</span><span class="arrow">→</span><span class="node">understand</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="v">↘　　　　　　　　↙</div>
+  <div class="row"><span class="node entry">dispatch</span><span class="lbl">片段循环入口（cursor 走完本句）</span></div>
+  <div class="v">↓ 按 item.intent</div>
+
+  <div class="row"><span class="node warn">book</span><span class="node">consult</span><span class="node">chat</span><span class="node">ask_unclear</span></div>
+  <div class="v">book → commit_check　｜　其余三个 → dispatch</div>
+
+  <div class="band">
+    <div class="cap">commit 带 —— 片段走完才落单</div>
+    <div class="row">
+      <span class="node pure">commit_check</span><span class="arrow">→</span>
+      <span class="lbl">ask / lookup / write / end</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="row">
+      <span class="node">commit_ask</span><span class="arrow">·</span>
+      <span class="node">commit_lookup</span><span class="arrow">→</span>
+      <span class="node">commit_summary</span><span class="arrow">·</span>
+      <span class="node">commit_write</span>
+    </div>
+    <div class="note">commit_lookup 只读库（查档期）；commit_write 是唯一写库的节点；commit_check 不产生任何副作用。</div>
+  </div>
+
+  <div class="row"><span class="node">end_turn</span><span class="arrow">→</span><span class="node io dim">END</span></div>
+
+  <h2>pending 的生命周期</h2>
+  <div class="sub">只有三种操作会动它：resolve / cancel / expire。"每回合顺手清理一下"是旧代码丢上下文的那一下。</div>
+
+  <div class="row left">
+    <span class="node">业务节点发现缺槽</span><span class="arrow">→</span>
+    <span class="node warn">new_pending</span><span class="arrow">→</span>
+    <span class="node">追问 + END</span>
+  </div>
+  <div class="v">↓ 用户下一句</div>
+  <div class="row left">
+    <span class="node entry">turn_entry</span><span class="arrow">→</span>
+    <span class="node">是答案 → resolve</span><span class="arrow">·</span>
+    <span class="node">是新问题 → 保留</span><span class="arrow">·</span>
+    <span class="node">"算了" → 清空</span>
+  </div>
+
+  <h2>状态放哪 &amp; 怎么活过重启</h2>
+  <table>
+    <tr><th>层</th><th>字段</th><th>规则</th></tr>
+    <tr><td>session</td><td><code>pending · draft · booking · last_saved · turn_no · history</code></td><td>跨回合存活，只有显式 resolve/cancel/expire 能改</td></tr>
+    <tr><td>turn</td><td><code>items · cursor · replies · ask · thoughts</code></td><td>每回合重建，任何节点可覆盖</td></tr>
+    <tr><td>derived</td><td><code>missing_slots</code>、谁有空</td><td>不落盘，每回合现算</td></tr>
+  </table>
+  <div class="note">
+    持久化：<code>thread_id = conv-&lt;user&gt;-&lt;conversation&gt;</code> + <code>AsyncSqliteSaver</code>。
+    跨轮追问<b>不用 interrupt</b> —— 一次 invoke 跑到 END，下次从 START 进，状态由 checkpointer 复原。
+  </div>
+
+</div>
+</body>
+</html>

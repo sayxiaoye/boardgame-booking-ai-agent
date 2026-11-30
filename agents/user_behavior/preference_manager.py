@@ -155,8 +155,17 @@ class PreferenceManager:
             return {}
 
     def clear_preference(self, user_id: str, preference_type: str):
+        """清除某类偏好。
+
+        不能把 None 写进 preference_value（NOT NULL），必须删行。
+        """
         try:
-            self.behavior_db.update_user_preference(user_id, preference_type, None)
+            repo = self.behavior_db
+            delete = getattr(repo, "delete_user_preference", None)
+            if callable(delete):
+                delete(user_id, preference_type)
+            else:
+                repo.update_user_preference(user_id, preference_type, "")
             self.logger.info(f"清除偏好: {preference_type}")
         except Exception as e:
             self.logger.error(f"清除偏好失败: {str(e)}")

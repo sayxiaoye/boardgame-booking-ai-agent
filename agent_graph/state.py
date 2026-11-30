@@ -1,0 +1,77 @@
+"""agent_graph 的状态契约（生产版）。
+
+三层分法，判据只有一句：
+    **下一句用户输入要读到的信息，必须在 session 层；否则它已经丢了。**
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Literal, Optional, TypedDict
+
+Intent = Literal[
+    "slot",
+    "cancel",
+    "agree_host",
+    "reject_host",
+    "agree_summary",
+    "reject_summary",
+    "question",
+    "status",
+    "chitchat",
+    "unclear",
+]
+
+PendingSource = Literal["router", "booking", "consult"]
+Expected = Literal["slot_value", "yes_no", "choice", "free_text"]
+
+
+class PendingQuestion(TypedDict, total=False):
+    """一条"已经问出去、正在等答案"的问题。"""
+
+    id: str
+    source: PendingSource          # 答案回来以后直接回哪个节点
+    fragment_id: str
+    original_question: str         # 补全后的原问题，业务节点靠它"想起来刚才在干嘛"
+    known: Dict[str, Any]          # 问的时候已经确定的事实
+    missing: List[str]             # 还缺什么
+    expected: Expected             # 这句该按什么解析
+    asked_turn: int
+    text: str                      # 已发出的追问文案
+    source_detail: Optional[str]   # 咨询细分：db / kb / both
+
+
+class Booking(TypedDict, total=False):
+    """预约草稿的流程标记（槽值本身在 State.draft）。"""
+
+    recommended_host: Optional[Dict[str, Any]]
+    original_host: Optional[Dict[str, Any]]
+    awaiting_confirmation: bool           # 等用户确认"换主持人"
+    awaiting_summary_confirmation: bool   # 等用户确认整张预约摘要
+    has_show_summary: bool
+    recommendation_declined: bool
+
+
+class State(TypedDict, total=False):
+    # ---------------- session 层：跨回合 ----------------
+    session_id: str
+    user_id: str
+    pending: Dict[str, PendingQuestion]
+    draft: Dict[str, Any]        # 预约槽位 + game_id + duration_defaulted
+    booking: Booking
+    last_saved: Dict[str, Any]   # 最近一次成功落单，供"查进度"用
+    turn_no: int
+    history: List[Dict[str, str]]  # 最近几轮 (user, reply)，只做指代消解的辅助线索
+
+    # ---------------- turn 层：每回合重建 ----------------
+    user_input: str
+    fragments: List[str]
+    items: List[Dict[str, Any]]
+    cursor: int
+    replies: List[str]
+    thoughts: List[str]          # [THOUGHT] 行，前端会淡色显示
+    ask: str
+    touched_booking: bool
+    recheck_text: str
+    agreed_summary: bool
+    changed_slots: bool
+    cancelled: bool

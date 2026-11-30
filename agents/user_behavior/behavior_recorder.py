@@ -118,39 +118,39 @@ class BehaviorRecorder:
             user_id=user_id,
         )
     
-    def get_user_behaviors(self, action_type: str = None, 
+    def get_user_behaviors(self, user_id: str, action_type: str = None,
                           days_back: int = 30) -> List[Dict[str, Any]]:
-        """
-        获取用户行为记录
-        
-        Args:
-            action_type: 行为类型过滤，None表示获取所有类型
-            days_back: 获取多少天内的记录
-            
-        Returns:
-            List[Dict]: 行为记录列表
+        """获取某个用户的行为记录。
+
+        `user_id` 是必填的 —— 旧版本漏了它，调用仓储时必然 TypeError，
+        然后被 except 吞掉返回 []，表现为"记录明明写进去了却查不到"。
         """
         try:
-            return self.behavior_db.get_user_behaviors(
-                action_type=action_type,
-                days_back=days_back
-            )
+            if self.behavior_service:
+                return self.behavior_service.get_user_behaviors(
+                    user_id, action_type=action_type, days_back=days_back
+                )
+            return self.behavior_db.get_user_behaviors(user_id, action_type, days_back)
         except Exception as e:
             self.logger.error(f"获取用户行为记录失败: {str(e)}")
             return []
-    
-    def get_behavior_statistics(self, days_back: int = 30) -> Dict[str, Any]:
-        """
-        获取行为统计信息
-        
-        Args:
-            days_back: 统计天数
-            
-        Returns:
-            Dict: 统计信息
-        """
+
+    def get_recent_behaviors(self, user_id: str, limit: int = 10) -> List[Dict[str, Any]]:
+        """最近 N 条行为，按时间倒序。"""
         try:
-            return self.behavior_db.get_user_statistics(days_back=days_back)
+            if self.behavior_service:
+                return self.behavior_service.user_behavior_repo.get_recent_behaviors(user_id, limit)
+            return self.behavior_db.get_recent_behaviors(user_id, limit)
+        except Exception as e:
+            self.logger.error(f"获取最近行为失败: {str(e)}")
+            return []
+
+    def get_behavior_statistics(self, user_id: str, days_back: int = 30) -> Dict[str, Any]:
+        """某个用户的统计信息。"""
+        try:
+            if self.behavior_service:
+                return self.behavior_service.user_behavior_repo.get_user_statistics(user_id, days_back)
+            return self.behavior_db.get_user_statistics(user_id, days_back)
         except Exception as e:
             self.logger.error(f"获取行为统计失败: {str(e)}")
             return {}

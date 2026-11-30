@@ -1,0 +1,96 @@
+"""所有外部依赖的端口 + 一个把现有类接进来的工厂。
+
+这是"旧世界"和"新图"之间唯一的接触面。
+以后想换模型、换库、换检索，只改这里。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Optional
+
+
+@dataclass
+class Deps:
+    llm: Any
+    factual: Optional[Any] = None        # FactualResponder：档期/档案（读库）
+    consultant: Optional[Any] = None     # ConsultationProcessor：知识库 RAG
+    catalog: Optional[Any] = None        # GameCatalogService
+    host_finder: Optional[Any] = None    # HostFinder
+    database: Optional[Any] = None       # AppointmentDatabase（落单）
+    message_builder: Optional[Any] = None
+    processor: Optional[Any] = None      # AppointmentProcessor：槽位校验规则
+    weather: Optional[Any] = None        # WeatherMCPTool
+    time_parser: Optional[Any] = None    # "周六下午3点" → "2026-11-28 15:00"
+
+
+def build_live_deps(
+    user_id: Any,
+    session_id: str,
+    llm: Any = None,
+    db_path: Optional[str] = None,
+    knowledge: bool = True,
+) -> Deps:
+    """用仓库里现有的类组装真实依赖。**不需要重写任何领域逻辑。**"""
+    from config.model_provider import create_chat_model
+
+    from agents.appointment.appointment_database import AppointmentDatabase
+    from agents.appointment.appointment_processor import AppointmentProcessor, WeatherMCPTool
+    from agents.appointment.host_finder import HostFinder
+    from agents.appointment.input_parser import InputParser
+    from agents.appointment.message_builder import MessageBuilder
+    from agents.factual.responder import FactualResponder
+    from services.game_catalog_service import GameCatalogService
+
+    llm = llm or create_chat_model(temperature=0)
+    message_builder = MessageBuilder()
+    host_finder = HostFinder()
+    catalog = GameCatalogService()
+    database = AppointmentDatabase(user_id=None if user_id is None else str(user_id), db_path=db_path)
+    input_parser = InputParser(llm)
+
+    processor = AppointmentProcessor(
+        input_parser,
+        host_finder,
+        message_builder,
+        database,
+        llm,
+        catalog=catalog,
+    )
+
+    consultant = None
+    if knowledge:
+        from agents.consultant.consultation_classifier import ConsultationClassifier
+        from agents.consultant.consultation_processor import ConsultationProcessor
+        from agents.consultant.knowledge_retriever import KnowledgeRetriever
+        from agents.consultant.response_generator import ResponseGenerator
+
+        consultant = ConsultationProcessor(
+            KnowledgeRetriever(),
+            ConsultationClassifier(llm),
+            ResponseGenerator(llm),
+            user_id=None if user_id is None else str(user_id),
+        )
+
+    def _time_parser(text: str):
+        """复用 factual 层已有的时间解析（内部只有一次 LLM 调用）。"""
+        from agents.factual.time_parse import parse_moment
+        from config.time_config import time_config
+
+        try:
+            dt = parse_moment(text, llm)
+        except Exception:
+            return None
+        return time_config.format_datetime(dt) if dt else None
+
+    return Deps(
+        llm=llm,
+        factual=FactualResponder(),
+        consultant=consultant,
+        catalog=catalog,
+        host_finder=host_finder,
+        database=database,
+        message_builder=message_builder,
+        processor=processor,
+        weather=WeatherMCPTool(),
+    )

@@ -12,9 +12,7 @@ from .input_parser import InputParser
 from .host_finder import HostFinder
 from .message_builder import MessageBuilder
 from .appointment_database import AppointmentDatabase
-from langchain.agents import AgentExecutor, create_openai_tools_agent
 from langchain.tools import BaseTool
-from langchain_core.prompts import ChatPromptTemplate
 from config.constants import HostType, host_type_label, is_known, normalize_host_type, parse_player_count
 
 
@@ -75,15 +73,9 @@ class AppointmentProcessor:
         self.host_service = host_service
 
         if self.llm:
+            # 只需要这一个工具：约成后直接调 `_arun` 取天气。
+            # 旧代码在这里还建了一个 AgentExecutor，但从来没被调用过 —— 已删除。
             self.weather_tool = WeatherMCPTool()
-            self.tools = [self.weather_tool]
-            self.agent_prompt = ChatPromptTemplate.from_messages([
-                ("system", "你是一个智能助手，可以获取天气信息并生成个性化的预约成功提示。"),
-                ("human", "{input}"),
-                ("placeholder", "{agent_scratchpad}"),
-            ])
-            self.weather_agent = create_openai_tools_agent(self.llm, self.tools, self.agent_prompt)
-            self.agent_executor = AgentExecutor(agent=self.weather_agent, tools=self.tools, verbose=True)
 
     def requires_host(self, appointment_history: Dict[str, Any]) -> bool:
         return appointment_history.get("host_type") != HostType.SELF_PLAY.value
@@ -221,22 +213,6 @@ class AppointmentProcessor:
             return True
         return False
 
-    async def handle_unrelated_request(self, user_input: str, unrelated_callback, state) -> AsyncGenerator[str, None]:
-        if unrelated_callback:
-            try:
-                yield "[REPLY][预约机器人]和预约信息无关，已交给归类机器人处理\n"
-                result = await unrelated_callback(user_input)
-                if hasattr(result, "__aiter__"):
-                    async for token in result:
-                        yield token
-                else:
-                    yield result
-            except Exception as exc:
-                yield f"[ERROR]处理请求时发生错误: {str(exc)}\n"
-                yield self.message_builder.create_unrelated_message()
-        else:
-            yield self.message_builder.create_unrelated_message()
-
     async def handle_complete_appointment(self, appointment_history: Dict[str, Any],
                                         session_id: str) -> AsyncGenerator[str, None]:
         if appointment_history.get("recommendation_declined"):
@@ -306,8 +282,22 @@ class AppointmentProcessor:
             None, start_time, end_time, appointment_history, session_id
         )
         if success:
-            return self.message_builder.create_self_play_success_message(appointment_history)
+            summary = self.message_builder.create_self_play_success_message(appointment_history)
+            return await self._attach_weather(summary)
         return self.message_builder.create_save_failure_message()
+
+    async def _attach_weather(self, summary: str) -> str:
+        """约成之后只调用一次天气工具，失败不影响已经写入的预约。"""
+        tool = getattr(self, "weather_tool", None)
+        if tool is None:
+            return summary
+        try:
+            weather = await tool._arun("Beijing")
+        except Exception:
+            return summary
+        if not weather:
+            return summary
+        return f"{summary.rstrip()}\n{weather}"
 
     async def _process_successful_appointment(self, host: Dict[str, Any],
                                            appointment_history: Dict[str, Any], session_id: str) -> str:
@@ -321,21 +311,8 @@ class AppointmentProcessor:
             return self.message_builder.create_save_failure_message()
 
         self.appointment_database.update_memory_schedule(host["id"], start_time, end_time)
-        if self.llm and hasattr(self, "agent_executor"):
-            label = host_type_label(appointment_history.get("host_type"))
-            prompt = (
-                "请获取北京今天的天气信息，然后结合天气为用户生成一段温馨的桌游预约成功提示。"
-                f"游戏：{appointment_history.get('game')}，人数：{appointment_history.get('player_count')}，"
-                f"主持人：{host['name']}，主持类型：{label}，专长：{host.get('specialty', '')}。"
-            )
-            try:
-                result = await self.agent_executor.ainvoke({"input": prompt})
-                agent_output = result.get("output", "")
-                summary = self.message_builder.create_appointment_success_message(host, appointment_history).strip()
-                return f"\n{summary}\n{agent_output}\n"
-            except Exception as exc:
-                print(f"Agent调用失败: {exc}")
-        return self.message_builder.create_appointment_success_message(host, appointment_history)
+        summary = self.message_builder.create_appointment_success_message(host, appointment_history)
+        return await self._attach_weather(summary)
 
     async def handle_incomplete_info(self, data: Dict[str, Any], appointment_history: Dict[str, Any]) -> AsyncGenerator[str, None]:
         if appointment_history.get("clarify_question"):

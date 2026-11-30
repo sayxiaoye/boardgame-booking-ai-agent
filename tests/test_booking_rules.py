@@ -163,6 +163,90 @@ def test_self_play_confirmation_does_not_occupy_host(tmp_path):
     assert "卡卡颂" in reply
 
 
+def test_success_paths_call_weather_tool_once_and_not_the_agent(tmp_path):
+    processor = _processor(tmp_path)
+    history = _history()
+    history.update({
+        "game": "卡卡颂",
+        "host_type": "self_play",
+        "player_count": 4,
+        "start_time": "2026-11-24 15:00",
+        "duration": "45分钟",
+    })
+
+    class Tool:
+        def __init__(self, fail=False):
+            self.calls = 0
+            self.fail = fail
+
+        async def _arun(self, city):
+            self.calls += 1
+            if self.fail:
+                raise RuntimeError("weather down")
+            return "晴，25度"
+
+    class AgentSpy:
+        def __init__(self):
+            self.calls = 0
+
+        async def ainvoke(self, payload):
+            self.calls += 1
+            return {"output": "不该走智能体"}
+
+    class Database:
+        def __init__(self):
+            self.saved = None
+
+        def save_appointment(self, host_id, start_time, end_time, appointment_history, session_id):
+            self.saved = host_id
+            return True
+
+        def update_memory_schedule(self, *args):
+            return None
+
+    processor.appointment_database = Database()
+    processor.weather_tool = Tool()
+    processor.agent_executor = AgentSpy()
+
+    async def self_play():
+        return await processor._process_self_play(history, "session")
+
+    self_reply = asyncio.run(self_play())
+    assert processor.weather_tool.calls == 1
+    assert processor.agent_executor.calls == 0
+    assert processor.appointment_database.saved is None
+    assert "卡卡颂" in self_reply and "晴" in self_reply
+
+    hosted = dict(history)
+    hosted["host_type"] = "pro_host"
+    processor.weather_tool = Tool()
+    processor.agent_executor = AgentSpy()
+
+    async def hosted_run():
+        return await processor._process_successful_appointment(
+            {"id": 3, "name": "陈屿"}, hosted, "session"
+        )
+
+    hosted_reply = asyncio.run(hosted_run())
+    assert processor.weather_tool.calls == 1
+    assert processor.agent_executor.calls == 0
+    assert processor.appointment_database.saved == 3
+    assert "陈屿" in hosted_reply and "晴" in hosted_reply
+    assert "不该走智能体" not in hosted_reply
+
+    processor.weather_tool = Tool(fail=True)
+    failed = Database()
+    processor.appointment_database = failed
+
+    async def failed_run():
+        return await processor._process_self_play(history, "session")
+
+    failed_reply = asyncio.run(failed_run())
+    assert failed.saved is None
+    assert "预约成功" in failed_reply
+    assert "晴" not in failed_reply
+
+
 def test_host_type_filter_stays_inside_same_type():
     finder = HostFinder()
     hosts = [
