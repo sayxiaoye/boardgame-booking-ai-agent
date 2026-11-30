@@ -13,7 +13,7 @@ from .host_finder import HostFinder
 from .message_builder import MessageBuilder
 from .appointment_database import AppointmentDatabase
 from langchain.tools import BaseTool
-from config.constants import HostType, host_type_label, is_known, normalize_host_type, parse_player_count
+from config.constants import HostType, host_type_label, is_known, normalize_host_type, parse_player_count, REPLY_BOOKING, THOUGHT_BOOKING
 
 
 class WeatherMCPTool(BaseTool):
@@ -187,6 +187,46 @@ class AppointmentProcessor:
             return False
         return True
 
+    def check_combination(self, appointment_history: Dict[str, Any]) -> Optional[str]:
+        """游戏、人数、主持人三样凑一块能不能约。不自洽时返回一句人话。
+
+        `validate_selection` 只看"用户选的类型"，漏了"点名的人能不能带这款游戏"：
+        恐龙小镇只允许少儿向主持，周宁只做店员/专业 —— 这种组合永远约不成，
+        继续问"选哪种主持"就是把用户往死胡同里引。
+        """
+        if not is_known(appointment_history.get("game")):
+            return None
+        game = self._catalog().resolve_game(appointment_history["game"])
+        if not game:
+            return None
+
+        allowed = game.get("allowed_host_types") or []
+        allowed_labels = "、".join(host_type_label(item) for item in allowed)
+        problems = []
+
+        players = parse_player_count(appointment_history.get("player_count"))
+        if players is not None and not game["min_players"] <= players <= game["max_players"]:
+            problems.append(
+                f"《{game['name']}》适合 {game['min_players']}–{game['max_players']} 人，现在是 {players} 人。"
+            )
+
+        host_type = appointment_history.get("host_type")
+        if host_type and host_type not in allowed:
+            problems.append(f"《{game['name']}》只能由{allowed_labels}带。")
+
+        host_name = appointment_history.get("host_name")
+        if is_known(host_name):
+            host = self._hosts().get_host_by_name(str(host_name))
+            if host:
+                types = [item for item in (host.get("host_types") or []) if item != HostType.SELF_PLAY.value]
+                if types and not set(types) & set(allowed):
+                    labels = "、".join(host_type_label(item) for item in types)
+                    problems.append(f"{host_name}只做{labels}，带不了《{game['name']}》。")
+
+        if not problems:
+            return None
+        return " ".join(problems) + " 换个游戏或换一位主持人，我再帮你看档期。"
+
     def _has_required_fields(self, appointment_history: Dict[str, Any]) -> bool:
         required = ["start_time", "game", "player_count", "duration"]
         if self.requires_host(appointment_history):
@@ -217,7 +257,7 @@ class AppointmentProcessor:
                                         session_id: str) -> AsyncGenerator[str, None]:
         if appointment_history.get("recommendation_declined"):
             reply = self.message_builder.create_recommendation_declined_message(self.llm)
-            yield f"[REPLY][预约机器人]{reply}"
+            yield f"{REPLY_BOOKING}{reply}"
             appointment_history.pop("recommendation_declined", None)
             appointment_history.pop("recommended_host", None)
             appointment_history.pop("original_host", None)
@@ -228,19 +268,19 @@ class AppointmentProcessor:
             host["is_recommendation"] = True
             host["original_host"] = appointment_history.get("original_host")
             reply = await self._process_successful_appointment(host, appointment_history, session_id)
-            yield f"[REPLY][预约机器人]{reply}"
+            yield f"{REPLY_BOOKING}{reply}"
             appointment_history.pop("confirmed_host", None)
             appointment_history.pop("recommended_host", None)
             appointment_history.pop("original_host", None)
             return
 
         if appointment_history.get("awaiting_confirmation"):
-            yield "[REPLY][预约机器人]\n机器人：请明确回复「是」或「不」，我再为您安排。\n"
+            yield f"{REPLY_BOOKING}\n请明确回复「是」或「不」，我再为您安排。\n"
             return
 
         if not self.requires_host(appointment_history):
             reply = await self._process_self_play(appointment_history, session_id)
-            yield f"[REPLY][预约机器人]{reply}"
+            yield f"{REPLY_BOOKING}{reply}"
             return
 
         thought_msgs = []
@@ -257,7 +297,7 @@ class AppointmentProcessor:
             recommendation_msg = self.message_builder.create_host_recommendation_message(
                 host.get("original_host"), host.get("recommended_host"), appointment_history, self.llm
             )
-            yield f"[REPLY][预约机器人]{recommendation_msg}"
+            yield f"{REPLY_BOOKING}{recommendation_msg}"
             appointment_history["recommended_host"] = host.get("recommended_host")
             appointment_history["original_host"] = host.get("original_host")
             appointment_history["awaiting_confirmation"] = True
@@ -266,11 +306,11 @@ class AppointmentProcessor:
 
         if host:
             reply = await self._process_successful_appointment(host, appointment_history, session_id)
-            yield f"[REPLY][预约机器人]{reply}"
+            yield f"{REPLY_BOOKING}{reply}"
             return
 
         reply = self.message_builder.create_appointment_failure_message(host_name)
-        yield f"[REPLY][预约机器人]{reply}"
+        yield f"{REPLY_BOOKING}{reply}"
 
     async def _process_self_play(self, appointment_history: Dict[str, Any], session_id: str) -> str:
         start_time, end_time, _ = self.host_finder.parse_time_and_duration(
@@ -319,8 +359,8 @@ class AppointmentProcessor:
             reply = self.message_builder.create_clarify_message(
                 appointment_history["clarify_question"], appointment_history
             )
-            yield "[THOUGHT][预约机器人]预约信息需要澄清，先告诉用户哪里不合适"
-            yield f"[REPLY][预约机器人]{reply}"
+            yield f"{THOUGHT_BOOKING}预约信息需要澄清，先告诉用户哪里不合适"
+            yield f"{REPLY_BOOKING}{reply}"
             return
 
         missing = []
@@ -337,5 +377,5 @@ class AppointmentProcessor:
                 missing.append("host_type")
 
         reply = self.message_builder.create_missing_info_questions(missing, appointment_history)
-        yield f"[THOUGHT][预约机器人]预约信息不完整，缺少：{', '.join(missing)}"
-        yield f"[REPLY][预约机器人]{reply}"
+        yield f"{THOUGHT_BOOKING}预约信息不完整，缺少：{', '.join(missing)}"
+        yield f"{REPLY_BOOKING}{reply}"

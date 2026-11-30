@@ -10,6 +10,7 @@ import re
 import uuid
 from typing import Any, Dict, List, Optional
 
+from agent_graph.clock import now_iso
 from agent_graph.state import PendingQuestion
 
 DEFAULT_TTL_TURNS = 6
@@ -53,6 +54,7 @@ def new_pending(
         missing=list(missing),
         expected=expected,  # type: ignore[arg-type]
         asked_turn=turn,
+        asked_at=now_iso(),
         text=text,
         source_detail=source_detail,
     )
@@ -66,6 +68,23 @@ def first(pending: Dict[str, PendingQuestion]) -> Optional[PendingQuestion]:
 
 def resolve(pending: Dict[str, PendingQuestion], pq_id: str) -> Dict[str, PendingQuestion]:
     return {k: v for k, v in pending.items() if k != pq_id}
+
+
+def upsert(
+    pending: Dict[str, PendingQuestion],
+    pq: PendingQuestion,
+    drop_sources: tuple = (),
+) -> Dict[str, PendingQuestion]:
+    """放入一条新追问，并丢掉同类的旧追问。
+
+    为什么必须替换而不能追加：同一件事的追问是"最新一次问法"，
+    旧的答案位置早就失效了。堆着不删，`first()` 会取到过期的那条，
+    答案就会被塞进错误的槽（真机出现过："3个小时" 被写成了游戏名）。
+    """
+    kept = {k: v for k, v in pending.items() if v.get("source") not in drop_sources}
+    if pq.get("id"):
+        kept[pq["id"]] = pq
+    return kept
 
 
 def expire(pending: Dict[str, PendingQuestion], turn_no: int, ttl: int = DEFAULT_TTL_TURNS) -> Dict[str, PendingQuestion]:
@@ -89,6 +108,17 @@ def read_answer(text: str, pq: PendingQuestion) -> Optional[Dict[str, Any]]:
             return {"__answer__": False}
         if any(w in head for w in _YES):
             return {"__answer__": True}
+        return None
+
+    if expected == "resume_or_new":
+        # 只回答"接着上次那单，还是重新开"这一个问题
+        head = raw[:8]
+        negative = any(word in head for word in ("重新", "重来", "新的", "另一", "换一", "不", "算了", "清空"))
+        positive = any(word in head for word in ("接着", "继续", "还是", "就它", "要", "好", "是", "对", "嗯"))
+        if negative:
+            return {"__resume__": False}
+        if positive:
+            return {"__resume__": True}
         return None
 
     # 取消优先于"当槽值"

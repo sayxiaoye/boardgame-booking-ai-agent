@@ -59,10 +59,20 @@ async def close_checkpointer(saver) -> None:
 
 def build_app(deps, checkpointer: Optional[Any] = None):
     nodes = make_all_nodes(deps)
+
+    # 守卫问过话就结束本轮，否则复用入口自己的分叉逻辑（不复制一份，免得两处漂移）
+    def route_guard(state):
+        if state.get("guard_stop"):
+            return "end_turn"
+        return nodes["route_entry"](state)
+
+    nodes["route_guard"] = route_guard
+
     g = StateGraph(State)
 
     for name in (
         "turn_entry",
+        "draft_guard",
         "split",
         "understand",
         "dispatch",
@@ -81,10 +91,13 @@ def build_app(deps, checkpointer: Optional[Any] = None):
 
     g.add_edge(START, "turn_entry")
 
-    # 入口分叉：接上了 pending 就直接进业务，否则才去拆句分类
+    # 入口先过草稿守卫：上次那单还算不算数，在这一步定
+    g.add_edge("turn_entry", "draft_guard")
+
+    # 守卫之后分叉：接上了 pending 就直接进业务，否则才去拆句分类
     g.add_conditional_edges(
-        "turn_entry",
-        nodes["route_entry"],
+        "draft_guard",
+        nodes["route_guard"],
         {"dispatch": "dispatch", "split": "split", "end_turn": "end_turn"},
     )
 

@@ -8,14 +8,51 @@ from __future__ import annotations
 
 from typing import Any
 
+from config.constants import SPEAKER_ASSISTANT, host_type_label, is_known, reply_tag, thought_tag
+
+
+def known_slots_note(draft: Any) -> str:
+    """回显已收下的槽位。
+
+    追问如果一字不差地重复上一句，用户无法判断信息有没有被记住。
+    先报一遍"已记下什么"，再问缺的。
+    """
+    draft = draft or {}
+    bits = []
+    if is_known(draft.get("game")):
+        bits.append(f"《{draft['game']}》")
+    if is_known(draft.get("player_count")):
+        bits.append(f"{draft['player_count']}人")
+    if is_known(draft.get("start_time")):
+        bits.append(str(draft["start_time"]))
+    if is_known(draft.get("duration")):
+        bits.append(str(draft["duration"]))
+    if is_known(draft.get("host_name")):
+        bits.append(str(draft["host_name"]))
+    elif is_known(draft.get("host_type")):
+        bits.append(host_type_label(draft["host_type"]))
+    return f"已记下：{'、'.join(bits)}。" if bits else ""
+
 
 def line(tag: str, text: str) -> str:
     body = (text or "").strip("\n")
-    return f"[REPLY][{tag}]{body}"
+    return f"{reply_tag(tag)}{body}"
+
+
+def ensure_line(tag: str, text: str) -> str:
+    """已经带 `[REPLY]` 的原样返回，裸文本补上标签。
+
+    领域层有两种返回：`FactualResponder` 自带标签，`ResponseGenerator.generate_response`
+    只给裸文本。前端只渲染能匹配 `[REPLY]` 的段落，漏标就是**一个永远空着的白气泡**。
+    """
+    body = (text or "").strip()
+    if not body:
+        return ""
+    return body if body.startswith("[REPLY]") else line(tag, body)
 
 
 def thought(tag: str, text: str) -> str:
-    return f"[THOUGHT][{tag}] {text}"
+    return f"{thought_tag(tag)} {text}"
 
 
 def join_replies(parts, thoughts) -> str:
@@ -25,7 +62,7 @@ def join_replies(parts, thoughts) -> str:
     """
     blocks = [t for t in (thoughts or []) if t]
     blocks += [p for p in (parts or []) if p]
-    return "\n".join(blocks) if blocks else line("归类机器人", "好的。")
+    return "\n".join(blocks) if blocks else line(SPEAKER_ASSISTANT, "好的。")
 
 
 def push(state: Any, *items) -> list:

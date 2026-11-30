@@ -77,3 +77,29 @@ def parse_player_count(value):
 
 def is_known(value) -> bool:
     return value not in (None, "", "未知", "无")
+
+
+# ---------------------------------------------------------------- 发言人
+# 前端把 `[REPLY][谁]` 里的"谁"渲染成小标签，所以这几个名字就是用户看到的身份。
+# `agents/` 只拼文本、不判断流程，所以直接用下面的前缀常量，别再手写中文字面量。
+SPEAKER_ASSISTANT = "桌游助手"   # 入口层：澄清、闲聊、取消
+SPEAKER_BOOKING = "预约助手"
+SPEAKER_CONSULT = "咨询助手"
+
+
+def reply_tag(speaker: str) -> str:
+    """`[REPLY][谁]` 前缀。前端靠它分段，并把"谁"渲染成小标签。"""
+    return f"[REPLY][{speaker}]"
+
+
+def thought_tag(speaker: str) -> str:
+    """`[THOUGHT][谁]` 前缀，前端渲染成淡色思考行。"""
+    return f"[THOUGHT][{speaker}]"
+
+
+REPLY_ASSISTANT = reply_tag(SPEAKER_ASSISTANT)
+REPLY_BOOKING = reply_tag(SPEAKER_BOOKING)
+REPLY_CONSULT = reply_tag(SPEAKER_CONSULT)
+THOUGHT_ASSISTANT = thought_tag(SPEAKER_ASSISTANT)
+THOUGHT_BOOKING = thought_tag(SPEAKER_BOOKING)
+THOUGHT_CONSULT = thought_tag(SPEAKER_CONSULT)

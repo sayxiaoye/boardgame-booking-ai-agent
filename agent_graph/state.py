@@ -22,7 +22,7 @@ Intent = Literal[
 ]
 
 PendingSource = Literal["router", "booking", "consult"]
-Expected = Literal["slot_value", "yes_no", "choice", "free_text"]
+Expected = Literal["slot_value", "yes_no", "choice", "free_text", "resume_or_new"]
 
 
 class PendingQuestion(TypedDict, total=False):
@@ -36,6 +36,7 @@ class PendingQuestion(TypedDict, total=False):
     missing: List[str]             # 还缺什么
     expected: Expected             # 这句该按什么解析
     asked_turn: int
+    asked_at: str                  # 问出的时刻（北京时间 ISO），过期判断按它算
     text: str                      # 已发出的追问文案
     source_detail: Optional[str]   # 咨询细分：db / kb / both
 
@@ -60,6 +61,7 @@ class State(TypedDict, total=False):
     booking: Booking
     last_saved: Dict[str, Any]   # 最近一次成功落单，供"查进度"用
     turn_no: int
+    last_seen_at: str            # 用户最近一次说话的时刻（北京时间 ISO），用于统计会话间隔
     history: List[Dict[str, str]]  # 最近几轮 (user, reply)，只做指代消解的辅助线索
 
     # ---------------- turn 层：每回合重建 ----------------
@@ -72,6 +74,11 @@ class State(TypedDict, total=False):
     ask: str
     touched_booking: bool
     recheck_text: str
+    recheck_hint: str                # 澄清时把"原问题"作为上下文交给 NLU，而不是拼进句子
+    restore_pending: Dict[str, Any]  # 解析失败的答案：先摘下来，NLU 判为闲聊/听不清时再挂回去
     agreed_summary: bool
     changed_slots: bool
     cancelled: bool
+    clarify_open: bool               # 本回合已经问过澄清，commit 不要再追问一遍
+    resume_answered: bool            # 本回合回答了"接着约/重新开"，不必再分类
+    guard_stop: bool                 # draft_guard 已经问过话，本回合到此为止

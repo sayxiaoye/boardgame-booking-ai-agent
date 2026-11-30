@@ -7,18 +7,18 @@ from agents.appointment.message_builder import is_status_question
 from agents.factual.intent import classify_utterance
 from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
 from agents.factual.time_parse import parse_moment
-from config.constants import host_type_label
+from config.constants import host_type_label, REPLY_CONSULT, REPLY_BOOKING
 from config.time_config import time_config
 
 
-ASK_TIME = "[REPLY][归类机器人]请问要查哪一天、几点？"
-ASK_HOST = "[REPLY][归类机器人]请问要查哪一位主持人？"
-UNKNOWN_HOST = "[REPLY][归类机器人]抱歉，没有找到这位主持人。"
-UNKNOWN_GAME = "[REPLY][归类机器人]抱歉，目录里没有这款游戏，我不能确定人数或时长。"
+ASK_TIME = f"{REPLY_CONSULT}请问要查哪一天、几点？"
+ASK_HOST = f"{REPLY_CONSULT}请问要查哪一位主持人？"
+UNKNOWN_HOST = f"{REPLY_CONSULT}抱歉，没有找到这位主持人。"
+UNKNOWN_GAME = f"{REPLY_CONSULT}抱歉，目录里没有这款游戏，我不能确定人数或时长。"
 
 
 def _reply(text: str) -> str:
-    return f"[REPLY][归类机器人]{text}"
+    return f"{REPLY_CONSULT}{text}"
 
 
 def _clock(value: datetime) -> str:
@@ -96,7 +96,7 @@ class FactualResponder:
         history = {}
         if appointment_agent is not None:
             history = getattr(appointment_agent, "appointment_history", None) or {}
-        return f"[REPLY][预约机器人]{MessageBuilder().create_status_message(history, None)}"
+        return f"{REPLY_BOOKING}{MessageBuilder().create_status_message(history, None)}"
 
     def _read_time(self, text: str) -> Optional[datetime]:
         current = self._now()

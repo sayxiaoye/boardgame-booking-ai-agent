@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>智能预约助手 - AI聊天机器人</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/confirm.css">
+    <script src="/static/confirm.js"></script>
     <style>
         * {
             margin: 0;
@@ -232,6 +234,19 @@
             border-radius: 10px;
             margin: 5px 0;
             border-left: 4px solid #3498db;
+        }
+
+        /* 发言人标签：从 [REPLY][谁] 里取出来单独显示 */
+        .bot-speaker {
+            display: inline-block;
+            font-size: 12px;
+            font-weight: 600;
+            color: #3498db;
+            background: rgba(52, 152, 219, 0.12);
+            border-radius: 6px;
+            padding: 1px 8px;
+            margin-bottom: 6px;
+            letter-spacing: .02em;
         }
         
         .input-area {
@@ -510,18 +525,27 @@
             let match;
             while ((match = pattern.exec(text)) !== null) {
                 if (match[1]) {
-                    // THOUGHT - 思考过程，用淡色显示
-                    const thoughtText = match[1].replace(/\[THOUGHT[^\]]*\]/, '').trim().replace(/\n/g, '<br>');
+                    // THOUGHT - 思考过程，用淡色显示（剥掉 [THOUGHT] 和 [发言人]）
+                    const thoughtText = match[1]
+                        .replace(/^\[THOUGHT\](?:\[[^\]]*\])?/, '')
+                        .trim().replace(/\n/g, '<br>');
                     result.push(`<div class="bot-thought">${thoughtText}</div>`);
                 } else if (match[2]) {
-                    // REPLY - 最终回复，使用突出颜色
-                    const replyText = match[2].replace(/\[REPLY[^\]]*\]/, '').trim().replace(/\n/g, '<br>');
-                    
+                    // REPLY - 剥掉 [REPLY] 和 [发言人]，发言人单独渲染成小标签
+                    const parsed = match[2].match(/^\[REPLY\](?:\[([^\]]+)\])?([\s\S]*)$/);
+                    const speaker = parsed && parsed[1] ? parsed[1] : '';
+                    const replyText = (parsed ? parsed[2] : match[2]).trim().replace(/\n/g, '<br>');
+
                     // 检查回复类型并应用不同样式
+                    // 判断顺序有讲究：「没有相关资料」是正常告知，不该套错误样式
+                    const NO_SOURCE = ['没有相关资料', '暂时没有相关'];
                     let styledReply = replyText;
                     if (replyText.includes('预约成功') || replyText.includes('已为您预约')) {
                         // 成功消息
                         styledReply = `<div class="bot-success">✅ ${replyText}</div>`;
+                    } else if (NO_SOURCE.some(word => replyText.includes(word))) {
+                        // 库里没有这条知识：如实告知，不是错误
+                        styledReply = `<div class="bot-info">💬 ${replyText}</div>`;
                     } else if (replyText.includes('抱歉') || replyText.includes('失败') || replyText.includes('不空闲')) {
                         // 错误消息
                         styledReply = `<div class="bot-error">❌ ${replyText}</div>`;
@@ -532,9 +556,18 @@
                         // 普通回复，使用突出的颜色
                         styledReply = `<div class="bot-reply">${replyText}</div>`;
                     }
-                    
-                    result.push(styledReply);
+
+                    const speakerHtml = speaker
+                        ? `<div class="bot-speaker">${speaker}</div>`
+                        : '';
+                    result.push(speakerHtml + styledReply);
                 }
+            }
+
+            // 兜底：一段标签都没有（后端漏标）时也要把原文显示出来，
+            // 否则就是一个永远空着的白气泡，看起来像卡死。
+            if (result.length === 0 && text.trim()) {
+                result.push(`<div class="bot-reply">${text.trim().replace(/\n/g, '<br>')}</div>`);
             }
             lastBotBubble.innerHTML = result.join('');
             
@@ -580,6 +613,13 @@
                 lastBotBubble.innerHTML = '请先登录后再预约或咨询。';
                 return;
             }
+
+            // 其它非 2xx：服务端已经出错，别让用户对着空气泡等
+            if (!res.ok) {
+                hideTypingIndicator();
+                lastBotBubble.innerHTML = `<div class="bot-error">❌ 服务暂时出错了（HTTP ${res.status}），请稍后重试。</div>`;
+                return;
+            }
             
             hideTypingIndicator();
             
@@ -593,6 +633,19 @@
                 botMsg += decoder.decode(value, {stream: true});
                 updateLastBotMessage(botMsg);
             }
+
+            // 断流或空回复：不能留一个白气泡让用户干等（上一版就是这样"卡住"的）
+            if (!botMsg.trim()) {
+                lastBotBubble.innerHTML = '<div class="bot-error">❌ 没有收到回复，请重试一次。</div>';
+                return;
+            }
+
+            // 最后一段渲染完消息会变高，这里补一次滚动，
+            // 否则顶部（发言人标签和第一行）会被留在可视区外。
+            requestAnimationFrame(() => chatBox.scrollTo({
+                top: chatBox.scrollHeight,
+                behavior: 'smooth'
+            }));
         } catch (error) {
             hideTypingIndicator();
             lastBotBubble.innerHTML = '抱歉，服务暂时不可用，请稍后再试。';
@@ -605,7 +658,28 @@
         }
     }
 
-    clearBtn.onclick = function() {
+    clearBtn.onclick = async function() {
+        const ok = await uiConfirm(
+            '屏幕记录、当前未完成的预约、以及正在等您回答的问题都会被清掉。\n已经预约成功的场次不受影响。',
+            { title: '清空对话', confirmText: '清空', danger: true }
+        );
+        if (!ok) {
+            return;
+        }
+
+        // 先重置服务端，再清屏幕。反过来的话用户会以为重开了，其实草稿还在。
+        try {
+            const res = await fetch('/chat/reset', { method: 'POST' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+        } catch (err) {
+            console.error('重置会话失败:', err);
+            uiAlert('重置失败，服务可能暂时不可用。聊天记录先保留着，稍后再试一次。', {
+                title: '重置失败',
+                danger: true
+            });
+            return;
+        }
+
         // 保留欢迎消息，只清除其他对话
         const welcomeMessage = chatBox.querySelector('.message.bot').cloneNode(true);
         chatBox.innerHTML = '';

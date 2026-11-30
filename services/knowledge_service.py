@@ -9,6 +9,14 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+# 相似度下限：低于这个分数的片段不进 prompt —— 宁可比 top_k 少，也不要凑满。
+#
+# 0.6 是**初定的测试值**，不是上线参数。依据是 10 篇文档 / 16 个问题的实测分布：
+#   有答案的 8 个问题 top1 落在 0.763–0.864，没有答案的 8 个落在 0.452–0.577。
+# 文档变多、问题变长变委婉之后分布会移动，上线前要用真实问题重新标定。
+MIN_SCORE = 0.6
+
+
 class KnowledgeService:
     """知识库服务类 - 结合数据库存储和向量检索"""
     
@@ -156,11 +164,18 @@ class KnowledgeService:
             logger.error(f"构建向量索引失败: {e}")
             raise
 
-    async def search(self, query: str, top_k: int = 3, category: str = None) -> List[Dict]:
-        """搜索相关文档"""
+    async def search(self, query: str, top_k: int = 3, category: Optional[str] = None,
+                     min_score: Optional[float] = None) -> List[Dict]:
+        """搜索相关文档。
+
+        `min_score` 缺省用模块常量 MIN_SCORE：低于它的片段直接丢掉，
+        所以返回条数可能少于 top_k —— top_k 是上限，不是配额。
+        """
         if not self.initialized or self.index is None:
             logger.warning("知识库服务未初始化或索引不可用")
             return []
+
+        cut = MIN_SCORE if min_score is None else min_score
 
         try:
             # 生成查询的嵌入向量
@@ -173,6 +188,8 @@ class KnowledgeService:
             results = []
             for score, idx in zip(scores[0], indices[0]):
                 if idx < len(self.document_ids):
+                    if float(score) < cut:
+                        continue      # 相关度不够，宁可少给
                     doc_id = self.document_ids[idx]
                     doc = self.db.get_document(doc_id)
                     

@@ -93,4 +93,5 @@ def build_live_deps(
         message_builder=message_builder,
         processor=processor,
         weather=WeatherMCPTool(),
+        time_parser=_time_parser,
     )

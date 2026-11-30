@@ -15,12 +15,14 @@ from agent_graph.nodes.booking import make_booking_nodes
 from agent_graph.nodes.consult import make_consult_nodes
 from agent_graph.nodes.commit import make_commit_nodes
 from agent_graph.nodes.finish import make_finish_nodes
+from agent_graph.nodes.guard import make_guard_nodes
 
 
 def make_all_nodes(deps):
     nodes = {}
     for factory in (
         make_entry_nodes,
+        make_guard_nodes,
         make_classify_nodes,
         make_booking_nodes,
         make_consult_nodes,

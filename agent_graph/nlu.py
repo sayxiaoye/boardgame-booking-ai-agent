@@ -35,6 +35,9 @@ SYSTEM_PROMPT = (
     "slots 只放这次明确说出的 game、player_count、start_time、duration、host_type、host_name。"
     "question_time、question_game、question_host 只属于这一问，不能写进 slots。"
     "question_host 只填用户这一问点出的真人姓名；问谁有空或只说「主持人」时必须为 null。"
+    "clarification 是系统上一轮问用户的问题；不为 null 时，这句话很可能是在回答它。"
+    "这时仍要从 fragment 里抽出所有明确说出的槽位（游戏、人数、时间、时长、主持类型、主持人），"
+    "不要因为要回答那个问题就忽略其他信息；如果 fragment 完全没在回答它，就按新意图判断。"
     "无法判断时 intent 为 unclear 且 clear 为 false。"
 )
 
@@ -107,6 +110,14 @@ async def understand(
     if not data:
         return {"intent": "unclear", "clear": False, "ask": "请再说清楚一点。", "fragment": fragment}
     data["fragment"] = fragment
+
+    if not data.get("clear") and data.get("slots"):
+        # 模型嘴上说"不明确"，但确实抽到了槽位 —— 说明这句话里的信息是明确的。
+        # 先把槽位收下，缺什么再由 commit 追问；否则这些信息会被整句丢掉。
+        data["intent"] = "slot"
+        data["clear"] = True
+        data.pop("ask", None)
+
     if not data.get("clear"):
         data["ask"] = data.get("ask") or "请再说清楚一点。"
     return data

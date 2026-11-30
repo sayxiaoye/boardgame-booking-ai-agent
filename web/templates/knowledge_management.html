@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>知识库管理 - 智能预约系统</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/confirm.css">
+    <script src="/static/confirm.js"></script>
     <style>
         * {
             margin: 0;
@@ -846,7 +848,16 @@
             }
             
             const keywords = keywordsStr ? keywordsStr.split(',').map(k => k.trim()).filter(k => k) : [];
-            
+
+            const preview = content.slice(0, 40) + (content.length > 40 ? '…' : '');
+            const ok = await uiConfirm('分类：' + category + '\n内容：' + preview, {
+                title: '添加这条知识？',
+                confirmText: '添加'
+            });
+            if (!ok) {
+                return;
+            }
+
             try {
                 const response = await fetch('/api/knowledge', {
                     method: 'POST',
@@ -913,7 +924,16 @@
             }
             
             const keywords = keywordsStr ? keywordsStr.split(',').map(k => k.trim()).filter(k => k) : [];
-            
+
+            const preview = content.slice(0, 40) + (content.length > 40 ? '…' : '');
+            const ok = await uiConfirm('分类：' + category + '\n内容：' + preview, {
+                title: '保存修改？',
+                confirmText: '保存'
+            });
+            if (!ok) {
+                return;
+            }
+
             try {
                 const response = await fetch(`/api/knowledge/${id}`, {
                     method: 'PUT',
@@ -952,7 +972,12 @@
         
         // 删除知识
         async function deleteKnowledge(id) {
-            if (!confirm('确定要删除这条知识吗？此操作不可撤销。')) {
+            const ok = await uiConfirm('删除后无法恢复，确定继续吗？', {
+                title: '删除这条知识',
+                confirmText: '删除',
+                danger: true
+            });
+            if (!ok) {
                 return;
             }
             

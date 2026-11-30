@@ -97,3 +97,40 @@ def test_profile_list_and_game_fields_use_records():
     assert "抱歉" in missing
     assert "目录里没有这款游戏，我不能确定人数或时长" in missing
     assert "5–12" not in missing
+
+
+# ---------------------------------------------------------------- P6
+def test_clock_hint_detection():
+    from agents.factual.time_parse import has_clock_hint
+
+    assert has_clock_hint("下午3点") is True
+    assert has_clock_hint("15:00") is True
+    assert has_clock_hint("下午三点") is True
+    assert has_clock_hint("3时") is True
+
+    assert has_clock_hint("今天") is False
+    assert has_clock_hint("明天下午") is False
+    assert has_clock_hint("周六") is False
+    assert has_clock_hint("3小时") is False   # 时长不是时刻
+
+
+def test_parse_moment_skips_model_when_no_clock():
+    """只有日期没有钟点时，不该调用模型，也不该编出 00:00。"""
+    from agents.factual.time_parse import parse_moment
+
+    class Boom:
+        def invoke(self, *args, **kwargs):
+            raise AssertionError("没有钟点线索时不该调用模型")
+
+    assert parse_moment("今天主持人都谁有空", Boom()) is None
+    assert parse_moment("明天", Boom()) is None
+
+
+def test_parse_moment_accepts_real_clock():
+    from agents.factual.time_parse import parse_moment
+    from tests.scripted_chat import ScriptedChatModel
+
+    llm = ScriptedChatModel(replies=["2026-11-30 17:00"])
+    moment = parse_moment("下午5点", llm)
+    assert moment is not None
+    assert moment.hour == 17

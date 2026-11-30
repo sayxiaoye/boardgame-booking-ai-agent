@@ -1,0 +1,83 @@
+"""草稿守卫：进入业务之前先看「上次那单还算不算数」。
+
+放在 turn_entry 之后、route_entry 之前 —— 入口刚处理完"这句是不是在回答某个问题"，
+此时再判草稿生命周期语义最清楚。
+
+它只做三件事，且**不写库**：
+  · 时间槽已经过去 → 摘掉它并说明一句，本轮继续处理
+  · 超过上限 / 跨天 → 静默作废，本轮继续处理
+  · 30 分钟 ~ 24 小时 → 整单确认，本轮到此为止（guard_stop）
+
+规则本身在 draft_policy 里，这里只负责接线和措辞。
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict
+
+from agent_graph import draft_policy as policy
+from agent_graph.pending import new_pending, upsert
+from agent_graph.state import State
+from config.constants import SPEAKER_BOOKING
+from agent_graph.text import line, push
+from config.time_config import time_config
+
+
+def _now():
+    """当前时刻。抽成函数是为了测试能注入固定时钟 —— 守卫的规则依赖"现在几点"。"""
+    return time_config.now()
+
+
+def make_guard_nodes(deps) -> Dict[str, Any]:
+    async def draft_guard(state: State) -> Dict[str, Any]:
+        draft = dict(state.get("draft") or {})
+        booking = dict(state.get("booking") or {})
+
+        # 空草稿、刚回答过"接着约"、或本次已经在续用 —— 都不用管
+        if not policy.has_content(draft):
+            return {}
+        if state.get("resume_answered") or booking.get("draft_resumed"):
+            return {}
+
+        now = _now()
+
+        # 1) 时间槽已经过去：无条件作废（问"还用昨天下午5点吗"没有意义）
+        if policy.start_time_passed(draft, now):
+            draft.pop("start_time", None)
+            draft["updated_at"] = now.isoformat(timespec="seconds")
+            booking["has_show_summary"] = False
+            note = "上次约的时间已经过了，我把它清掉了 —— 说个新的时间就行。"
+            return {
+                "draft": draft,
+                "booking": booking,
+                "replies": push(state, line(SPEAKER_BOOKING, note)),
+            }
+
+        action = policy.decide(draft, now)
+
+        # 2) 隔天 / 超过 24 小时：静默作废，不再打扰（问一句反而多余）
+        if action == policy.DROP:
+            return {"draft": {}, "booking": {}}
+
+        # 3) 30 分钟 ~ 24 小时：整单确认
+        if action == policy.ASK:
+            said = policy.describe(draft)
+            text = f"上次你在约{said}，还要接着这单吗？"
+            pq = new_pending(
+                source="booking",
+                original_question="继续上次的预约",
+                missing=[],
+                expected="resume_or_new",
+                turn=state.get("turn_no", 0),
+                text=line(SPEAKER_BOOKING, text),
+                known={k: v for k, v in draft.items() if k != "updated_at"},
+            )
+            return {
+                "pending": upsert(state.get("pending") or {}, pq, drop_sources=("booking", "router", "consult")),
+                "guard_stop": True,
+                "replies": push(state, pq.get("text", "")),
+            }
+
+        return {}
+
+    return {"draft_guard": draft_guard}

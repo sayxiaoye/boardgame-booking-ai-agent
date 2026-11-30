@@ -14,9 +14,10 @@ from __future__ import annotations
 import copy
 from typing import Any, Dict, List
 
-from agent_graph.pending import new_pending
+from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
-from agent_graph.text import line, push, push_thought
+from config.constants import SPEAKER_BOOKING
+from agent_graph.text import known_slots_note, line, push, push_thought
 from config.constants import host_type_label, is_known
 
 REQUIRED = ("game", "player_count", "start_time", "duration")
@@ -37,7 +38,22 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
     async def commit_check(state: State) -> Dict[str, Any]:
         if not state.get("touched_booking"):
             return {"commit_action": "end"}
+
         draft = state.get("draft") or {}
+
+        # 组合自洽性：游戏、人数、主持人凑不到一块时先说清楚，
+        # 否则会一路问到"选哪种主持"，而那个选项注定失败。
+        # 放在 clarify_open 之前 —— 那句追问本身可能是问不得的。
+        if state.get("changed_slots") and deps.processor is not None:
+            conflict = deps.processor.check_combination(draft)
+            if conflict:
+                text = line(SPEAKER_BOOKING, conflict)
+                return {"commit_action": "end", "replies": push(state, text)}
+
+        if state.get("clarify_open"):
+            # 本回合 book 已经问过澄清（例如"请选一种主持类型"），
+            # 再叠一串缺槽问题会让用户一次收到两个问题。
+            return {"commit_action": "end"}
         booking = state.get("booking") or {}
 
         if missing_slots(draft):
@@ -61,17 +77,20 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             if builder is not None
             else "请补充：" + "、".join(missing)
         )
+        # 先报已收下的，再问缺的 —— 否则追问会像"哑重复"
+        text = known_slots_note(draft) + text
         pq = new_pending(
             source="booking",
             original_question="继续当前预约",
             missing=missing,
-            expected="slot_value",
+            expected="free_text",   # 答案可能一句话带多个槽，交给 NLU 抽
             turn=state.get("turn_no", 0),
-            text=line("预约机器人", text),
+            text=line(SPEAKER_BOOKING, text),
             known={k: v for k, v in draft.items() if is_known(v)},
         )
         return {
-            "pending": {**(state.get("pending") or {}), pq["id"]: pq},
+            # 替换旧的预约追问，不追加 —— 否则 first() 会取到过期的那条
+            "pending": upsert(state.get("pending") or {}, pq, drop_sources=("booking",)),
             "ask": pq["text"],
             "commit_action": "end",
         }
@@ -100,7 +119,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             return {
                 "commit_action": "end",
                 "thoughts": push_thought(state, *thoughts),
-                "replies": push(state, line("预约机器人", text)),
+                "replies": push(state, line(SPEAKER_BOOKING, text)),
             }
 
         if found.get("is_recommendation"):
@@ -121,7 +140,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
                 "commit_action": "end",
                 "thoughts": push_thought(state, *thoughts),
                 "booking": booking,
-                "replies": push(state, line("预约机器人", text)),
+                "replies": push(state, line(SPEAKER_BOOKING, text)),
             }
 
         # 直接匹配到有空的主持人
@@ -151,13 +170,13 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             missing=[],
             expected="yes_no",
             turn=state.get("turn_no", 0),
-            text=line("预约机器人", text),
+            text=line(SPEAKER_BOOKING, text),
             known={k: v for k, v in draft.items() if is_known(v)},
         )
         return {
             "commit_action": "end",
             "booking": booking,
-            "pending": {**(state.get("pending") or {}), pq["id"]: pq},
+            "pending": upsert(state.get("pending") or {}, pq, drop_sources=("booking",)),
             "ask": pq["text"],
         }
 
@@ -170,14 +189,14 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
         if finder is None or database is None:
             return {
                 "commit_action": "end",
-                "replies": push(state, line("预约机器人", "预约保存失败，请重试。")),
+                "replies": push(state, line(SPEAKER_BOOKING, "预约保存失败，请重试。")),
             }
 
         start, end, _ = finder.parse_time_and_duration(draft.get("start_time"), draft.get("duration"))
         if not start or not end:
             return {
                 "commit_action": "end",
-                "replies": push(state, line("预约机器人", "预约保存失败，请重试。")),
+                "replies": push(state, line(SPEAKER_BOOKING, "预约保存失败，请重试。")),
             }
 
         self_play = not requires_host(draft)
@@ -193,7 +212,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             # 草稿留下，用户可以重试
             return {
                 "commit_action": "end",
-                "replies": push(state, line("预约机器人", "预约保存失败，请重试。")),
+                "replies": push(state, line(SPEAKER_BOOKING, "预约保存失败，请重试。")),
             }
 
         try:
@@ -221,7 +240,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
         out_text = f"{text.rstrip()}\n{weather}" if weather else text
         return {
             "commit_action": "end",
-            "replies": push(state, line("预约机器人", out_text)),
+            "replies": push(state, line(SPEAKER_BOOKING, out_text)),
             "last_saved": draft,
             "draft": {},
             "booking": {},

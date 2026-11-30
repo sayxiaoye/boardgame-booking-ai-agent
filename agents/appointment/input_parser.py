@@ -29,7 +29,7 @@ class InputParser:
         return PromptTemplate(
             input_variables=["history", "user_input"],
             template=(
-                "你是桌游店的预约机器人，负责帮用户预约桌游场次。\n"
+                "你是桌游店的预约助手，负责帮用户预约桌游场次。\n"
                 f"当前日期是{current_date}，当前北京时间是{current_datetime}。\n"
                 "可约游戏包括：血染钟楼、卡卡颂、晴日岛、阿瓦隆、璀璨宝石、恐龙小镇。\n"
                 "主持类型只能是：pro_host（专业主持人）、staff_guide（店员带玩）、self_play（自助）、kids_host（少儿向主持）。\n"

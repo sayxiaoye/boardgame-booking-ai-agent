@@ -9,8 +9,10 @@ import inspect
 import re
 from typing import Any, Dict
 
+from agent_graph.clock import now_iso
 from agent_graph.pending import expire, first, read_answer, resolve
 from agent_graph.state import State
+from config.constants import SPEAKER_ASSISTANT, SPEAKER_BOOKING
 from agent_graph.text import line
 from config.time_config import time_config
 
@@ -24,10 +26,15 @@ RESET: Dict[str, Any] = {
     "cursor": 0,
     "fragments": [],
     "recheck_text": "",
+    "recheck_hint": "",
+    "restore_pending": {},
     "agreed_summary": False,
     "changed_slots": False,
     "touched_booking": False,
     "cancelled": False,
+    "clarify_open": False,
+    "resume_answered": False,
+    "guard_stop": False,
 }
 
 
@@ -63,7 +70,9 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
     async def turn_entry(state: State) -> Dict[str, Any]:
         turn = state.get("turn_no", 0)
         pending = expire(dict(state.get("pending") or {}), turn)
-        out: Dict[str, Any] = {**RESET, "pending": pending}
+        # 每轮都记一次"用户刚才说话了"。用它和 draft.updated_at 的差，
+        # 就能统计"沉默多久之后回来的" —— 30 分钟 / 24 小时这两个阈值要靠它标定。
+        out: Dict[str, Any] = {**RESET, "pending": pending, "last_seen_at": now_iso()}
 
         head = first(pending)
         if not head:
@@ -74,10 +83,18 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
             # 不是在回答它：可能是换话题。pending 原样保留，走正常分类。
             return out
 
-        # 时间类回答必须先归一成功，否则不算答案（"嗯"不能当成预约时间）
+        # 时间类回答必须先归一成功，否则不算答案
         if "start_time" in answer:
             normalized = await _normalize_time(answer["start_time"], deps)
             if not _CLOCK.match(str(normalized)):
+                # 没能解析成时刻："下午5点后"这种是区间，"约周宁吧"根本不是时间。
+                # 不能直接丢掉（会把用户困在同一个问题里），也不能当真塞进槽 ——
+                # 把原话交给 NLU 重新判断，并带上原问题作为上下文。
+                out["pending"] = resolve(pending, head["id"])
+                out["recheck_text"] = state.get("user_input", "")
+                out["recheck_hint"] = head.get("text", "")
+                # 先记着：NLU 如果判成闲聊/听不清，说明用户没在回答，把问题挂回去
+                out["restore_pending"] = head
                 return out
             answer["start_time"] = normalized
 
@@ -87,14 +104,57 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
             # 用户明确放弃：只清 pending，不动已填的槽，整轮到此为止
             out["pending"] = {}
             out["cancelled"] = True
-            out["replies"] = [line("归类机器人", "好的，已取消。")]
+            out["replies"] = [line(SPEAKER_ASSISTANT, "好的，已取消。")]
             return out
 
         out["pending"] = resolve(pending, head["id"])
 
+        if "__resume__" in answer:
+            # 回答的是"接着上次那单 / 重新开一单"
+            out["resume_answered"] = True
+            if answer["__resume__"]:
+                out["booking"] = {**dict(state.get("booking") or {}), "draft_resumed": True}
+                out["replies"] = [line(SPEAKER_BOOKING, "好的，接着说 —— 还缺的信息我再问。")]
+            else:
+                out["draft"] = {}
+                out["booking"] = {}
+                out["replies"] = [line(SPEAKER_BOOKING, "好，重新开一单。想约哪款游戏、几个人？")]
+            return out
+
         if source == "router":
-            # 语义澄清：答案拼回原句，重新理解一次
-            out["recheck_text"] = f"{head.get('original_question', '')}，{state.get('user_input', '')}"
+            # 语义澄清：答案单独交给 NLU，原问题作为上下文（拼进句子会把模型带偏）
+            out["recheck_text"] = state.get("user_input", "")
+            out["recheck_hint"] = head.get("original_question", "")
+            return out
+
+        if source == "booking" and head.get("expected") == "free_text":
+            # 预约追问的答案常常一句话回答多个槽（"恐龙小镇、6个人、下午5点"）。
+            # 不能硬塞进 missing[0]，否则整句会变成游戏名 ——
+            # 带上草稿重新理解一遍，让 NLU 自己抽槽位。
+            out["recheck_text"] = state.get("user_input", "")
+            out["recheck_hint"] = head.get("text", "")
+            return out
+
+        if source == "consult":
+            # 咨询是只读的：用户回答"周宁""周六下午3点"只是在说明"查什么"。
+            # 一旦并进 draft，一小时后新开一单，默认主持人还是他；
+            # 更糟的是按 missing 的字段名硬塞 —— 答个时间也会写成 host_name。
+            given = {
+                k: v
+                for k, v in {**dict(head.get("known") or {}), **answer}.items()
+                if not k.startswith("__")
+            }
+            out["items"] = [
+                {
+                    "intent": "question",
+                    "clear": True,
+                    "source": head.get("source_detail") or "auto",
+                    "understood": head.get("original_question") or "",
+                    "fragment": state.get("user_input", ""),
+                    "slots": given,      # 只给这一问的查询用，不落草稿
+                    "_replayed": True,
+                }
+            ]
             return out
 
         draft = dict(state.get("draft") or {})
@@ -127,7 +187,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
         return out
 
     def route_entry(state: State) -> str:
-        if state.get("cancelled"):
+        if state.get("cancelled") or state.get("resume_answered"):
             return "end_turn"
         return "dispatch" if state.get("items") else "split"
 

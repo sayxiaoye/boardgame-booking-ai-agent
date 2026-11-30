@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>用户行为分析 - 智能预约系统</title>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="/static/confirm.css">
+    <script src="/static/confirm.js"></script>
     <style>
         * {
             margin: 0;
@@ -463,6 +465,13 @@
         }
 
         async function sendReminder() {
+            const ok = await uiConfirm('将基于用户行为数据为所有用户生成并发送提醒。', {
+                title: '生成并发送提醒？',
+                confirmText: '发送'
+            });
+            if (!ok) {
+                return;
+            }
             try {
                 console.log('开始发送提醒...');
                 
@@ -516,7 +525,7 @@
 
             } catch (error) {
                 console.error('发送提醒失败:', error);
-                alert('发送提醒失败: ' + error.message);
+                uiAlert('发送提醒失败：' + error.message, { title: '出错了', danger: true });
             } finally {
                 // 恢复按钮状态
                 const button = document.getElementById('sendReminderBtn');

@@ -10,6 +10,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from dataclasses import dataclass, field
 from typing import Any, AsyncGenerator, Dict
 
@@ -20,9 +22,13 @@ from agent_graph import (
     conv_thread_id,
     open_sqlite_checkpointer,
 )
+from config.constants import SPEAKER_ASSISTANT, reply_tag
+
+logger = logging.getLogger(__name__)
 
 STREAM_CHUNK = 12      # 前端是打字机效果，按小块吐字
 RECURSION_LIMIT = 80   # 一句多片段时循环步数会变多
+TURN_TIMEOUT = 90      # 单轮上限：卡住也要给用户一句话，不能永远挂起
 
 
 @dataclass
@@ -63,6 +69,28 @@ class ChatRuntime:
         """清掉缓存的依赖（登出 / 测试用）。"""
         self.apps.clear()
 
+    async def reset_thread(self, user_id: str, conversation_id: str = "default") -> bool:
+        """清掉这条会话的全部检查点 —— 相当于「重新开始」。
+
+        只删这一条 thread，不动别人的会话，也不动 user_preferences 和已落单的预约。
+        """
+        if self.checkpointer is None:
+            return False
+        deleter = getattr(self.checkpointer, "adelete_thread", None)
+        if deleter is None:
+            return False
+        await deleter(conv_thread_id(str(user_id), conversation_id))
+        return True
+
+
+def collect_reply_text(result: Dict[str, Any]) -> str:
+    """把本轮回复拼成一段文本。
+
+    `end_turn` 现在会把整轮收敛成一个元素，所以拼接和取第一条目前等价；
+    这里仍然全量拼 —— 将来若某条分支绕过收尾节点，也不会静默吞掉后半句。
+    """
+    return "\n".join(str(item) for item in (result.get("replies") or []) if item)
+
 
 async def ProcessUserInput_stream(
     user_input,
@@ -77,14 +105,31 @@ async def ProcessUserInput_stream(
         "configurable": {"thread_id": conv_thread_id(key, conversation_id)},
         "recursion_limit": RECURSION_LIMIT,
     }
-    result = await app.ainvoke(
-        {
-            "user_input": user_input or "",
-            "session_id": f"user-{key}",
-            "user_id": key,
-        },
-        config,
-    )
-    text = (result.get("replies") or [""])[0]
+
+    # 一轮最多等 TURN_TIMEOUT 秒。卡住时也要把话说出来 ——
+    # 之前 worker 卡死时，客户端只能看到"200 + 空 body"，页面就一直白着。
+    try:
+        result = await asyncio.wait_for(
+            app.ainvoke(
+                {
+                    "user_input": user_input or "",
+                    "session_id": f"user-{key}",
+                    "user_id": key,
+                },
+                config,
+            ),
+            timeout=TURN_TIMEOUT,
+        )
+    except asyncio.TimeoutError:
+        logger.warning("对话超时 user_id=%s input=%r", key, user_input)
+        yield f"{reply_tag(SPEAKER_ASSISTANT)}这轮处理时间太长了，请再试一次。"
+        return
+    except Exception:
+        # 不能让异常穿过生成器：响应头已经发出去了，客户端只会收到空内容
+        logger.exception("对话处理失败 user_id=%s input=%r", key, user_input)
+        yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
+        return
+
+    text = collect_reply_text(result) or f"{reply_tag(SPEAKER_ASSISTANT)}没有生成回复，请再试一次。"
     for index in range(0, len(text), STREAM_CHUNK):
         yield text[index:index + STREAM_CHUNK]

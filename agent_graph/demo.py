@@ -14,6 +14,11 @@ from agent_graph import Deps, build_app, conv_thread_id
 from agents.appointment.host_finder import HostFinder
 from agents.appointment.message_builder import MessageBuilder
 from tests.scripted_chat import ScriptedChatModel
+from config.constants import REPLY_ASSISTANT, REPLY_CONSULT
+from config.time_config import time_config
+
+# 用未来时刻，别写死 2026-11-28 —— 那会变成"上一单"，草稿守卫会把它清掉
+_FUTURE = (time_config.now() + __import__("datetime").timedelta(days=3)).strftime("%Y-%m-%d")
 
 
 def J(**kw) -> str:
@@ -28,13 +33,13 @@ class Facts:
     async def reply(self, text, agent=None):
         # 真实的 FactualResponder 能解析 "2026-11-28 15:00"，这里用同样的判据
         if "点" not in text and ":" not in text:
-            return "[REPLY][归类机器人]请问要查哪一天、几点？"
-        return "[REPLY][归类机器人]陈屿在周六 15:00 有空。"
+            return f"{REPLY_CONSULT}请问要查哪一天、几点？"
+        return f"{REPLY_CONSULT}陈屿在周六 15:00 有空。"
 
 
 class Consultant:
     async def process_consultation(self, text: str) -> str:
-        return "[REPLY][咨询机器人]场地费 50 元 / 小时，自助场不额外收主持费。"
+        return f"{REPLY_CONSULT}场地费 50 元 / 小时，自助场不额外收主持费。"
 
 
 class FakeDB:
@@ -58,8 +63,17 @@ async def main() -> None:
             J(
                 intent="slot",
                 clear=True,
-                slots={"game": "卡卡颂", "player_count": 4, "host_type": "self_play"},
+                slots={
+                    "game": "卡卡颂",
+                    "player_count": 4,
+                    "host_type": "self_play",
+                    "start_time": f"{_FUTURE} 15:00",
+                },
             ),
+            # 第 4 轮「90分钟」：预约追问的答案走 NLU 理解
+            J(intent="slot", clear=True, slots={"duration": "90分钟"}),
+            # 第 5 轮：确认摘要 → 落单
+            J(intent="agree_summary", clear=True),
         ]
     )
 
@@ -71,7 +85,7 @@ async def main() -> None:
         message_builder=MessageBuilder(),
         host_finder=HostFinder(),
         database=db,
-        time_parser=lambda text: "2026-11-28 15:00" if "3点" in text else None,
+        time_parser=lambda text: f"{_FUTURE} 15:00" if "3点" in text else None,
     )
     app = build_app(deps)
     cfg = {"configurable": {"thread_id": conv_thread_id("demo", "1")}, "recursion_limit": 60}
@@ -79,7 +93,7 @@ async def main() -> None:
     turns = [
         "主持人都谁有空",
         "周六下午3点",
-        "那帮我约4个人玩卡卡颂，自助",
+        "那帮我约4个人玩卡卡颂，自助，周六下午3点",
         "90分钟",
         "确认",
     ]

@@ -8,6 +8,10 @@ from typing import AsyncGenerator, Dict, Any
 from .knowledge_retriever import KnowledgeRetriever
 from .consultation_classifier import ConsultationClassifier
 from .response_generator import ResponseGenerator
+from config.constants import REPLY_CONSULT
+
+# 检索一条都没过阈值时的回答。宁可说没有，也不让模型就着空上下文编。
+EMPTY_ANSWER = "抱歉，这个问题店里暂时没有相关资料，建议直接致电门店确认。"
 
 
 class ConsultationProcessor:
@@ -26,10 +30,14 @@ class ConsultationProcessor:
         """处理标准咨询"""
         # 1. 检索知识
         knowledge_docs = await self.knowledge_retriever.search_knowledge(user_input, top_k=3)
-        
-        # 2. 生成响应
+
+        # 2. 一条都没过阈值就别调模型 —— 没有依据的回答只会是编的
+        if not knowledge_docs:
+            return EMPTY_ANSWER
+
+        # 3. 生成响应
         response = await self.response_generator.generate_response(user_input, knowledge_docs)
-        
+
         return response
     
     async def process_consultation_stream(self, user_input: str, session_id: str) -> AsyncGenerator[str, None]:
@@ -46,7 +54,7 @@ class ConsultationProcessor:
             await self._record_consultation_behavior(user_input, knowledge_docs, session_id)
             
         except Exception as e:
-            yield f"[REPLY][咨询机器人]抱歉，处理您的问题时出现了错误：{str(e)}"
+            yield f"{REPLY_CONSULT}抱歉，处理您的问题时出现了错误：{str(e)}"
     
     async def _record_consultation_behavior(self, user_input: str, knowledge_docs: list, session_id: str):
         """记录咨询行为"""

@@ -6,12 +6,46 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any, Dict
 
-from agent_graph.pending import new_pending
+from agent_graph.clock import now_iso
+from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
-from agent_graph.text import line, push
+from config.constants import SPEAKER_BOOKING
+from agent_graph.text import known_slots_note, line, push
 from config.constants import is_known
+
+_HOURS = re.compile(r"(\d+(?:\.\d+)?)\s*(?:个)?\s*(?:小时|钟头|h|hr|hours?)", re.I)
+_MINUTES = re.compile(r"(\d+)\s*(?:分钟|分|min|mins|minutes?)", re.I)
+_HALF_HOUR = ("半小时", "半个小时")
+
+
+def normalize_duration(value: Any) -> Any:
+    """把时长说法统一成"N分钟"。
+
+    `HostFinder.parse_time_and_duration` 只取数字不看单位，
+    所以 "3个小时" 会被当成 3 分钟存进库。这里先归一。
+    """
+    text = str(value or "").strip()
+    if not text:
+        return value
+
+    if any(word in text for word in _HALF_HOUR):
+        return "30分钟"
+
+    hours = _HOURS.search(text)
+    if hours:
+        return f"{int(round(float(hours.group(1)) * 60))}分钟"
+
+    minutes = _MINUTES.search(text)
+    if minutes:
+        return f"{int(minutes.group(1))}分钟"
+
+    if text.isdigit():
+        return f"{text}分钟"
+
+    return value
 
 
 def make_booking_nodes(deps) -> Dict[str, Any]:
@@ -25,7 +59,7 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
         if intent == "cancel":
             out["draft"] = {}
             out["booking"] = {}
-            out["replies"] = push(state, line("预约机器人", "预约已取消。"))
+            out["replies"] = push(state, line(SPEAKER_BOOKING, "预约已取消。"))
             return out
 
         if intent == "slot":
@@ -37,16 +71,46 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                 booking["has_show_summary"] = False
 
             data = {k: v for k, v in (item.get("slots") or {}).items() if is_known(v)}
+            before = dict(draft)
             if data:
-                before = dict(draft)
                 if deps.processor is not None:
                     deps.processor.update_history_from_data(draft, data)
                 else:
                     draft.update(data)
                 if draft != before:
                     out["changed_slots"] = True
+                    # 只有真的改了槽才刷新时间戳 —— 否则任何一句闲聊都会延长草稿寿命，
+                    # "过期"永远不会发生（docs/draft-lifecycle.md §10.4）
+                    draft["updated_at"] = now_iso()
+
+            # 换游戏：系统推荐的人是基于旧游戏的条件挑的，作废；
+            # 用户点名的人保留 —— 他可能就是冲着这位主持人来的。
+            if (
+                is_known(before.get("game"))
+                and is_known(draft.get("game"))
+                and before["game"] != draft["game"]
+            ):
+                booking.update(
+                    recommended_host=None,
+                    original_host=None,
+                    awaiting_confirmation=False,
+                    has_show_summary=False,
+                )
+                if is_known(draft.get("host_name")):
+                    draft["host_carried"] = True
+            if is_known(data.get("host_name")):
+                # 用户重新点名了，就不算"沿用"
+                draft["host_carried"] = False
+
+            # 时长可能是"3个小时"/"2h"，归一成分钟，否则入库会变成 3 分钟
+            if is_known(draft.get("duration")):
+                draft["duration"] = normalize_duration(draft["duration"])
 
             clarify = draft.pop("clarify_question", None)
+            if clarify and deps.processor is not None and deps.processor.check_combination(draft):
+                # 组合本身不可能成立（比如恐龙小镇只收少儿向主持，周宁带不了），
+                # 这个选项问了也选不成，交给 commit 报冲突，别让用户白选一次。
+                clarify = None
             if clarify:
                 # 校验失败（目录没有这款游戏 / 主持类型不匹配）→ 让用户重说一遍，
                 # 走 router 层澄清，答案会被拼回原句重新理解。
@@ -56,10 +120,14 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                     missing=[],
                     expected="free_text",
                     turn=state.get("turn_no", 0),
-                    text=line("预约机器人", clarify),
+                    text=line(SPEAKER_BOOKING, known_slots_note(draft) + clarify),
                     known={k: v for k, v in draft.items() if is_known(v)},
                 )
-                out["pending"] = {**(state.get("pending") or {}), pq["id"]: pq}
+                # 替换而不是追加：这条澄清已经取代了之前所有的预约追问
+                out["pending"] = upsert(
+                    state.get("pending") or {}, pq, drop_sources=("booking", "router")
+                )
+                out["clarify_open"] = True
                 out["replies"] = push(state, pq["text"])
                 out["draft"] = draft
                 out["booking"] = booking
@@ -98,7 +166,7 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
             text = "好的。您可以换一个时间，或告诉我其他主持类型，我再帮您看档期。"
             if deps.message_builder is not None:
                 text = deps.message_builder.create_recommendation_declined_message(deps.llm)
-            out["replies"] = push(state, line("预约机器人", text))
+            out["replies"] = push(state, line(SPEAKER_BOOKING, text))
 
         elif intent == "agree_summary":
             out["agreed_summary"] = True

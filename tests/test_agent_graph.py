@@ -9,6 +9,8 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pytest
+
 from agent_graph import (
     Deps,
     build_app,
@@ -31,8 +33,8 @@ def J(**kw) -> str:
 class Facts:
     async def reply(self, text, agent=None):
         if "点" not in text and ":" not in text:
-            return "[REPLY][归类机器人]请问要查哪一天、几点？"
-        return "[REPLY][归类机器人]陈屿在周六 15:00 有空。"
+            return "[REPLY][咨询助手]请问要查哪一天、几点？"
+        return "[REPLY][咨询助手]陈屿在周六 15:00 有空。"
 
 
 class Consultant:
@@ -41,7 +43,7 @@ class Consultant:
 
     async def process_consultation(self, text: str) -> str:
         self.calls.append(text)
-        return "[REPLY][咨询机器人]场地费 50 元 / 小时。"
+        return "[REPLY][咨询助手]场地费 50 元 / 小时。"
 
 
 class FakeDB:
@@ -56,7 +58,7 @@ class FakeDB:
         return None
 
 
-def deps(llm, *, consultant=None, db=None) -> Deps:
+def deps(llm, *, consultant=None, db=None, processor=None) -> Deps:
     return Deps(
         llm=llm,
         factual=Facts(),
@@ -64,6 +66,7 @@ def deps(llm, *, consultant=None, db=None) -> Deps:
         message_builder=MessageBuilder(),
         host_finder=HostFinder(),
         database=db,
+        processor=processor,
         time_parser=lambda text: "2026-11-28 15:00" if "3点" in text else None,
     )
 
@@ -96,15 +99,24 @@ def test_consult_follow_up_resumes_without_reclassifying():
         assert len(llm.seen) == calls
         assert "有空" in second["replies"][0]
         assert second["pending"] == {}
-        assert second["draft"]["start_time"] == "2026-11-28 15:00"
+        # 咨询是只读的：答案只用于这一问的查询，不落草稿
+        assert second["draft"] == {}
 
     asyncio.run(case())
 
 
 # ------------------------------------------------------------------ 2
 def test_booking_chain_keeps_asking_one_thing_at_a_time():
+    """追问的答案现在走 NLU 理解（不再硬塞 missing[0]），所以逐条脚本化模型输出。"""
+
     async def case():
-        llm = ScriptedChatModel(script={"*": J(intent="slot", slots={})})
+        llm = ScriptedChatModel(
+            replies=[
+                J(intent="slot", slots={}),                              # 帮我约一局
+                J(intent="slot", slots={"game": "卡卡颂"}),               # 卡卡颂
+                J(intent="slot", slots={"player_count": 4}),             # 4个人
+            ]
+        )
         app = build_app(deps(llm))
         c = cfg("b")
 
@@ -285,27 +297,28 @@ def test_expire_is_a_pure_function():
 # ------------------------------------------------------------------ 10
 class FactsMentioningHosts:
     async def reply(self, text, agent=None):
-        return "[REPLY][归类机器人]2026-11-28 15:00 有空的主持人：陈屿、林可。"
+        return "[REPLY][咨询助手]2026-11-28 15:00 有空的主持人：陈屿、林可。"
 
 
 def test_answer_mentioning_hosts_is_not_mistaken_for_a_question():
-    """真机第一跑踩到的坑：答案里含"主持人"不能被当成追问。"""
+    """答案里含"主持人"不能被当成追问 → 直接作答，不建 pending。
+
+    真机第一跑踩到的坑：`_asked_slot` 起初只看关键词，把
+    "…有空的主持人：陈屿、林可" 这种**答案**误判成了追问。
+    """
 
     async def case():
         llm = ScriptedChatModel(
-            script={"*": J(intent="question", source="db", understood="查询有空的主持人")}
+            script={"*": J(intent="question", source="db", understood="查询主持人")}
         )
         d = deps(llm)
         d.factual = FactsMentioningHosts()
         app = build_app(d)
         c = cfg("i")
 
-        first = await say(app, c, "主持人都谁有空")
-        assert len(first["pending"]) == 1
-
-        second = await say(app, c, "明天下午3点")
-        assert "陈屿" in second["replies"][0]
-        assert second["pending"] == {}
+        state = await say(app, c, "店里有哪些主持人")
+        assert "陈屿" in state["replies"][0]
+        assert state["pending"] == {}
 
     asyncio.run(case())
 
@@ -330,5 +343,936 @@ def test_two_users_do_not_share_state():
         assert again["pending"] == {}
         assert "有空" in again["replies"][0]
         assert bob["pending"] != {}
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 12
+class FactsListingHosts:
+    async def reply(self, text, agent=None):
+        return "[REPLY][咨询助手]店里有2位主持人：陈屿（专业主持人）、林可（店员带玩）。"
+
+
+def test_listing_hosts_does_not_ask_for_time():
+    """列主持人名单不需要时间。
+
+    回归：consult 曾经"只要查库就必须先有时间"，导致
+    "店里有哪些主持人" 被追问"哪一天、几点"。
+    """
+
+    async def case():
+        llm = ScriptedChatModel(
+            script={"*": J(intent="question", source="db", understood="店里有哪些主持人")}
+        )
+        d = deps(llm)
+        d.factual = FactsListingHosts()
+        app = build_app(d)
+        c = cfg("j")
+
+        state = await say(app, c, "店里有哪些主持人")
+        assert "陈屿" in state["replies"][0]
+        assert "哪一天" not in state["replies"][0]
+        assert state["pending"] == {}
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 13
+def test_multi_slot_answer_is_understood_not_dumped():
+    """一句话答多个槽：不能被整句塞进 missing[0]（真机出现过"3个小时"变游戏名）。"""
+
+    async def case():
+        llm = ScriptedChatModel(
+            replies=[
+                J(intent="slot", slots={}),
+                J(
+                    intent="slot",
+                    slots={
+                        "game": "恐龙小镇",
+                        "player_count": 6,
+                        "start_time": "2026-11-30 17:00",
+                    },
+                ),
+            ]
+        )
+        app = build_app(deps(llm))
+        c = cfg("multi")
+
+        first = await say(app, c, "帮我约一局")
+        assert len(first["pending"]) == 1
+
+        second = await say(app, c, "恐龙小镇、6个人、今天下午5点后")
+        assert second["draft"]["game"] == "恐龙小镇"
+        assert second["draft"]["player_count"] == 6
+        assert second["draft"]["start_time"] == "2026-11-30 17:00"
+        # 关键回归：整句不能变成游戏名
+        assert second["draft"]["game"] != "恐龙小镇、6个人、今天下午5点后"
+        # 只剩时长待补
+        assert len(second["pending"]) == 1
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 14
+def test_booking_pending_replaces_instead_of_stacking():
+    """重复追问不能堆积 —— 堆两条时 first() 会取到过期的那条。"""
+
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="slot", slots={})})
+        app = build_app(deps(llm))
+        c = cfg("stack")
+
+        assert len((await say(app, c, "帮我约一局"))["pending"]) == 1
+        assert len((await say(app, c, "嗯"))["pending"]) == 1
+        assert len((await say(app, c, "嗯"))["pending"]) == 1
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 15
+def test_duration_in_hours_is_normalized():
+    """'3个小时' 不能变成 3 分钟（HostFinder 只取数字不看单位）。"""
+
+    async def case():
+        llm = ScriptedChatModel(
+            replies=[
+                J(
+                    intent="slot",
+                    slots={
+                        "game": "卡卡颂",
+                        "player_count": 4,
+                        "host_type": "self_play",
+                        "start_time": "2026-11-30 17:00",
+                    },
+                ),
+                J(intent="slot", slots={"duration": "3个小时"}),
+            ]
+        )
+        app = build_app(deps(llm))
+        c = cfg("dur")
+
+        first = await say(app, c, "帮我约卡卡颂，4个人，自助，明天17点")
+        assert "请确认预约" not in first["replies"][0]
+
+        second = await say(app, c, "3个小时")
+        assert second["draft"]["duration"] == "180分钟"
+        assert "180分钟" in second["replies"][0]
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 16
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("90分钟", "90分钟"),
+        ("3个小时", "180分钟"),
+        ("3小时", "180分钟"),
+        ("2h", "120分钟"),
+        ("半小时", "30分钟"),
+        ("180", "180分钟"),
+        ("未定", "未定"),
+    ],
+)
+def test_normalize_duration(raw, expected):
+    from agent_graph.nodes.booking import normalize_duration
+
+    assert normalize_duration(raw) == expected
+
+
+# ------------------------------------------------------------------ 17
+class ClarifyProcessor:
+    """只做一件事：指定了主持人但没说主持类型时，要求用户选一种。"""
+
+    def update_history_from_data(self, draft, data):
+        for key, value in (data or {}).items():
+            if value not in (None, "", "未知"):
+                draft[key] = value
+        if draft.get("host_name") and not draft.get("host_type"):
+            draft["clarify_question"] = (
+                f"{draft['host_name']}可以做这些主持：店员带玩、专业主持人。请选一种。"
+            )
+        return False
+
+    def check_combination(self, draft):
+        return None
+
+
+def test_clarification_answer_still_extracts_slots():
+    """在澄清里回答多个槽，槽位不能丢（真机第 4 轮出现过）。"""
+
+    async def case():
+        llm = ScriptedChatModel(
+            replies=[
+                J(intent="slot", slots={"host_name": "周宁"}),
+                J(
+                    intent="slot",
+                    slots={
+                        "game": "恐龙小镇",
+                        "player_count": 6,
+                        "start_time": "2026-11-30 17:00",
+                    },
+                ),
+            ]
+        )
+        d = deps(llm)
+        d.processor = ClarifyProcessor()
+        app = build_app(d)
+        c = cfg("clar")
+
+        first = await say(app, c, "约周宁吧")
+        assert "请选一种" in first["replies"][0]
+        assert len(first["pending"]) == 1
+        assert next(iter(first["pending"].values()))["source"] == "router"
+
+        second = await say(app, c, "恐龙小镇、6个人、今天下午5点后")
+        assert second["draft"]["game"] == "恐龙小镇"
+        assert second["draft"]["player_count"] == 6
+        assert second["draft"]["start_time"] == "2026-11-30 17:00"
+        # 原问题作为上下文传进去了，而不是拼成一句话
+        assert "请选一种" in llm.seen[-1]
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 18
+def test_live_deps_wire_every_port():
+    """结构守卫：`build_live_deps` 少接一个端口，真机就会静默降级。
+
+    真实踩过：`_time_parser` 定义了却没传进 Deps，导致时间归一永远返回原文，
+    而单测因为是手动注入 deps，完全看不出来。
+    """
+    from agent_graph import build_live_deps
+
+    d = build_live_deps(user_id="wire", session_id="wire", knowledge=False)
+    for name in (
+        "llm",
+        "factual",
+        "catalog",
+        "host_finder",
+        "database",
+        "message_builder",
+        "processor",
+        "weather",
+        "time_parser",
+    ):
+        assert getattr(d, name) is not None, f"{name} 没有接上"
+
+
+# ------------------------------------------------------------------ 19
+def test_switching_game_keeps_named_host_but_drops_recommendation():
+    """换游戏不等于换人：用户点名的人保留，系统推荐的人作废。"""
+    from agent_graph.nodes.booking import make_booking_nodes
+
+    async def case():
+        nodes = make_booking_nodes(deps(ScriptedChatModel(script={"*": J()})))
+        state = {
+            "items": [{"intent": "slot", "slots": {"game": "阿瓦隆"}}],
+            "cursor": 0,
+            "draft": {"game": "恐龙小镇", "host_name": "周宁"},
+            "booking": {"recommended_host": {"name": "苏晚"}, "awaiting_confirmation": True},
+        }
+        out = await nodes["book"](state)
+
+        assert out["draft"]["host_name"] == "周宁", "点名的人不能被清掉"
+        assert out["draft"]["host_carried"] is True
+        assert out["booking"]["recommended_host"] is None, "推荐的人基于旧游戏，必须作废"
+        assert out["booking"]["awaiting_confirmation"] is False
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 20
+def test_ask_echoes_slots_already_collected():
+    """追问不能是哑重复：先说已记下什么，再问缺的。"""
+    from agent_graph.nodes.commit import make_commit_nodes
+    from agent_graph.text import known_slots_note
+
+    assert known_slots_note({}) == ""
+    note = known_slots_note({"game": "恐龙小镇", "player_count": 6, "duration": "180分钟"})
+    assert note.startswith("已记下：")
+    assert "《恐龙小镇》" in note and "6人" in note and "180分钟" in note
+
+    async def case():
+        nodes = make_commit_nodes(deps(ScriptedChatModel(script={"*": J()})))
+        state = {
+            "touched_booking": True,
+            "draft": {"game": "卡卡颂", "player_count": 4, "start_time": "2026-11-28 15:00"},
+            "booking": {},
+        }
+        out = await nodes["commit_ask"](state)
+        assert out["ask"].count("已记下") == 1
+        assert "《卡卡颂》" in out["ask"]
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 21
+class StrictProcessor:
+    """只做一件事：人数超了就报冲突。"""
+
+    def update_history_from_data(self, draft, data):
+        draft.update(data)
+
+    def check_combination(self, draft):
+        if draft.get("player_count") == 6:
+            return "《恐龙小镇》适合 2–5 人，现在是 6 人。换个游戏或换一位主持人。"
+        return None
+
+
+def test_impossible_combination_is_reported_instead_of_asking_host_type():
+    """组合不可能成立时，先说清楚，不要继续追问主持类型。"""
+
+    async def case():
+        llm = ScriptedChatModel(
+            script={"*": J(intent="slot", slots={"game": "恐龙小镇", "player_count": 6})}
+        )
+        app = build_app(deps(llm, processor=StrictProcessor()))
+        s = await say(app, cfg("conflict"), "恐龙小镇，6个人")
+        assert "2–5" in s["replies"][0]
+        # 冲突优先，不该再叠一句"请选主持类型"
+        assert s["pending"] == {}
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 22
+def test_check_combination_on_real_catalog_data():
+    """真库数据：恐龙小镇只收少儿向主持，周宁只做店员/专业。"""
+    from services.host_service import HostService
+    from agents.appointment.appointment_database import AppointmentDatabase
+    from agents.appointment.appointment_processor import AppointmentProcessor
+    from agents.appointment.input_parser import InputParser
+
+    if HostService().get_host_by_name("周宁") is None:
+        pytest.skip("演示数据里没有周宁")
+
+    processor = AppointmentProcessor(
+        InputParser(ScriptedChatModel(script={"*": "{}"})),
+        HostFinder(),
+        MessageBuilder(),
+        AppointmentDatabase(),
+    )
+
+    assert processor.check_combination({"game": "恐龙小镇", "host_name": "周宁", "player_count": 4})
+    assert processor.check_combination({"game": "恐龙小镇", "player_count": 6})
+    # 阿瓦隆允许专业主持，周宁能做 → 不冲突
+    assert processor.check_combination(
+        {"game": "阿瓦隆", "host_name": "周宁", "player_count": 8}
+    ) is None
+
+
+# ------------------------------------------------------------------ 23
+def test_summary_marks_host_carried_over():
+    """换游戏沿用旧主持人时，摘要要说清是他自己上次点的。"""
+    text = MessageBuilder().create_booking_summary(
+        {
+            "game": "阿瓦隆",
+            "player_count": 8,
+            "start_time": "2026-12-01 15:00",
+            "duration": "120分钟",
+            "host_name": "周宁",
+            "host_type": "pro_host",
+            "host_carried": True,
+        }
+    )
+    assert "周宁（沿用上次选的）" in text
+
+    plain = MessageBuilder().create_booking_summary(
+        {"game": "阿瓦隆", "player_count": 8, "start_time": "2026-12-01 15:00",
+         "duration": "120分钟", "host_name": "周宁", "host_type": "pro_host"}
+    )
+    assert "沿用" not in plain
+
+
+# ------------------------------------------------------------------ 24
+def test_kb_answer_without_tag_gets_a_speaker():
+    """知识库回答是裸文本（generate_response 不加标签），图必须补上。
+
+    漏标的后果不是报错，是前端一个永远空着的白气泡 —— 用户看到的就是"卡住"。
+    """
+    from agent_graph import Deps
+    from agent_graph.nodes.consult import make_consult_nodes
+
+    class KB:
+        async def process_consultation(self, q):
+            return "店里有 6 款桌游：血染钟楼、卡卡颂。"
+
+    async def case():
+        d = Deps(
+            llm=None,
+            factual=None,
+            consultant=KB(),
+            message_builder=None,
+            host_finder=None,
+            database=None,
+        )
+        nodes = make_consult_nodes(d)
+        out = await nodes["consult"](
+            {
+                "items": [
+                    {
+                        "intent": "question",
+                        "source": "kb",
+                        "fragment": "游戏都有什么",
+                        "understood": "游戏都有什么",
+                        "slots": {},
+                    }
+                ],
+                "cursor": 0,
+                "draft": {},
+                "pending": {},
+            }
+        )
+        assert out["replies"][0].startswith("[REPLY][咨询助手]")
+        assert "6 款桌游" in out["replies"][0]
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 25
+def test_reply_text_helpers():
+    from agent_graph.text import ensure_line
+    from api.chat_handler_graph import collect_reply_text
+
+    assert ensure_line("咨询助手", "裸文本") == "[REPLY][咨询助手]裸文本"
+    tagged = "[REPLY][咨询助手]已带标签"
+    assert ensure_line("咨询助手", tagged) == tagged, "已带标签不能重复套"
+    assert ensure_line("咨询助手", "   ") == ""
+
+    assert collect_reply_text({"replies": ["a", "", "b"]}) == "a" + chr(10) + "b"
+    assert collect_reply_text({}) == ""
+
+
+# ------------------------------------------------------------------ 26
+def test_search_drops_documents_below_threshold(monkeypatch):
+    """top_k 是上限不是配额：低于阈值的片段必须丢掉，而不是凑满 3 条。"""
+    from services import knowledge_service as ks
+
+    class FakeIndex:
+        def search(self, query_array, k):
+            return [[0.82, 0.61, 0.58]], [[0, 1, 2]]
+
+    class FakeDB:
+        def get_document(self, doc_id):
+            return {"id": doc_id, "content": f"doc{doc_id}", "category": "c"}
+
+    monkeypatch.setattr(ks, "embed_input", lambda q: [0.0] * 4)
+
+    svc = ks.KnowledgeService.__new__(ks.KnowledgeService)
+    svc.initialized = True
+    svc.index = FakeIndex()
+    svc.document_ids = [10, 11, 12]
+    svc.db = FakeDB()
+
+    out = asyncio.run(svc.search("q", top_k=3))
+    assert [d["id"] for d in out] == [10, 11], "0.58 低于 MIN_SCORE 应被丢掉"
+
+    # 显式放宽阈值时三条都回来
+    out_all = asyncio.run(svc.search("q", top_k=3, min_score=0.0))
+    assert [d["id"] for d in out_all] == [10, 11, 12]
+
+
+# ------------------------------------------------------------------ 27
+def test_consult_says_no_source_instead_of_inventing():
+    """一条都没过阈值时，不许带着空上下文去问模型。"""
+    from agents.consultant.consultation_processor import EMPTY_ANSWER, ConsultationProcessor
+
+    class Retriever:
+        async def search_knowledge(self, query, top_k=3):
+            return []
+
+    class ExplodingGenerator:
+        async def generate_response(self, query, docs):
+            raise AssertionError("没有依据时不该调模型")
+
+    processor = ConsultationProcessor(Retriever(), None, ExplodingGenerator())
+    text = asyncio.run(processor.process_consultation("游戏都有什么"))
+    assert text == EMPTY_ANSWER
+
+
+# ------------------------------------------------------------------ 28
+def test_consult_queries_with_raw_words_not_the_paraphrase():
+    """检索用用户原话：模型转述会把排序拉平，把相关文档挤出前 3。"""
+    from agent_graph import Deps
+    from agent_graph.nodes.consult import make_consult_nodes
+
+    seen = []
+
+    class Facts:
+        async def reply(self, text, agent=None):
+            seen.append(text)
+            return "[REPLY][咨询助手]好的。"
+
+    async def case():
+        d = Deps(
+            llm=None,
+            factual=Facts(),
+            consultant=None,
+            message_builder=None,
+            host_finder=None,
+            database=None,
+        )
+        nodes = make_consult_nodes(d)
+        await nodes["consult"](
+            {
+                "items": [
+                    {
+                        "intent": "question",
+                        "source": "db",
+                        "fragment": "游戏都有什么",
+                        "understood": "用户询问店内有哪些桌游可供选择。",
+                        "slots": {},
+                    }
+                ],
+                "cursor": 0,
+                "draft": {},
+                "pending": {},
+            }
+        )
+
+    asyncio.run(case())
+    assert seen, "事实接口应该被调用"
+    assert "用户询问" not in seen[0], "不能拿模型转述去检索"
+    assert "游戏都有什么" in seen[0]
+
+
+# ------------------------------------------------------------------ 29
+class FakeCatalog:
+    """只实现列举要用的两个方法；resolve_game 用包含关系，和真实现一致。"""
+
+    def __init__(self, games):
+        self.games = games
+
+    def list_games(self):
+        return self.games
+
+    def resolve_game(self, text):
+        for game in self.games:
+            if game["name"] in str(text):
+                return game
+        return None
+
+
+GAMES = [
+    {"id": 1, "name": "血染钟楼", "min_players": 5, "max_players": 12,
+     "duration_min": 90, "needs_host": True, "allowed_host_types": ["pro_host"]},
+    {"id": 2, "name": "恐龙小镇", "min_players": 2, "max_players": 5,
+     "duration_min": 40, "needs_host": True, "allowed_host_types": ["kids_host"]},
+]
+
+
+def test_game_list_detection():
+    from agent_graph.nodes.consult import asks_for_game_list
+
+    catalog = FakeCatalog(GAMES)
+    assert asks_for_game_list("游戏都有什么", catalog)
+    assert asks_for_game_list("店里有哪几款桌游", catalog)
+    assert asks_for_game_list("可以玩哪些游戏", catalog)
+
+    # 点名某一款 → 是在问细节，不是要清单
+    assert not asks_for_game_list("血染钟楼有什么特色", catalog)
+    assert not asks_for_game_list("恐龙小镇适合小孩吗", catalog)
+    # 压根不是在问游戏
+    assert not asks_for_game_list("营业时间到几点", catalog)
+    assert not asks_for_game_list("", catalog)
+
+
+# ------------------------------------------------------------------ 30
+def test_consult_lists_games_from_catalog_without_llm():
+    """列举类问题直接读目录：不调模型、不编，数据随库自动更新。"""
+    from agent_graph import Deps
+    from agent_graph.nodes.consult import make_consult_nodes
+
+    calls = []
+
+    class Boom:
+        async def reply(self, text, agent=None):
+            calls.append(("facts", text))
+            raise AssertionError("列举类问题不该走事实接口")
+
+        async def process_consultation(self, text):
+            calls.append(("kb", text))
+            raise AssertionError("列举类问题不该走向量检索")
+
+    async def case():
+        d = Deps(
+            llm=None,
+            factual=Boom(),
+            consultant=Boom(),
+            message_builder=None,
+            host_finder=None,
+            database=None,
+            catalog=FakeCatalog(GAMES),
+        )
+        nodes = make_consult_nodes(d)
+        out = await nodes["consult"](
+            {
+                "items": [
+                    {
+                        "intent": "question",
+                        "source": "kb",
+                        "fragment": "游戏都有什么",
+                        "understood": "用户询问店内有哪些桌游可供选择。",
+                        "slots": {},
+                    }
+                ],
+                "cursor": 0,
+                "draft": {},
+                "pending": {},
+            }
+        )
+        text = out["replies"][0]
+        assert text.startswith("[REPLY][咨询助手]")
+        assert "血染钟楼" in text and "恐龙小镇" in text
+        assert "5–12 人" in text
+        assert "少儿向主持" in text
+
+    asyncio.run(case())
+    assert calls == [], "不该调用任何检索/模型"
+
+
+# ------------------------------------------------------------------ 31
+def test_format_game_list_handles_empty_catalog():
+    from agent_graph.nodes.consult import format_game_list
+
+    assert "还没有" in format_game_list([])
+    text = format_game_list(GAMES)
+    assert text.count("·") == 2
+
+
+# ------------------------------------------------------------------ 32
+def test_stream_times_out_with_a_readable_message(monkeypatch):
+    """卡住不能变成"永远等"：超时必须说一句话。"""
+    from api import chat_handler_graph as ch
+
+    class SlowApp:
+        async def ainvoke(self, payload, config):
+            await asyncio.sleep(5)
+            return {"replies": ["不该走到这里"]}
+
+    class Runtime:
+        async def get_app(self, key):
+            return SlowApp()
+
+    monkeypatch.setattr(ch, "TURN_TIMEOUT", 0.05)
+
+    async def run():
+        return "".join([piece async for piece in ch.ProcessUserInput_stream("嗨", "u1", Runtime())])
+
+    text = asyncio.run(run())
+    assert text.startswith("[REPLY]")
+    assert "太长" in text or "超时" in text
+
+
+# ------------------------------------------------------------------ 33
+def test_stream_turns_exceptions_into_a_sentence():
+    """异常不能穿过生成器 —— 响应头已发出，客户端只会收到空内容。"""
+    from api import chat_handler_graph as ch
+
+    class BoomApp:
+        async def ainvoke(self, payload, config):
+            raise RuntimeError("boom")
+
+    class Runtime:
+        async def get_app(self, key):
+            return BoomApp()
+
+    async def run():
+        return "".join([piece async for piece in ch.ProcessUserInput_stream("嗨", "u1", Runtime())])
+
+    text = asyncio.run(run())
+    assert text.startswith("[REPLY]")
+    assert "出了点问题" in text
+
+
+# ------------------------------------------------------------------ 34
+def test_stream_falls_back_when_reply_is_empty():
+    from api import chat_handler_graph as ch
+
+    class EmptyApp:
+        async def ainvoke(self, payload, config):
+            return {"replies": []}
+
+    class Runtime:
+        async def get_app(self, key):
+            return EmptyApp()
+
+    async def run():
+        return "".join([piece async for piece in ch.ProcessUserInput_stream("嗨", "u1", Runtime())])
+
+    text = asyncio.run(run())
+    assert "没有生成回复" in text
+
+
+# ------------------------------------------------------------------ 35
+def test_consult_answer_never_pollutes_the_booking_draft():
+    """咨询里回答"周宁"只是在说"查谁"，不能变成下一单的默认主持人。"""
+
+    class Facts:
+        def __init__(self):
+            self.seen = []
+
+        async def reply(self, text, agent=None):
+            self.seen.append(text)
+            if "周宁" not in text:
+                return "[REPLY][咨询助手]请问要查哪一位主持人呢？"
+            return "[REPLY][咨询助手]周宁今天 17:00 之后有空。"
+
+    async def case():
+        facts = Facts()
+        d = Deps(
+            llm=ScriptedChatModel(script={"*": J(understood="主持人都有谁")}),
+            factual=facts,
+            consultant=None,
+            message_builder=MessageBuilder(),
+            host_finder=HostFinder(),
+            database=None,
+            time_parser=lambda text: None,
+        )
+        app = build_app(d)
+        c = cfg("clean")
+
+        first = await say(app, c, "主持人都有谁")
+        assert "哪一位" in first["replies"][0]
+
+        second = await say(app, c, "周宁")
+        assert second["draft"] == {}, "咨询答案不能写进预约草稿"
+        assert "周宁" in facts.seen[-1], "但这一问的查询必须带上这个人"
+        assert "周宁" in second["replies"][0]
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 36
+def test_reset_thread_deletes_only_that_conversation():
+    """「清空对话」要真的把服务端那条 thread 删掉，而不是只清屏幕。"""
+    from api.chat_handler_graph import ChatRuntime
+
+    class FakeCheckpointer:
+        def __init__(self):
+            self.deleted = []
+
+        async def adelete_thread(self, thread_id):
+            self.deleted.append(thread_id)
+
+    async def case():
+        cp = FakeCheckpointer()
+        runtime = ChatRuntime(checkpointer=cp)
+        assert await runtime.reset_thread("7") is True
+        assert cp.deleted == [conv_thread_id("7", "default")]
+
+        # 没有 checkpointer 时不能炸
+        assert await ChatRuntime(checkpointer=None).reset_thread("7") is False
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 37
+def test_pending_records_when_it_was_asked():
+    """pending 现在同时记回合和时间；时间维度将来用于过期判断。"""
+    from datetime import datetime
+    from agent_graph.pending import new_pending
+
+    pq = new_pending(
+        source="booking",
+        original_question="继续当前预约",
+        missing=["start_time"],
+        expected="free_text",
+        turn=3,
+        text="请问想约哪一天、几点开局？",
+    )
+    assert pq["asked_turn"] == 3
+    stamp = datetime.fromisoformat(pq["asked_at"])
+    assert stamp.tzinfo is not None, "必须是带时区的北京时间"
+
+
+# ------------------------------------------------------------------ 38
+def test_draft_updated_at_only_moves_when_slots_change():
+    """闲聊或重复同一句不该延长草稿寿命，否则「过期」永远不会发生。"""
+    from agent_graph.nodes.booking import make_booking_nodes
+
+    OLD = "2000-01-01T00:00:00+08:00"
+
+    async def case():
+        nodes = make_booking_nodes(deps(ScriptedChatModel(script={"*": J()})))
+
+        state = {
+            "items": [{"intent": "slot", "slots": {"game": "卡卡颂"}}],
+            "cursor": 0,
+            "draft": {"game": "卡卡颂", "updated_at": OLD},
+            "booking": {},
+        }
+        out = await nodes["book"](state)
+        assert out["draft"]["updated_at"] == OLD, "没改槽就不该刷新时间戳"
+
+        state["items"] = [{"intent": "slot", "slots": {"player_count": 4}}]
+        out = await nodes["book"](state)
+        assert out["draft"]["updated_at"] != OLD
+        assert out["draft"]["player_count"] == 4
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 39
+def test_turn_entry_records_when_the_user_last_spoke(monkeypatch):
+    """last_seen_at 每轮都刷新 —— 它和 draft.updated_at 的差就是「沉默多久」。"""
+    from datetime import datetime
+    from agent_graph.nodes import entry as entry_mod
+
+    marks = iter(["2026-01-01T10:00:00+08:00", "2026-01-01T10:30:00+08:00"])
+    monkeypatch.setattr(entry_mod, "now_iso", lambda: next(marks))
+
+    async def case():
+        nodes = entry_mod.make_entry_nodes(
+            Deps(
+                llm=None,
+                factual=None,
+                consultant=None,
+                message_builder=None,
+                host_finder=None,
+                database=None,
+            )
+        )
+        first = await nodes["turn_entry"]({"turn_no": 0, "pending": {}, "draft": {}, "user_input": "嗨"})
+        second = await nodes["turn_entry"]({"turn_no": 1, "pending": {}, "draft": {}, "user_input": "在吗"})
+
+        assert datetime.fromisoformat(first["last_seen_at"]).tzinfo is not None
+        assert first["last_seen_at"] == "2026-01-01T10:00:00+08:00"
+        assert second["last_seen_at"] == "2026-01-01T10:30:00+08:00"
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 40
+def test_draft_policy_thresholds():
+    """策略层纯函数：30 分钟 / 24 小时 / 跨天 / 时间槽已过。"""
+    from datetime import datetime, timedelta
+
+    from agent_graph import draft_policy as policy
+    from config.time_config import time_config
+
+    now = datetime(2026, 11, 27, 9, 0, tzinfo=time_config.BEIJING_TZ)
+
+    def draft(minutes_ago):
+        stamp = (now - timedelta(minutes=minutes_ago)).isoformat(timespec="seconds")
+        return {"game": "卡卡颂", "updated_at": stamp}
+
+    assert policy.decide({}, now) == policy.OK
+    assert policy.decide({"game": "卡卡颂"}, now) == policy.OK, "老数据没时间戳，别乱清"
+    assert policy.decide(draft(5), now) == policy.OK
+    assert policy.decide(draft(31), now) == policy.ASK
+    assert policy.decide(draft(24 * 60 + 1), now) == policy.DROP
+
+    # 跨天：只隔 40 分钟，但不是同一天 → 当作另一单
+    cross = {"game": "卡卡颂", "updated_at": "2026-11-26T23:30:00+08:00"}
+    assert policy.decide(cross, now) == policy.DROP
+
+    assert policy.start_time_passed({"start_time": "2026-11-26 15:00"}, now) is True
+    assert policy.start_time_passed({"start_time": "2026-11-28 15:00"}, now) is False
+    assert policy.start_time_passed({}, now) is False
+
+
+# ------------------------------------------------------------------ 41
+def test_stale_draft_asks_before_doing_anything_else():
+    """45 分钟前的草稿：先整单确认，别把它当成本次的新需求。"""
+
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="slot", slots={"player_count": 4})})
+        app = build_app(deps(llm))
+        c = cfg("guard-ask")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 2,
+                "draft": {
+                    "game": "卡卡颂",
+                    "player_count": 3,
+                    "updated_at": "2026-11-27T08:15:00+08:00",   # 比夹具的 09:00 早 45 分钟
+                },
+            },
+        )
+
+        s = await say(app, c, "4个人")
+        assert "还要接着这单吗" in s["replies"][0]
+        assert "卡卡颂" in s["replies"][0]
+        pq = next(iter(s["pending"].values()))
+        assert pq["expected"] == "resume_or_new"
+        # 本轮不该继续处理"4个人"，草稿也不能被改
+        assert s["draft"]["player_count"] == 3
+        assert llm.seen == [], "守卫问话时不该调模型"
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 42
+def test_resume_keeps_the_draft_and_restart_clears_it():
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="slot", slots={})})
+        app = build_app(deps(llm))
+        c = cfg("guard-answer")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 2,
+                "draft": {
+                    "game": "卡卡颂",
+                    "player_count": 3,
+                    "updated_at": "2026-11-27T08:15:00+08:00",
+                },
+            },
+        )
+        await say(app, c, "随便说点什么")
+
+        kept = await say(app, c, "接着约")
+        assert kept["draft"]["game"] == "卡卡颂"
+        assert kept["booking"]["draft_resumed"] is True
+        assert kept["pending"] == {}
+
+        # 再来一单：把草稿放回过期状态，然后选择重新开
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 6,
+                "draft": {
+                    "game": "卡卡颂",
+                    "player_count": 3,
+                    "updated_at": "2026-11-27T08:15:00+08:00",
+                },
+                "booking": {},
+            },
+        )
+        await say(app, c, "随便说点什么")
+        fresh = await say(app, c, "重新开一单")
+        assert fresh["draft"] == {}
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 43
+def test_past_start_time_is_wiped_without_asking():
+    """时间槽过期不用问 —— 问"还用昨天下午5点吗"没有意义。"""
+
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="slot", slots={})})
+        app = build_app(deps(llm))
+        c = cfg("guard-past")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 1,
+                "draft": {
+                    "game": "卡卡颂",
+                    "player_count": 4,
+                    "start_time": "2026-11-26 15:00",
+                    "updated_at": "2026-11-27T08:55:00+08:00",   # 5 分钟前，不算旧
+                },
+            },
+        )
+
+        s = await say(app, c, "嗯")
+        assert "时间已经过了" in s["replies"][0]
+        assert "start_time" not in s["draft"]
+        assert s["draft"]["game"] == "卡卡颂", "只清时间，别把整单都扔了"
 
     asyncio.run(case())

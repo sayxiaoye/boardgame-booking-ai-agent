@@ -52,6 +52,8 @@ async def chat_stream_endpoint(chat: ChatRequest, request: Request):
     """处理流式聊天请求。未登录在进入 Agent 前拒绝。"""
     user = require_login(request)
     runtime = _chat_runtime(request)
+    logger.info("UserQuery user_id=%s | %s", user["id"], chat.message)
+    print(f"[UserQuery] user_id={user['id']} | {chat.message}", flush=True)
 
     async def token_generator():
         async for token in ProcessUserInput_stream(
@@ -60,11 +62,26 @@ async def chat_stream_endpoint(chat: ChatRequest, request: Request):
             yield token
     return StreamingResponse(token_generator(), media_type="text/plain")
 
+@router.post("/chat/reset", summary="重置当前会话")
+async def chat_reset_endpoint(request: Request):
+    """清空当前会话：聊天记录、未完成草稿、待回答的问题。
+
+    只删这一条 thread 的检查点；`user_preferences` 和已落单的预约不受影响。
+    """
+    user = require_login(request)
+    runtime = _chat_runtime(request)
+    ok = await runtime.reset_thread(str(user["id"]))
+    logger.info("会话已重置 user_id=%s ok=%s", user["id"], ok)
+    return {"reset": ok}
+
+
 @router.post("/chat", summary="兼容性聊天接口")
 async def chat_endpoint(chat: ChatRequest, request: Request):
     """兼容性聊天接口，建议使用/chat/stream"""
     user = require_login(request)
     runtime = _chat_runtime(request)
+    logger.info("UserQuery user_id=%s | %s", user["id"], chat.message)
+    print(f"[UserQuery] user_id={user['id']} | {chat.message}", flush=True)
 
     async def token_generator():
         async for token in ProcessUserInput_stream(
