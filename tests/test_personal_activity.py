@@ -91,10 +91,10 @@ def test_consultation_record_uses_current_user(monkeypatch):
 def test_anonymous_chat_is_rejected_before_agent_and_writes_nothing(client, monkeypatch):
     import api.chat_handler_graph as chat_handler
 
-    async def forbidden(user_id):
+    async def forbidden(self, user_id):
         raise AssertionError("未登录不应创建 Agent")
 
-    monkeypatch.setattr(chat_handler, "get_chat_app", forbidden)
+    monkeypatch.setattr(chat_handler.ChatRuntime, "get_app", forbidden)
     before = _behavior_count()
     response = client.post("/chat/stream", json={"message": "我想预约"})
     assert response.status_code == 401
@@ -115,8 +115,9 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
 
     names = ["path-user-a", "path-user-b"]
     seen = {}
+    runtime = client.app.state.chat_runtime
     try:
-        chat_handler.reset_conversations()
+        runtime.reset()
 
         class FakeApp:
             """替身图：只记录是哪个用户发的哪句话，用来验证按用户隔离。"""
@@ -138,10 +139,10 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
                     )
                 return {"replies": ["ok"]}
 
-        async def fake_get_app(user_id):
+        async def fake_get_app(self, user_id):
             return FakeApp(user_id)
 
-        monkeypatch.setattr(chat_handler, "get_chat_app", fake_get_app)
+        monkeypatch.setattr(chat_handler.ChatRuntime, "get_app", fake_get_app)
         other = TestClient(client.app)
         client.post(
             "/api/auth/register",
@@ -189,7 +190,7 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
         assert client.get("/api/auth/me").json() == {"authenticated": False}
         assert client.get("/api/user-behavior/analysis").status_code == 401
     finally:
-        chat_handler.reset_conversations()
+        runtime.reset()
         _cleanup(names)
         manager = SessionManager()
         with manager.session_scope() as session:

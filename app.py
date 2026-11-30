@@ -20,6 +20,7 @@ from services.recommendation_service import RecommendationService
 from typing import List, Optional
 import logging
 import asyncio
+from contextlib import asynccontextmanager
 
 # 导入路由
 from api import api_routers
@@ -43,8 +44,13 @@ class SearchRequest(BaseModel):
     top_k: int = 5
     category: Optional[str] = None
 
-async def initialize_system():
-    """系统启动时自动初始化"""
+
+async def initialize_system(application: FastAPI):
+    """系统启动时自动初始化。
+
+    需要跨"启动/关闭"共享的对象一律挂到 `application.state`，
+    不要用模块级全局 —— 那样同一个进程里就没法并存两个 app 实例。
+    """
     if os.getenv("SKIP_SYSTEM_INIT") == "1":
         logger.info("跳过系统初始化")
         return
@@ -64,17 +70,64 @@ async def initialize_system():
         
         # 初始化推荐服务
         logger.info("🎯 启动推荐调度服务...")
-        recommendation_service = RecommendationService()
-        if recommendation_service.start_scheduler():
+        application.state.recommendation_service = RecommendationService()
+        if application.state.recommendation_service.start_scheduler():
             logger.info("✅ 推荐调度服务启动成功")
         else:
             logger.warning("⚠️ 推荐调度服务启动失败")
-        
+
+        # 预热对话运行时：把 checkpointer 连接先建好，别让第一个用户请求承担这笔开销
+        logger.info("💬 预热对话运行时...")
+        await application.state.chat_runtime.start()
+
         logger.info("✅ 系统初始化完成！")
         
     except Exception as e:
         logger.error(f"❌ 系统初始化失败: {e}")
         raise
+
+
+async def shutdown_system(application: FastAPI):
+    """系统关闭时的清理：停调度器、释放数据库连接。
+
+    少了这一段，进程退出时 aiosqlite 的后台线程还在，uvicorn 就等不到"已关闭"，
+    容器里只能靠超时强杀。
+    """
+    service = getattr(application.state, "recommendation_service", None)
+    if service is not None:
+        try:
+            service.stop_scheduler()
+        except Exception as e:
+            logger.warning(f"停止推荐调度服务失败: {e}")
+        application.state.recommendation_service = None
+
+    runtime = getattr(application.state, "chat_runtime", None)
+    if runtime is not None:
+        try:
+            await runtime.stop()
+            logger.info("💬 对话运行时已释放")
+        except Exception as e:
+            logger.warning(f"释放对话运行时失败: {e}")
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """应用生命周期：yield 之前启动，之后清理。
+
+    取代已废弃的 @app.on_event("startup" / "shutdown")：
+    启动和关闭在同一个作用域里，拿到的句柄一定关得掉。
+    """
+    from api.chat_handler_graph import ChatRuntime
+
+    # 先建运行时再初始化：初始化里会用到 chat_runtime.start()
+    application.state.chat_runtime = ChatRuntime()
+    application.state.recommendation_service = None
+
+    await initialize_system(application)
+    try:
+        yield
+    finally:
+        await shutdown_system(application)
 
 def create_app() -> FastAPI:
     """创建FastAPI应用实例"""
@@ -86,7 +139,8 @@ def create_app() -> FastAPI:
         description="提供预约管理、智能咨询、用户行为分析等功能的API服务",
         version="1.0.0",
         docs_url="/docs",
-        redoc_url="/redoc"
+        redoc_url="/redoc",
+        lifespan=lifespan,
     )
 
     app.add_middleware(
@@ -117,12 +171,8 @@ def create_app() -> FastAPI:
     # 静态文件
     app.mount("/static", StaticFiles(directory="web/static"), name="static")
 
-    # 添加启动事件
-    @app.on_event("startup")
-    async def startup_event():
-        """应用启动时自动初始化系统"""
-        await initialize_system()
-
+    # 启动/关闭统一交给 lifespan（见上方 @asynccontextmanager），
+    # 不再使用已废弃的 @app.on_event("startup")
     return app
 
 # 创建应用实例

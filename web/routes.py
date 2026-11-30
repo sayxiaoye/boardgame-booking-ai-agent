@@ -3,12 +3,12 @@ Web界面路由
 
 处理前端页面渲染和聊天功能
 """
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from api.auth import require_login
-from api.chat_handler_graph import ProcessUserInput_stream
+from api.chat_handler_graph import ChatRuntime, ProcessUserInput_stream
 import logging
 
 # 创建logger实例
@@ -18,6 +18,17 @@ templates = Jinja2Templates(directory="web/templates")
 
 # Web路由器
 router = APIRouter(tags=["Web界面"])
+
+
+def _chat_runtime(request: Request) -> ChatRuntime:
+    """从 app.state 取对话运行时（由 lifespan 创建）。
+
+    取不到说明 lifespan 没跑（应用没正常启动），这时不该假装能服务。
+    """
+    runtime = getattr(request.app.state, "chat_runtime", None)
+    if runtime is None:
+        raise HTTPException(status_code=503, detail="对话服务尚未就绪")
+    return runtime
 
 class ChatRequest(BaseModel):
     message: str
@@ -40,9 +51,12 @@ async def register_page(request: Request):
 async def chat_stream_endpoint(chat: ChatRequest, request: Request):
     """处理流式聊天请求。未登录在进入 Agent 前拒绝。"""
     user = require_login(request)
+    runtime = _chat_runtime(request)
 
     async def token_generator():
-        async for token in ProcessUserInput_stream(chat.message, user_id=str(user["id"])):
+        async for token in ProcessUserInput_stream(
+            chat.message, user_id=str(user["id"]), runtime=runtime
+        ):
             yield token
     return StreamingResponse(token_generator(), media_type="text/plain")
 
@@ -50,9 +64,12 @@ async def chat_stream_endpoint(chat: ChatRequest, request: Request):
 async def chat_endpoint(chat: ChatRequest, request: Request):
     """兼容性聊天接口，建议使用/chat/stream"""
     user = require_login(request)
+    runtime = _chat_runtime(request)
 
     async def token_generator():
-        async for token in ProcessUserInput_stream(chat.message, user_id=str(user["id"])):
+        async for token in ProcessUserInput_stream(
+            chat.message, user_id=str(user["id"]), runtime=runtime
+        ):
             yield token
     return StreamingResponse(token_generator(), media_type="text/plain")
 
