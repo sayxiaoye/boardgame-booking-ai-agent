@@ -66,10 +66,11 @@ class FakeDB:
         return None
 
 
-def deps(llm, *, consultant=None, db=None, processor=None) -> Deps:
+def deps(llm, *, consultant=None, db=None, processor=None, factual=None, catalog=None) -> Deps:
     return Deps(
         llm=llm,
-        factual=Facts(),
+        factual=factual or Facts(),
+        catalog=catalog,
         consultant=consultant,
         message_builder=MessageBuilder(),
         host_finder=HostFinder(),
@@ -1447,3 +1448,36 @@ def test_split_does_not_break_ontime_enumerations():
     assert split_fragments("今天、明天都行") == ["今天、明天都行"]
     assert split_fragments("有血染、阿瓦隆吗") == ["有血染、阿瓦隆吗"]
     assert split_fragments("有血染吗？有阿瓦隆吗") == ["有血染吗", "有阿瓦隆吗"]
+
+
+def test_named_game_is_not_polluted_by_the_draft():
+    """草稿里是血染钟楼时，「阿瓦隆几个人」不能把两款都答一遍。
+
+    查询串是"原话 + 已确认槽位"，槽位里的旧游戏混进来会被当成"用户提到了它"。
+    用户已经点名时，草稿的游戏不该进查询；没点名时（"几个人能玩"）才需要它当上下文。
+    """
+    seen = []
+
+    class Recorder(Facts):
+        async def reply(self, text, agent=None):
+            seen.append(text)
+            return "[REPLY][咨询助手]《阿瓦隆》适合 5–10 人。"
+
+    async def case():
+        from services.game_catalog_service import GameCatalogService
+
+        llm = ScriptedChatModel(
+            replies=[
+                J(intent="question", source="db", understood="阿瓦隆几个人"),
+                J(intent="question", source="db", understood="查询人数"),
+            ]
+        )
+        app = build_app(deps(llm, factual=Recorder(), catalog=GameCatalogService()))
+        c = cfg("draft-game")
+        await app.ainvoke({"user_input": "阿瓦隆几个人", "draft": {"game": "血染钟楼"}}, c)
+        await app.ainvoke({"user_input": "几个人能玩", "draft": {"game": "血染钟楼"}}, c)
+
+    asyncio.run(case())
+
+    assert "血染钟楼" not in seen[0], seen[0]
+    assert "血染钟楼" in seen[1], seen[1]

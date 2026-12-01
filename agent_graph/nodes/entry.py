@@ -119,7 +119,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
                     "understood": head.get("original_question") or "",
                     "fragment": state.get("user_input", ""),
                     "slots": given,      # 只给这一问的查询用，不落草稿
-                    "_replayed": True,
+                    "is_replay": True,
                 }
             ]
             return out
@@ -147,7 +147,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
                 "understood": head.get("original_question") or "",
                 "fragment": state.get("user_input", ""),
                 "slots": {k: v for k, v in answer.items() if not k.startswith("__")},
-                "_replayed": True,
+                "is_replay": True,
             }
         ]
         out["touched_booking"] = source == "booking"

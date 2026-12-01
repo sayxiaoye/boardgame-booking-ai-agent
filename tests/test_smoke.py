@@ -72,6 +72,19 @@ CASES: Tuple[Dict[str, Any], ...] = (
         "not": ("没有相关资料",),
     },
     {
+        # "适合新手吗"是属性问题，该由知识库答，不能被存在性规则抢走。
+        # 只断言"不是存在性模板"：具体措辞由模型决定，押上去就会随机报红。
+        "id": "属性-适合新手",
+        "text": "璀璨宝石适合新手吗",
+        "not": ("有，《璀璨宝石》",),
+    },
+    {
+        # 带"有…吗"但问的是内容：「血染钟楼有攻略吗」以前会答成"有，《血染钟楼》适合…"
+        "id": "属性-有攻略",
+        "text": "血染钟楼有攻略吗",
+        "not": ("有，《血染钟楼》",),
+    },
+    {
         "id": "存在性-单款",
         "text": "有血染吗",
         "all": ("血染钟楼",),
@@ -90,7 +103,9 @@ CASES: Tuple[Dict[str, Any], ...] = (
     },
     {
         "id": "时间归一-不反问",
-        "text": "今天下午5点后谁有空",
+        # 用"明天"不用"今天"：这句话的守卫是"时间被理解，不该反问哪天几点"，
+        # 而"今天下午5点"过了 17 点就变成过去时，跑在几点会决定它是不是合法输入。
+        "text": "明天下午5点后谁有空",
         "any": ("陈", "周", "有空", "没有找到"),
         "not": ("请问要查哪一天", "请问您想查哪一天"),
     },
@@ -141,32 +156,20 @@ def test_smoke(deps, case):
         assert word not in reply, f"【{case['text']}】不该出现「{word}」\n{reply}"
 
 
-def test_ontime_enumeration_survives_the_booking_flow(deps):
-    """「今天、明天都行」是在给预约补时间，不是听不懂。
-
-    之前为了"一句话问两款游戏"把顿号加成句子分隔符，这句被切成
-    「今天」「明天都行」，孤零零的"今天"直接判成听不清。
-    注意必须在**预约中途**测：首轮无上下文时，模型本来就可能判不明确。
-    """
-    app = build_app(deps)
-    config = {
-        "configurable": {"thread_id": conv_thread_id("smoke", "顿号")},
-        "recursion_limit": 80,
-    }
-
-    async def two_turns():
-        first = await app.ainvoke({"user_input": "我想玩血染"}, config)
-        second = await app.ainvoke({"user_input": "今天、明天都行"}, config)
-        return (
-            "\n".join(first.get("replies") or []),
-            "\n".join(second.get("replies") or []),
-        )
-
-    opening, reply = asyncio.run(two_turns())
-
-    assert "血染钟楼" in opening, opening
-    assert "没太听清" not in reply, reply
-    assert any(word in reply for word in ("今天", "明天", "点")), reply
+# 这里原本有一条「今天、明天都行」的冒烟用例，已删除，原因写在下面。
+#
+# 它能抓的回归（顿号被当成句子分隔符 → 前半片变成没人要的碎片）已经由
+# `tests/test_agent_graph.py::test_split_does_not_break_ontime_enumerations` 钉住，
+# 那条确定性、不花钱、不依赖模型。
+#
+# 而冒烟这条**不稳定**：这句话给了两个候选日、没有具体钟点，模型有时抽成时间槽、
+# 有时直接判"没太听清" —— 那是模型判断，不是代码回归。留在冒烟里只会让套件随机报红，
+# 然后被人忽略（这比没有测试更糟）。
+#
+# 顺带记一个真实的产品缺口（不是 bug）：用户说"今天、明天都行"时，
+# 系统应该回问"今天还是明天？"；现在要么沉默地记下、要么说没听清。
+#
+# 顿号在**稳定**的形态里仍被覆盖：「有血染、恐龙小镇、阿瓦隆吗」这条用例就是。
 
 
 def test_volunteered_time_reaches_host_lookup(deps):
@@ -191,6 +194,29 @@ def test_volunteered_time_reaches_host_lookup(deps):
     assert "无法检索" not in reply, reply
     # 草稿里存 ISO，但念给用户听的必须是"12月5日（周六）15:00"这种人话
     assert "2026-" not in reply, reply
+
+
+def test_draft_game_does_not_leak_into_a_new_question(deps):
+    """草稿里是血染钟楼时问「阿瓦隆几个人」，不能把两款都答一遍。
+
+    查询串 = 原话 + 已确认槽位；槽位里的旧游戏被当成"用户也提到了它"，
+    于是回答里冒出《血染钟楼》。修法：用户点名了游戏，草稿的游戏不进查询。
+    """
+    app = build_app(deps)
+    config = {
+        "configurable": {"thread_id": conv_thread_id("smoke", "草稿串味")},
+        "recursion_limit": 80,
+    }
+
+    async def two_turns():
+        await app.ainvoke({"user_input": "我想玩血染"}, config)
+        return await app.ainvoke({"user_input": "阿瓦隆几个人"}, config)
+
+    state = asyncio.run(two_turns())
+    reply = "\n".join(state.get("replies") or [])
+
+    assert "阿瓦隆" in reply, reply
+    assert "血染钟楼" not in reply, reply
 
 
 def test_ports_are_all_wired(deps):

@@ -1,0 +1,331 @@
+{
+  "《未知游戏》几个人": {
+    "kind": "game_missing"
+  },
+  "主持人的性别": {
+    "hosts": [],
+    "kind": "ask_host"
+  },
+  "今天谁有空": {
+    "kind": "who",
+    "needs_time": false
+  },
+  "你们几点开门": {
+    "kind": "none"
+  },
+  "你们有会员吗": {
+    "kind": "none"
+  },
+  "你们有没有那个血染": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "卡卡颂和血染钟楼几个人": {
+    "game": {
+      "allowed_host_types": [
+        "self_play",
+        "staff_guide"
+      ],
+      "duration_min": 45,
+      "max_players": 5,
+      "min_players": 2,
+      "name": "卡卡颂",
+      "needs_host": false
+    },
+    "kind": "game_fields"
+  },
+  "哪些时段有空": {
+    "hosts": [],
+    "kind": "ask_host"
+  },
+  "嗯……那个": {
+    "kind": "none"
+  },
+  "多少钱": {
+    "kind": "none"
+  },
+  "帮我约血染钟楼": {
+    "kind": "booking"
+  },
+  "帮我预约陈屿明天13点的血染钟楼": {
+    "kind": "booking"
+  },
+  "开桌费多少钱": {
+    "kind": "none"
+  },
+  "张三有空吗": {
+    "kind": "unknown_host"
+  },
+  "恐龙小镇适合几岁的孩子": {
+    "kind": "none"
+  },
+  "我想预约": {
+    "kind": "none"
+  },
+  "我的预约": {
+    "kind": "own_status"
+  },
+  "我约到哪了": {
+    "kind": "own_status"
+  },
+  "收费": {
+    "kind": "none"
+  },
+  "明天13点有空吗": {
+    "hosts": [],
+    "kind": "ask_host"
+  },
+  "晴日岛有吗": {
+    "game": {
+      "allowed_host_types": [
+        "self_play",
+        "staff_guide",
+        "pro_host"
+      ],
+      "duration_min": 60,
+      "max_players": 4,
+      "min_players": 2,
+      "name": "晴日岛",
+      "needs_host": false
+    },
+    "kind": "game_exists"
+  },
+  "有停车位吗": {
+    "kind": "none"
+  },
+  "有哪些主持人": {
+    "kind": "host_list"
+  },
+  "有没有血染": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "有血染": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "有血染吗": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "有适合新手的游戏吗": {
+    "kind": "none"
+  },
+  "璀璨宝石有哪些玩法": {
+    "kind": "none"
+  },
+  "璀璨宝石适合新手吗": {
+    "kind": "none"
+  },
+  "看看我的预约情况": {
+    "kind": "own_status"
+  },
+  "血染吗": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "血染还能玩吗": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "血染钟楼几个人": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_fields"
+  },
+  "血染钟楼几个人能玩": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_fields"
+  },
+  "血染钟楼怎么玩": {
+    "kind": "none"
+  },
+  "血染钟楼有攻略吗": {
+    "kind": "none"
+  },
+  "血染钟楼能坐几个人": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_fields"
+  },
+  "血染钟楼能玩多久": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_fields"
+  },
+  "血染钟楼适合几个人": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host"
+      ],
+      "duration_min": 90,
+      "max_players": 12,
+      "min_players": 5,
+      "name": "血染钟楼",
+      "needs_host": true
+    },
+    "kind": "game_fields"
+  },
+  "规则是什么": {
+    "kind": "none"
+  },
+  "谁有空": {
+    "kind": "who",
+    "needs_time": true
+  },
+  "门店地址": {
+    "kind": "none"
+  },
+  "阿瓦隆吗": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host",
+        "staff_guide"
+      ],
+      "duration_min": 45,
+      "max_players": 10,
+      "min_players": 5,
+      "name": "阿瓦隆",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "阿瓦隆好玩吗": {
+    "kind": "none"
+  },
+  "阿瓦隆有推荐吗": {
+    "kind": "none"
+  },
+  "阿瓦隆能玩吗": {
+    "game": {
+      "allowed_host_types": [
+        "pro_host",
+        "staff_guide"
+      ],
+      "duration_min": 45,
+      "max_players": 10,
+      "min_players": 5,
+      "name": "阿瓦隆",
+      "needs_host": true
+    },
+    "kind": "game_exists"
+  },
+  "陈屿什么样": {
+    "host": "陈屿",
+    "kind": "host_profile"
+  },
+  "陈屿和林可明天13点有空吗": {
+    "hosts": [
+      "陈屿",
+      "林可"
+    ],
+    "kind": "ask_host"
+  },
+  "陈屿哪些时段有空": {
+    "host": "陈屿",
+    "kind": "windows",
+    "needs_time": false
+  },
+  "陈屿擅长什么": {
+    "host": "陈屿",
+    "kind": "host_profile"
+  },
+  "陈屿明天13点有空吗": {
+    "host": "陈屿",
+    "kind": "moment",
+    "needs_time": false
+  },
+  "预约一场阿瓦隆": {
+    "kind": "booking"
+  },
+  "麻将几个人": {
+    "kind": "game_missing"
+  }
+}

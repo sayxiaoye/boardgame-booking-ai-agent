@@ -99,7 +99,9 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
     async def consult(state: State) -> Dict[str, Any]:
         item = state["items"][state["cursor"]]
         draft = dict(state.get("draft") or {})
-        detail = item.get("source") or "auto"
+        # 只是**偏好顺序**，不是判定：先查库，答不上或标了 both 再查知识库。
+        # 兼容旧键名 source —— 提示词改了，但模型可能还吐老字段。
+        detail = item.get("source_pref") or item.get("source") or "auto"
         slots = item.get("slots") or {}
 
         # 这一问自己的参数（模型可能放在 question_* 或 slots 里，两边都收）
@@ -114,7 +116,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
         # 实测：转述后分数整体上浮（0.50→0.71），排序被拉平，
         # 唯一相关的那篇文档反而被挤出前 3。
         # 只有"在回答上一问"时例外 —— 那时 understood 里存的是上一轮的原问题。
-        if item.get("_replayed"):
+        if item.get("is_replay"):
             original = (item.get("understood") or fragment).strip()
         else:
             original = fragment
@@ -150,6 +152,15 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
             draft,
             {"question_time": q_time, "question_host": q_host, "question_game": q_game},
         )
+        # 用户**已经点名**游戏时，不要把草稿里的旧游戏拼进查询 ——
+        # 否则「阿瓦隆几个人」会被答成"阿瓦隆 + 血染钟楼"两款（草稿里是血染）。
+        # 反过来说，用户只说"几个人"没点名时，草稿的游戏是必要的上下文。
+        if deps.catalog is not None and deps.catalog.find_games(original):
+            query = build_query(
+                original,
+                {k: v for k, v in draft.items() if k != "game"},
+                {"question_time": q_time, "question_host": q_host, "question_game": q_game},
+            )
         parts: List[str] = []
 
         if deps.factual is not None:

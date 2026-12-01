@@ -1,9 +1,12 @@
 """事实问题的说法识别和时间追问。"""
 
+import json
 from datetime import datetime
 from pathlib import Path
 
-from agents.factual.intent import classify_utterance
+import pytest
+
+from agents.factual.intent import RULES, Context, classify_utterance, first_rule, match
 from agents.factual.responder import ASK_TIME, FactualResponder
 from agents.factual.time_parse import build_time_prompt
 from services.game_catalog_service import GameCatalogService
@@ -81,3 +84,53 @@ def test_missing_time_asks_only_for_time_without_knowledge_text():
     assert reply == ASK_TIME
     assert calls == []
     assert "知识库" not in reply
+
+
+# --------------------------------------------------------------------------- 规则表快照
+DATA = Path("tests/fixtures")
+CORPUS = json.loads((DATA / "factual_corpus.json").read_text(encoding="utf-8"))
+GOLDEN = json.loads((DATA / "factual_intent_golden.json").read_text(encoding="utf-8"))
+
+GAMES = [
+    {"name": "血染钟楼", "min_players": 5, "max_players": 12, "duration_min": 90,
+     "needs_host": True, "allowed_host_types": ["pro_host"]},
+    {"name": "卡卡颂", "min_players": 2, "max_players": 5, "duration_min": 45,
+     "needs_host": False, "allowed_host_types": ["self_play", "staff_guide"]},
+    {"name": "晴日岛", "min_players": 2, "max_players": 4, "duration_min": 60,
+     "needs_host": False, "allowed_host_types": ["self_play", "staff_guide", "pro_host"]},
+    {"name": "阿瓦隆", "min_players": 5, "max_players": 10, "duration_min": 45,
+     "needs_host": True, "allowed_host_types": ["pro_host", "staff_guide"]},
+    {"name": "璀璨宝石", "min_players": 2, "max_players": 4, "duration_min": 30,
+     "needs_host": False, "allowed_host_types": ["self_play", "staff_guide"]},
+    {"name": "恐龙小镇", "min_players": 2, "max_players": 5, "duration_min": 40,
+     "needs_host": True, "allowed_host_types": ["kids_host"]},
+]
+
+
+def _resolve_catalog(text):
+    service = GameCatalogService.__new__(GameCatalogService)
+    service.list_games = lambda: GAMES
+    return GameCatalogService.resolve_game(service, text)
+
+
+@pytest.fixture(scope="module")
+def ctx() -> Context:
+    return Context(host_names=CORPUS["hosts"], resolve_game=_resolve_catalog)
+
+
+@pytest.mark.parametrize("sentence", CORPUS["sentences"])
+def test_behaviour_matches_the_snapshot(ctx, sentence):
+    """改规则不许顺手改行为：这一句的结果必须和快照一模一样。"""
+    assert match(sentence, ctx) == GOLDEN[sentence], sentence
+
+
+def test_every_rule_row_is_exercised(ctx):
+    """表里每一行都要有语料命中，否则等于没测。"""
+    fired = {first_rule(sentence, ctx) for sentence in CORPUS["sentences"]}
+    never = [name for name, _ in RULES if name not in fired]
+    assert not never, f"这些规则没有任何语料命中：{never}"
+
+
+def test_unknown_input_falls_through_to_none(ctx):
+    assert first_rule("……", ctx) is None
+    assert match("……", ctx) == {"kind": "none"}
