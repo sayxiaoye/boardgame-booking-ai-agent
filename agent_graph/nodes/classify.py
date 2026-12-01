@@ -7,20 +7,24 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from agent_graph.nlu import build_chain, split_fragments, understand
+from agent_graph.nlu import BOOKING_INTENTS, build_chain, split_fragments, understand
 from agent_graph.pending import first, new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_ASSISTANT, SPEAKER_BOOKING
 from agent_graph.text import line, push
 
-BOOKING_INTENTS = {
-    "slot",
-    "cancel",
-    "agree_host",
-    "reject_host",
-    "agree_summary",
-    "reject_summary",
+# 听不清时的固定话术：问什么由系统定，模型只负责指出"缺哪一类"。
+# 让模型自由写问句，它会问出"只有唯一答案的问题"，而且每次换个说法。
+UNCLEAR_PROMPTS = {
+    "intent": "没太听清 —— 你是想预约、想咨询，还是查一下进度？",
+    "entity": "你指的是哪一款游戏，还是哪一位主持人？",
+    "when": "具体是哪一天、几点？",
 }
+UNCLEAR_DEFAULT = "麻烦再说清楚一点，比如想约哪款游戏、几个人。"
+
+
+def unclear_text(item: Dict[str, Any]) -> str:
+    return UNCLEAR_PROMPTS.get(str(item.get("missing") or ""), UNCLEAR_DEFAULT)
 
 
 def make_classify_nodes(deps) -> Dict[str, Any]:
@@ -74,7 +78,7 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
                 "replies": push(state, restore.get("text") or line(SPEAKER_ASSISTANT, "请再说清楚一点。")),
             }
 
-        text = item.get("ask") or "请再说清楚一点。"
+        text = unclear_text(item)
         pq = new_pending(
             source="router",
             original_question=item.get("fragment", ""),
@@ -112,7 +116,7 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
             else:
                 out = {"cursor": cursor, "replies": push(state, line(SPEAKER_ASSISTANT, "当前没有进行中的预约。"))}
         else:
-            text = "好的。" if intent == "chitchat" else (item.get("ask") or "请再说清楚一点。")
+            text = "好的。" if intent == "chitchat" else unclear_text(item)
             out = {"cursor": cursor, "replies": push(state, line(SPEAKER_ASSISTANT, text))}
 
         if restored is not None:

@@ -25,6 +25,10 @@ BOOKING_INTENTS = {
 }
 INTENTS = BOOKING_INTENTS | {"question", "status", "chitchat", "unclear"}
 
+# 听不清时，模型只负责说"缺哪一类"，问句由系统模板出。
+#   多给模型自由，它就会问出"只有唯一答案的问题"（真机踩过）。
+MISSING_KINDS = ("intent", "entity", "when")
+
 SYSTEM_PROMPT = (
     "你是桌游预约系统的意图理解和歧义判断。"
     "只输出一个 JSON 对象，不要输出解释。"
@@ -32,7 +36,9 @@ SYSTEM_PROMPT = (
     "reject_host、agree_summary、reject_summary、resume、unclear 之一。"
     "resume 表示用户只想接着推进当前这单预约（继续、接着弄、下一步、继续预约），"
     "这时 slots 必须为空 —— 缺什么由系统自己问，不要替用户编一个问题。"
-    "clear 为 true 或 false。不明确时 clear 为 false，ask 只追问缺少的那一项。"
+    "clear 为 true 或 false。不明确时 clear 为 false，并用 missing 指出缺哪一类："
+    "intent（不知道用户想做什么）、entity（不知道指哪款游戏或哪位主持人）、"
+    "when（时间说不清）。不要自己写问句，问句由系统生成。"
     "understood 是结合上下文后的完整意思。"
     "source 用 db、kb 或 both：档期、档案、人数、时长用 db，玩法、收费、地址用 kb。"
     "slots 只放这次明确说出的 game、player_count、start_time、duration、host_type、host_name。"
@@ -111,7 +117,7 @@ async def understand(
     content = message.content if isinstance(getattr(message, "content", None), str) else str(message)
     data = parse_model_output(content)
     if not data:
-        return {"intent": "unclear", "clear": False, "ask": "请再说清楚一点。", "fragment": fragment}
+        return {"intent": "unclear", "clear": False, "missing": "intent", "fragment": fragment}
     data["fragment"] = fragment
 
     if not data.get("clear") and data.get("slots"):
@@ -122,7 +128,13 @@ async def understand(
         data.pop("ask", None)
 
     if not data.get("clear"):
-        data["ask"] = data.get("ask") or "请再说清楚一点。"
+        # 问句由系统模板生成（classify.UNCLEAR_PROMPTS），模型写的那句一律不用 ——
+        # 它会问出"只有唯一答案的问题"，也会每次换个问法。
+        # 分类归一化放在这里而不是 parse 里：模型可能给 intent=question 却 clear=false，
+        # 只按 intent=="unclear" 归一化会漏掉那一半。
+        data.pop("ask", None)
+        kind = str(data.get("missing") or "").strip().lower()
+        data["missing"] = kind if kind in MISSING_KINDS else "intent"
 
     if data.get("intent") == "resume":
         # "继续预约 / 接着弄"：不带来新信息，只是让系统接着推进。

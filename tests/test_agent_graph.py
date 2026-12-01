@@ -1353,3 +1353,76 @@ def test_resume_intent_asks_the_real_missing_slot():
         assert s["draft"]["game"] == "血染钟楼"
 
     asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 46
+def test_unclear_missing_is_normalized():
+    """归一化在 understand() 里，且覆盖"intent 不是 unclear 但 clear=false"那半边。"""
+    from agent_graph.nlu import understand
+
+    class Msg:
+        def __init__(self, content):
+            self.content = content
+
+    class Chain:
+        def __init__(self, payload):
+            self.payload = payload
+
+        async def ainvoke(self, _):
+            return Msg(json.dumps(self.payload, ensure_ascii=False))
+
+    async def case():
+        ok = await understand(Chain({"intent": "unclear", "clear": False, "missing": "when"}), "x", {})
+        assert ok["missing"] == "when"
+
+        junk = await understand(Chain({"intent": "unclear", "clear": False, "missing": "随便"}), "x", {})
+        assert junk["missing"] == "intent"
+
+        # 真机踩过：模型给 intent=question + clear=false + missing=game
+        mixed = await understand(Chain({"intent": "question", "clear": False, "missing": "game"}), "x", {})
+        assert mixed["missing"] == "intent"
+
+        absent = await understand(Chain({"intent": "unclear", "clear": False}), "x", {})
+        assert absent["missing"] == "intent"
+        assert "ask" not in absent
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 47
+def test_unclear_uses_the_system_template_not_the_model_wording():
+    """模型写的问句一律不用 —— 它会问出"只有唯一答案的问题"。"""
+
+    async def case():
+        llm = ScriptedChatModel(
+            script={
+                "*": J(
+                    intent="unclear",
+                    clear=False,
+                    missing="when",
+                    ask="请选择主持类型：店员带玩还是专业主持人？",
+                )
+            }
+        )
+        app = build_app(deps(llm))
+        s = await say(app, cfg("unclear-when"), "嗯……那个")
+        reply = s["replies"][0]
+
+        assert "哪一天、几点" in reply, reply
+        assert "请选择主持类型" not in reply, "模型自己编的问句不能出现在回复里"
+
+        pq = next(iter(s["pending"].values()))
+        assert pq["source"] == "router"
+        assert pq["expected"] == "free_text"
+
+    asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 48
+def test_unclear_without_kind_falls_back_to_intent_template():
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="unclear", clear=False)})
+        app = build_app(deps(llm))
+        s = await say(app, cfg("unclear-default"), "帮我弄一下")
+        assert "你是想预约、想咨询" in s["replies"][0]
+    asyncio.run(case())
