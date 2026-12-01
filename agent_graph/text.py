@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from config.constants import SPEAKER_ASSISTANT, host_type_label, is_known, reply_tag, thought_tag
+from config.time_config import time_config
 
 
 def known_slots_note(draft: Any) -> str:
@@ -24,7 +25,8 @@ def known_slots_note(draft: Any) -> str:
     if is_known(draft.get("player_count")):
         bits.append(f"{draft['player_count']}人")
     if is_known(draft.get("start_time")):
-        bits.append(str(draft["start_time"]))
+        # 草稿里存的是 "2026-12-05 15:00"；念给用户听要人话
+        bits.append(time_config.format_display(draft["start_time"]))
     if is_known(draft.get("duration")):
         bits.append(str(draft["duration"]))
     if is_known(draft.get("host_name")):

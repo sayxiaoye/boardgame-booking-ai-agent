@@ -6,6 +6,7 @@
 
 from typing import Dict, Any, List
 from config.constants import host_type_label, is_known, REPLY_BOOKING
+from config.time_config import time_config
 
 
 def is_status_question(text: str) -> bool:
@@ -56,7 +57,7 @@ class MessageBuilder:
                                            appointment_history: Dict[str, Any],
                                            llm=None) -> str:
         game = appointment_history.get("game", "桌游")
-        start_time = appointment_history.get("start_time", "")
+        start_time = time_config.format_display(appointment_history.get("start_time"))
         label = host_type_label(appointment_history.get("host_type"))
 
         if llm:
@@ -111,7 +112,7 @@ class MessageBuilder:
         """落单前的确认摘要（等用户回复"确认"才真正写入）。"""
         game = appointment_history.get("game") or "桌游"
         players = appointment_history.get("player_count") or "-"
-        start_time = appointment_history.get("start_time") or "-"
+        start_time = time_config.format_display(appointment_history.get("start_time")) or "-"
         duration = appointment_history.get("duration") or "-"
         note = "（已按建议时长）" if appointment_history.get("duration_defaulted") else ""
         if appointment_history.get("host_type") == "self_play":
@@ -152,7 +153,7 @@ class MessageBuilder:
             if is_known(history.get("player_count")):
                 bits.append(f"{history['player_count']}人")
             if is_known(history.get("start_time")):
-                bits.append(str(history["start_time"]))
+                bits.append(time_config.format_display(history["start_time"]))
             host_text = self._host_text(history)
             if host_text:
                 bits.append(host_text)
@@ -164,7 +165,7 @@ class MessageBuilder:
             if saved.get("player_count"):
                 saved_bits.append(f"{saved['player_count']}人")
             if saved.get("start_time"):
-                saved_bits.append(str(saved["start_time"]))
+                saved_bits.append(time_config.format_display(saved["start_time"]))
             host_text = self._host_text(saved)
             if host_text:
                 saved_bits.append(host_text)

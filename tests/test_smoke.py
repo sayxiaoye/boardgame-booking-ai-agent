@@ -189,6 +189,8 @@ def test_volunteered_time_reaches_host_lookup(deps):
 
     reply = asyncio.run(flow())
     assert "无法检索" not in reply, reply
+    # 草稿里存 ISO，但念给用户听的必须是"12月5日（周六）15:00"这种人话
+    assert "2026-" not in reply, reply
 
 
 def test_ports_are_all_wired(deps):

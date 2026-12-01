@@ -5,7 +5,10 @@
 """
 
 from datetime import datetime, timezone, timedelta
-from typing import Optional
+from typing import Any, Optional
+
+# 周一是一周第一天
+_WEEKDAYS = "一二三四五六日"
 
 
 class TimeConfig:
@@ -61,6 +64,47 @@ class TimeConfig:
         
         return dt.strftime(format_str)
     
+    @classmethod
+    def format_display(cls, value: Any, now: Optional[datetime] = None) -> str:
+        """把时间说成人话：`今天 15:00` / `明天 15:00` / `12月5日（周六）15:00`。
+
+        **只用于念给用户听的地方**（摘要、回显、追问）。
+        写库、比对一律用 `format_datetime` 的 `%Y-%m-%d %H:%M`。
+
+        解析不了就原样返回 —— 展示层不该因为一个怪值抛错。
+        """
+        dt = cls._coerce(value)
+        if dt is None:
+            return "" if value is None else str(value)
+
+        current = now or cls.now()
+        gap = (dt.date() - current.date()).days
+        clock = f"{dt.hour}:{dt.minute:02d}"
+
+        relative = {0: "今天", 1: "明天", 2: "后天", -1: "昨天", -2: "前天"}.get(gap)
+        if relative:
+            return f"{relative} {clock}"
+        if dt.year != current.year:
+            return f"{dt.year}年{dt.month}月{dt.day}日（周{_WEEKDAYS[dt.weekday()]}）{clock}"
+        return f"{dt.month}月{dt.day}日（周{_WEEKDAYS[dt.weekday()]}）{clock}"
+
+    @classmethod
+    def _coerce(cls, value: Any) -> Optional[datetime]:
+        """把 datetime / "YYYY-MM-DD HH:MM" / ISO 串统一成 datetime，认不出就 None。"""
+        if isinstance(value, datetime):
+            return value
+        text = str(value or "").strip()
+        if not text:
+            return None
+        for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"):
+            parsed = cls.parse_datetime(text, fmt)
+            if parsed is not None:
+                return parsed
+        try:
+            return datetime.fromisoformat(text)
+        except ValueError:
+            return None
+
     @classmethod
     def get_business_hours(cls) -> tuple:
         """获取营业时间范围"""
