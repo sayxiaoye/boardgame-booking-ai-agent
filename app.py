@@ -7,12 +7,13 @@ FastAPI应用程序
 import os
 
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from config.session_secret import require_session_secret
+from config import fingerprint
 from services.knowledge_service import KnowledgeService
 from services.host_service import HostService
 from services.game_catalog_service import GameCatalogService
@@ -124,10 +125,23 @@ async def lifespan(application: FastAPI):
     application.state.recommendation_service = None
 
     await initialize_system(application)
+
+    # 启动指纹：跑的哪份代码、几篇知识、哪个端口，一行看明白。
+    # 本次会话踩过两次「进程里不是你以为的代码」：路由 404、知识库索引是旧的。
+    info = fingerprint.describe()
+    application.state.fingerprint = info
+    logger.info(fingerprint.startup_line(info))
+    if info.get("reload"):
+        logger.warning(
+            "带 --reload 启动：Windows 上 worker 重启窗口里会出现「端口在听但不响应」，"
+            "手动测试建议去掉它"
+        )
+
     try:
         yield
     finally:
         await shutdown_system(application)
+
 
 def create_app() -> FastAPI:
     """创建FastAPI应用实例"""
@@ -173,6 +187,15 @@ def create_app() -> FastAPI:
 
     # 启动/关闭统一交给 lifespan（见上方 @asynccontextmanager），
     # 不再使用已废弃的 @app.on_event("startup")
+    @app.get("/health")
+    async def health(request: Request):
+        """当前进程的指纹。
+
+        改完代码没重启时，这里会显示旧的 `dirty` 快照 —— 比翻文件时间戳快得多。
+        """
+        info = getattr(request.app.state, "fingerprint", None) or fingerprint.describe()
+        return {"ok": True, **info}
+
     return app
 
 # 创建应用实例
