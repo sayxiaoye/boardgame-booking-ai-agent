@@ -1276,3 +1276,80 @@ def test_past_start_time_is_wiped_without_asking():
         assert s["draft"]["game"] == "卡卡颂", "只清时间，别把整单都扔了"
 
     asyncio.run(case())
+
+
+# ------------------------------------------------------------------ 44
+def _processor():
+    from agents.appointment.appointment_database import AppointmentDatabase
+    from agents.appointment.appointment_processor import AppointmentProcessor
+    from agents.appointment.input_parser import InputParser
+
+    return AppointmentProcessor(
+        InputParser(ScriptedChatModel(script={"*": "{}"})),
+        HostFinder(),
+        MessageBuilder(),
+        AppointmentDatabase(),
+    )
+
+
+def test_host_type_is_narrowed_by_the_game():
+    """周宁会两种主持，但血染钟楼只允许专业主持 —— 答案唯一，不该问。"""
+    from services.host_service import HostService
+
+    if HostService().get_host_by_name("周宁") is None:
+        pytest.skip("演示数据里没有周宁")
+
+    processor = _processor()
+
+    # 血染钟楼：允许 pro_host → 直接定，不问
+    d = {"game": "血染钟楼", "player_count": 9, "host_name": "周宁"}
+    processor.update_history_from_data(d, {})
+    assert d.get("host_type") == "pro_host"
+    assert not d.get("clarify_question")
+
+    # 卡卡颂：允许 self_play / staff_guide → 周宁只剩店员带玩
+    d = {"game": "卡卡颂", "player_count": 4, "host_name": "周宁"}
+    processor.update_history_from_data(d, {})
+    assert d.get("host_type") == "staff_guide"
+    assert not d.get("clarify_question")
+
+    # 恐龙小镇：只允许少儿向主持，周宁不会 → 不当场问，留给冲突校验
+    d = {"game": "恐龙小镇", "player_count": 4, "host_name": "周宁"}
+    processor.update_history_from_data(d, {})
+    assert not d.get("host_type")
+    assert not d.get("clarify_question"), "交集为空时不要问，交给 check_combination"
+    assert processor.check_combination(d)
+
+
+# ------------------------------------------------------------------ 45
+def test_resume_intent_asks_the_real_missing_slot():
+    """"继续预约"不是新需求，也不该让模型自己编一个问题。"""
+
+    async def case():
+        llm = ScriptedChatModel(
+            script={"*": J(intent="resume", clear=True, slots={}, understood="继续当前预约")}
+        )
+        app = build_app(deps(llm))
+        c = cfg("resume-intent")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 2,
+                "draft": {
+                    "game": "血染钟楼",
+                    "game_id": 1,
+                    "player_count": 9,
+                    "host_name": "周宁",
+                    "host_type": "pro_host",
+                    "updated_at": "2026-11-27T08:55:00+08:00",
+                },
+            },
+        )
+
+        s = await say(app, c, "继续预约")
+        reply = s["replies"][0]
+        assert "哪一天" in reply, reply          # 真正缺的是时间
+        assert "开始时间是什么" not in reply, "不该出现模型编的问法"
+        assert s["draft"]["game"] == "血染钟楼"
+
+    asyncio.run(case())

@@ -21,6 +21,7 @@ BOOKING_INTENTS = {
     "reject_host",
     "agree_summary",
     "reject_summary",
+    "resume",
 }
 INTENTS = BOOKING_INTENTS | {"question", "status", "chitchat", "unclear"}
 
@@ -28,7 +29,9 @@ SYSTEM_PROMPT = (
     "你是桌游预约系统的意图理解和歧义判断。"
     "只输出一个 JSON 对象，不要输出解释。"
     "intent 只能是 question、slot、status、chitchat、cancel、agree_host、"
-    "reject_host、agree_summary、reject_summary、unclear 之一。"
+    "reject_host、agree_summary、reject_summary、resume、unclear 之一。"
+    "resume 表示用户只想接着推进当前这单预约（继续、接着弄、下一步、继续预约），"
+    "这时 slots 必须为空 —— 缺什么由系统自己问，不要替用户编一个问题。"
     "clear 为 true 或 false。不明确时 clear 为 false，ask 只追问缺少的那一项。"
     "understood 是结合上下文后的完整意思。"
     "source 用 db、kb 或 both：档期、档案、人数、时长用 db，玩法、收费、地址用 kb。"
@@ -120,6 +123,15 @@ async def understand(
 
     if not data.get("clear"):
         data["ask"] = data.get("ask") or "请再说清楚一点。"
+
+    if data.get("intent") == "resume":
+        # "继续预约 / 接着弄"：不带来新信息，只是让系统接着推进。
+        # 当成一个不带槽的 slot —— 缺什么由 commit 去问，别让模型自己编一个问题。
+        data["intent"] = "slot"
+        data["slots"] = {}
+        data["clear"] = True
+        data.pop("ask", None)
+
     return data
 
 

@@ -161,10 +161,23 @@ class AppointmentProcessor:
     def _infer_host_type(self, appointment_history: Dict[str, Any]) -> None:
         if appointment_history.get("host_type") or not is_known(appointment_history.get("host_name")):
             return
-        host = self._hosts().get_host_by_name(appointment_history["host_name"])
+        host = self._hosts().get_host_by_name(str(appointment_history["host_name"]))
         if not host:
             return
         types = [item for item in (host.get("host_types") or []) if item != HostType.SELF_PLAY.value]
+
+        # 游戏限定了主持方式时，只在允许的里面挑：
+        # 血染钟楼只允许专业主持人，周宁会两种 —— 但不该问"选一种"，答案只有一个。
+        # 交集为空说明他根本带不了这款游戏，这里不问，交给 check_combination 报冲突。
+        game = None
+        if is_known(appointment_history.get("game")):
+            game = self._catalog().resolve_game(appointment_history["game"])
+        if game and game.get("allowed_host_types"):
+            narrowed = [item for item in types if item in game["allowed_host_types"]]
+            if not narrowed:
+                return
+            types = narrowed
+
         if len(types) == 1:
             appointment_history["host_type"] = types[0]
         else:
