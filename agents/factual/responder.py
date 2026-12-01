@@ -68,6 +68,16 @@ class FactualResponder:
             return UNKNOWN_HOST if host is None else _reply(self._profile(text, host))
         if kind == "game_missing":
             return UNKNOWN_GAME
+        # 一句话问了两款（"有血染、阿瓦隆吗"）：各答各的。
+        # 只按一款答，另一款就会被当成"没资料"—— 用户看到的正是
+        # "阿瓦隆这边我暂时没有具体信息"，其实目录里有。
+        if kind in ("game_exists", "game_fields"):
+            mentioned = self._find_games(text)
+            if len(mentioned) > 1:
+                prefix = "有，" if kind == "game_exists" else ""
+                return _reply("\n".join(prefix + self._game_fields(game) for game in mentioned))
+        if kind == "game_exists":
+            return _reply("有，" + self._game_fields(decision["game"]))
         if kind == "game_fields":
             return _reply(self._game_fields(decision["game"]))
         if decision.get("needs_time"):
@@ -107,11 +117,17 @@ class FactualResponder:
         return parse_moment(text, create_chat_model(temperature=0), current)
 
     def _load_hosts(self) -> List[Dict[str, Any]]:
+        """主持人名单是只读的静态数据，进程内拉一次就够。
+
+        注意必须**赋值**给 `self._hosts` —— 原来只 `return`，缓存永远不生效，
+        结果每句话都打一次 HostService（真机数过：6 句 5 次）。
+        """
         if self._hosts is not None:
             return self._hosts
         from services.host_service import HostService
 
-        return HostService().get_all_hosts()
+        self._hosts = HostService().get_all_hosts()
+        return self._hosts
 
     def _resolve_game(self, text: str):
         if self._catalog is not None:
@@ -119,6 +135,13 @@ class FactualResponder:
         from services.game_catalog_service import GameCatalogService
 
         return GameCatalogService().resolve_game(text)
+
+    def _find_games(self, text: str) -> List[Dict[str, Any]]:
+        if self._catalog is not None:
+            return self._catalog.find_games(text)
+        from services.game_catalog_service import GameCatalogService
+
+        return GameCatalogService().find_games(text)
 
     def _schedules(self, host: Dict[str, Any], moment: datetime) -> List[Dict[str, Any]]:
         if self._schedules_of is not None:

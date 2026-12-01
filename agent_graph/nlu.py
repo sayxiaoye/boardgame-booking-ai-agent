@@ -39,6 +39,8 @@ SYSTEM_PROMPT = (
     "clear 为 true 或 false。不明确时 clear 为 false，并用 missing 指出缺哪一类："
     "intent（不知道用户想做什么）、entity（不知道指哪款游戏或哪位主持人）、"
     "when（时间说不清）。不要自己写问句，问句由系统生成。"
+    "注意：「没说时间」不等于不明确 —— 问「谁有空」「有哪些主持人」「血染钟楼几个人」这类，"
+    "即使缺参数也要 clear=true，缺的参数由系统后续追问；clear=false 只用于真的听不懂在说什么。"
     "understood 是结合上下文后的完整意思。"
     "source 用 db、kb 或 both：档期、档案、人数、时长用 db，玩法、收费、地址用 kb。"
     "slots 只放这次明确说出的 game、player_count、start_time、duration、host_type、host_name。"
@@ -54,7 +56,12 @@ _FRAGMENT_SPLIT = re.compile(r"[。！？?!；;\n]+")
 
 
 def split_fragments(text: str) -> List[str]:
-    """只按句末标点切开，不决定交给谁。"""
+    """只按句末标点切开，不决定交给谁。
+
+    **不要**加顿号：`今天、明天都行` 切开会得到孤零零的"今天"，
+    被当成听不清；`血染、阿瓦隆几个人` 切出的"血染"会被当成槽位赋值。
+    一句话问两款游戏，交给回答层识别多款、分别作答。
+    """
     parts = [part.strip() for part in _FRAGMENT_SPLIT.split(text or "") if part.strip()]
     return parts or [""]
 

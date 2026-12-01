@@ -13,6 +13,9 @@ GAME_MARKERS = ("几个人", "多少人", "玩多久", "多久", "要不要主�
 NARRATIVE_MARKERS = ("怎么玩", "规则")
 PRICE_MARKERS = ("收费", "多少钱")
 
+# 「有X吗 / 有没有X / X还能玩吗」——问的是"有没有这款游戏"
+_QUESTION_TAILS = ("吗", "呢", "么", "嘛", "？", "?")
+
 _TIME_WORDS = (
     "今天", "明天", "后天", "上午", "下午", "晚上", "点", "时", "分",
     "周", "月", "号", "日", "有没有", "有空", "没空", "空档", "档期",
@@ -43,6 +46,44 @@ def _has_time_hint(text: str) -> bool:
     return any(hint in text for hint in hints) or any(ch.isdigit() for ch in text)
 
 
+def _is_existence_question(text: str) -> bool:
+    """「有血染吗」「有没有血染」「能约血染吗」——问的是"店里有没有这款游戏"。
+
+    必须是**存在动词 + 疑问语气**。光有"吗"不算：
+    「璀璨宝石适合新手吗」也带"吗"，但问的是适合度，该交给知识库。
+    """
+    if "有没有" in text:
+        return True
+    if any(word in text for word in ("能玩", "可以玩", "能约", "可以约")):
+        return True
+    if "有" in text and any(tail in text for tail in _QUESTION_TAILS):
+        # 「X有哪些玩法」「X有几种主持」是在问内容，不是问有没有
+        return not any(word in text for word in ("哪些", "什么", "几种", "怎么"))
+    return False
+
+
+def _looks_elliptical(text: str) -> bool:
+    """像"名字 + 语气词"的省略问法（「阿瓦隆吗」「有血染」）。"""
+    if any(tail in text for tail in _QUESTION_TAILS):
+        return True
+    return text.lstrip("《\"' ").startswith(("有", "能玩", "可以玩", "能约", "可以约"))
+
+
+def _strip_existence(text: str) -> str:
+    """剥掉动词和语气词，留下可能是游戏名的那一段。
+
+    `resolve_game` 只做整串包含，直接丢"有血染吗"进去是匹配不上的。
+    """
+    result = text
+    for verb in ("有没有", "能玩", "可以玩", "能约", "可以约", "有"):
+        result = result.replace(verb, "")
+    for tail in _QUESTION_TAILS:
+        result = result.replace(tail, "")
+    for filler in ("还", "都", "也", "这个", "那款", "这款"):
+        result = result.replace(filler, "")
+    return result.strip()
+
+
 def classify_utterance(
     text: str,
     host_names: Sequence[str],
@@ -61,6 +102,19 @@ def classify_utterance(
         return _profile(normalized, host_names)
     if any(marker in normalized for marker in NARRATIVE_MARKERS):
         return {"kind": "none"}
+    # 「有血染吗」：只在真的解析出游戏时才认，否则"有停车位吗"会被误判
+    if _is_existence_question(normalized):
+        game = resolve_game(_strip_existence(normalized))
+        if game:
+            return {"kind": "game_exists", "game": game}
+        return {"kind": "none"}
+    # 省略式：「阿瓦隆吗」「有血染」—— 只剩"名字 + 语气词"才算问存在。
+    # 「璀璨宝石适合新手吗」也带"吗"，但剥完还剩一长串，说明问的是属性，交给知识库。
+    if _looks_elliptical(normalized):
+        stripped = _strip_existence(normalized)
+        game = resolve_game(stripped)
+        if game and len(stripped) <= len(game["name"]) + 1:
+            return {"kind": "game_exists", "game": game}
     if any(marker in normalized for marker in GAME_MARKERS):
         return _game(normalized, resolve_game)
     return {"kind": "none"}

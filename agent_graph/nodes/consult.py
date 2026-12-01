@@ -135,8 +135,10 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                 out["replies"] = push(state, line(SPEAKER_CONSULT, format_game_list(games)))
                 return out
 
-        wants_db = detail in ("db", "both")
-        wants_kb = detail in ("kb", "both", "auto")
+        # 先查库、答不上再查知识库 —— 两条源互为兜底。
+        # 之前是「NLU 说查哪个就只查哪个」：它把「有血染吗」判成知识库，
+        # 而这句话在向量库里 0 命中，于是一条现成的档案被白白浪费，最后兜底成"无法查询"。
+        # 「both」表示两边都要，用户确实一次问了两个来源的问题。
 
         # 注意：这里**不预判"查库就必须有时间"**。
         # 只有查档期才需要时间；"有哪些主持人""陈屿擅长什么""某游戏几个人"都不需要。
@@ -150,7 +152,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
         )
         parts: List[str] = []
 
-        if wants_db and deps.factual is not None:
+        if deps.factual is not None:
             try:
                 db_text: Optional[str] = await deps.factual.reply(query, None)
             except Exception:
@@ -174,7 +176,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                     return out
                 parts.append(ensure_line(SPEAKER_CONSULT, db_text))
 
-        if wants_kb and deps.consultant is not None:
+        if (not parts or detail == "both") and deps.consultant is not None:
             try:
                 kb_text = await deps.consultant.process_consultation(query)
             except Exception:

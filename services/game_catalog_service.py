@@ -1,4 +1,4 @@
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from db.db_router import DatabaseRouter
 from config.constants import HOST_TYPE_LABELS, HostType, host_type_label
 import logging
@@ -84,7 +84,18 @@ class GameCatalogService:
         return [game["name"] for game in self.list_games()]
 
     def resolve_game(self, name: str) -> Optional[Dict[str, Any]]:
-        """按全名或包含关系匹配目录中的一款游戏。"""
+        """把用户说的话对上目录里的一款游戏。
+
+        三段匹配，从严到松：
+
+        1. 完全相等（"血染钟楼"）；
+        2. 整串包含（"那个血染钟楼" / "血染"）；
+        3. **从句子中找名字** —— 取游戏名的最长前缀在文本里的出现位置。
+
+        第 3 段是必须的：用户说"有血染吗""我想玩血染""能约血染吗"，
+        整串包含一条都对不上（句子比名字长，名字又没完整出现），
+        于是明明目录里有血染钟楼，却回"没有这款游戏"。
+        """
         if not name or str(name).strip() in ("未知", "无"):
             return None
         cleaned = str(name).strip().strip("《》\"' ")
@@ -97,7 +108,42 @@ class GameCatalogService:
         matches = [game for game in games if cleaned in game["name"] or game["name"] in cleaned]
         if len(matches) == 1:
             return matches[0]
-        return None
+
+        # 一句话里提到多款时，认"最先说出来的那款"；同一位置取最长的名字。
+        # 例："我想玩血染钟楼和卡卡颂" -> 血染钟楼（先出现）。
+        best_game: Optional[Dict[str, Any]] = None
+        best_key: Optional[Tuple[int, int]] = None
+        for game in games:
+            full = game["name"]
+            for size in range(len(full), 1, -1):
+                index = cleaned.find(full[:size])
+                if index >= 0:
+                    key = (index, -size)
+                    if best_key is None or key < best_key:
+                        best_game, best_key = game, key
+                    break
+        return best_game
+
+    def find_games(self, text: str) -> List[Dict[str, Any]]:
+        """列出文本里提到的**所有**游戏，按出现顺序。
+
+        `resolve_game` 只给一款（预约只需要一个槽位），但问答场景里
+        用户会一句话问两款（"有血染、阿瓦隆吗"）。只取一款就会把另一款
+        静默丢掉 —— 用户看到的是"阿瓦隆这边暂时没有具体信息"。
+        """
+        cleaned = str(text or "").strip().strip("《》\"' ")
+        if len(cleaned) < 2:
+            return []
+        hits: List[Tuple[int, int, Dict[str, Any]]] = []
+        for game in self.list_games():
+            full = game["name"]
+            for size in range(len(full), 1, -1):
+                index = cleaned.find(full[:size])
+                if index >= 0:
+                    hits.append((index, -size, game))
+                    break
+        hits.sort(key=lambda item: (item[0], item[1]))
+        return [game for _, _, game in hits]
 
     def validate_selection(self, game: Dict[str, Any], player_count: Optional[int], host_type: Optional[str]) -> Dict[str, Any]:
         """校验人数区间，以及主持类型是否被该游戏允许。"""

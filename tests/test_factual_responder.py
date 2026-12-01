@@ -32,6 +32,11 @@ class Catalog:
         service.list_games = lambda: [GAME]
         return GameCatalogService.resolve_game(service, text)
 
+    def find_games(self, text):
+        service = GameCatalogService.__new__(GameCatalogService)
+        service.list_games = lambda: [GAME]
+        return GameCatalogService.find_games(service, text)
+
 
 def _responder():
     return FactualResponder(hosts=HOSTS, catalog=Catalog())
@@ -134,3 +139,76 @@ def test_parse_moment_accepts_real_clock():
     moment = parse_moment("下午5点", llm)
     assert moment is not None
     assert moment.hour == 17
+
+
+# ------------------------------------------------------------------ 新增
+def test_exists_question_hits_the_game_catalog():
+    """「有血染吗」问的是游戏，不该当成主持人问题、也不该回"暂时无法查询"。"""
+    from agents.factual.intent import classify_utterance
+
+    catalog = GameCatalogService()
+    hosts = ["周宁", "陈屿"]
+
+    for text in ("有血染吗", "有没有血染", "血染还能玩吗", "晴日岛有吗"):
+        got = classify_utterance(text, hosts, catalog.resolve_game)
+        assert got["kind"] == "game_exists", (text, got)
+
+    # 不带游戏名的"有没有"不能误判成游戏
+    for text in ("有停车位吗", "有包间吗", "你们有WiFi吗"):
+        got = classify_utterance(text, hosts, catalog.resolve_game)
+        assert got["kind"] == "none", (text, got)
+
+
+def test_exists_answer_says_yes_then_the_facts():
+    responder = FactualResponder()
+    responder._hosts = []          # 不查主持人表
+    responder._catalog = GameCatalogService()
+
+    reply = asyncio.run(responder.reply("有血染吗"))
+    assert reply.startswith("[REPLY][咨询助手]有，")
+    assert "血染钟楼" in reply
+    assert "5–12 人" in reply
+    assert "专业主持人" in reply
+
+
+def test_host_roster_is_loaded_only_once(monkeypatch):
+    """名单是只读静态数据，第二次不该再打库。
+
+    原先 `_load_hosts` 只 return 不赋值给 self._hosts，`if self._hosts is not None`
+    永远是假 —— 缓存形同虚设，每说一句话就打一次 HostService。
+    """
+    import services.host_service as host_mod
+
+    calls = {"n": 0}
+    original = host_mod.HostService.get_all_hosts
+
+    def counting(self):
+        calls["n"] += 1
+        return original(self)
+
+    monkeypatch.setattr(host_mod.HostService, "get_all_hosts", counting)
+
+    responder = FactualResponder()      # hosts=None → 走懒加载
+    responder._load_hosts()
+    responder._load_hosts()
+    assert calls["n"] == 1
+
+def test_two_games_asked_at_once_both_get_an_answer():
+    """「有血染、阿瓦隆吗」不能只答一款，另一款说成"暂时没有信息"。"""
+    responder = FactualResponder(hosts=[], catalog=GameCatalogService())
+
+    reply = asyncio.run(responder.reply("有血染、阿瓦隆吗"))
+
+    assert "血染钟楼" in reply
+    assert "阿瓦隆" in reply
+    assert reply.count("[REPLY]") == 1
+
+
+def test_elliptical_existence_question_still_counts():
+    """动词只留在第一段时，「阿瓦隆吗」这种省略式也要认。"""
+    from agents.factual.intent import classify_utterance
+
+    catalog = GameCatalogService()
+    for text in ("阿瓦隆吗", "血染吗", "有血染"):
+        got = classify_utterance(text, [], catalog.resolve_game)
+        assert got["kind"] == "game_exists", (text, got)

@@ -31,7 +31,15 @@ def J(**kw) -> str:
 
 
 class Facts:
+    """假的档期接口。行为要对齐真实实现：
+
+    只有"主持人 / 谁有空 / 档期"这类才作答，其余（收费、玩法、营业时间…）返回 None，
+    交给知识库。否则 db 一旦先答上，知识库就永远轮不到了。
+    """
+
     async def reply(self, text, agent=None):
+        if not any(word in text for word in ("主持人", "谁", "有空", "档期")):
+            return None
         if "点" not in text and ":" not in text:
             return "[REPLY][咨询助手]请问要查哪一天、几点？"
         return "[REPLY][咨询助手]陈屿在周六 15:00 有空。"
@@ -328,7 +336,12 @@ def test_two_users_do_not_share_state():
     """per-user 的 deps + per-conversation 的 thread_id → 状态互不串。"""
 
     async def case():
-        llm = ScriptedChatModel(script={"*": J(understood="查询有空的主持人")})
+        llm = ScriptedChatModel(
+            replies=[
+                J(intent="question", source="db", understood="查询有空的主持人"),  # alice
+                J(intent="slot", slots={}),                                     # bob：要开一单
+            ]
+        )
         cp = build_app(deps(llm)).checkpointer  # 共享 checkpointer
         app = build_app(deps(llm), checkpointer=cp)
 
@@ -1426,3 +1439,11 @@ def test_unclear_without_kind_falls_back_to_intent_template():
         s = await say(app, cfg("unclear-default"), "帮我弄一下")
         assert "你是想预约、想咨询" in s["replies"][0]
     asyncio.run(case())
+
+def test_split_does_not_break_ontime_enumerations():
+    """顿号不能当分隔符：切开会把「今天」变成孤立片段，被判成听不清。"""
+    from agent_graph.nlu import split_fragments
+
+    assert split_fragments("今天、明天都行") == ["今天、明天都行"]
+    assert split_fragments("有血染、阿瓦隆吗") == ["有血染、阿瓦隆吗"]
+    assert split_fragments("有血染吗？有阿瓦隆吗") == ["有血染吗", "有阿瓦隆吗"]
