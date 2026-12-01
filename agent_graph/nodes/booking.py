@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict
 
-from agent_graph.clock import now_iso
+from agent_graph.clock import normalize_time, now_iso
 from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_BOOKING
@@ -105,6 +105,12 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
             # 时长可能是"3个小时"/"2h"，归一成分钟，否则入库会变成 3 分钟
             if is_known(draft.get("duration")):
                 draft["duration"] = normalize_duration(draft["duration"])
+
+            # 时间也是：用户**主动**给的时间（不是回答追问）走的是这条路，
+            # 原来只有"回答 pending"那条路归一，这里存原文 → commit_lookup 报
+            # "预约时间或时长不完整，无法检索主持人"。
+            if is_known(draft.get("start_time")):
+                draft["start_time"] = await normalize_time(draft["start_time"], deps)
 
             clarify = draft.pop("clarify_question", None)
             if clarify and deps.processor is not None and deps.processor.check_combination(draft):

@@ -5,18 +5,13 @@
 
 from __future__ import annotations
 
-import inspect
-import re
 from typing import Any, Dict
 
-from agent_graph.clock import now_iso
+from agent_graph.clock import CLOCK, now_iso, normalize_time
 from agent_graph.pending import expire, first, read_answer, resolve
 from agent_graph.state import State
 from config.constants import SPEAKER_ASSISTANT, SPEAKER_BOOKING
 from agent_graph.text import line
-from config.time_config import time_config
-
-_CLOCK = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
 
 RESET: Dict[str, Any] = {
     "replies": [],
@@ -38,34 +33,6 @@ RESET: Dict[str, Any] = {
 }
 
 
-async def _normalize_time(raw: Any, deps) -> Any:
-    """把"周六下午3点"归一成 "2026-11-28 15:00"。
-
-    旧实现靠 InputParser 的提示词顺手做掉这件事；回填路径绕过了 LLM，
-    所以必须在这里补一次，否则时间格式不合法、入库必失败。
-    """
-    text = str(raw or "").strip()
-    if not text or _CLOCK.match(text):
-        return raw
-    parser = getattr(deps, "time_parser", None)
-    if parser is None:
-        return raw
-    try:
-        got = parser(text)
-        if inspect.isawaitable(got):
-            got = await got
-    except Exception:
-        return raw
-    if not got:
-        return raw
-    if isinstance(got, str):
-        return got
-    try:
-        return time_config.format_datetime(got)
-    except Exception:
-        return raw
-
-
 def make_entry_nodes(deps) -> Dict[str, Any]:
     async def turn_entry(state: State) -> Dict[str, Any]:
         turn = state.get("turn_no", 0)
@@ -85,8 +52,8 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
 
         # 时间类回答必须先归一成功，否则不算答案
         if "start_time" in answer:
-            normalized = await _normalize_time(answer["start_time"], deps)
-            if not _CLOCK.match(str(normalized)):
+            normalized = await normalize_time(answer["start_time"], deps)
+            if not CLOCK.match(str(normalized)):
                 # 没能解析成时刻："下午5点后"这种是区间，"约周宁吧"根本不是时间。
                 # 不能直接丢掉（会把用户困在同一个问题里），也不能当真塞进槽 ——
                 # 把原话交给 NLU 重新判断，并带上原问题作为上下文。
@@ -165,7 +132,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
                 draft[key] = value
         # 回填的是用户的原始说法（"周六下午3点"），上面已归一过一次
         if "start_time" in merged:
-            draft["start_time"] = await _normalize_time(draft.get("start_time"), deps)
+            draft["start_time"] = await normalize_time(draft.get("start_time"), deps)
         out["draft"] = draft
 
         intent = "slot" if source == "booking" else "question"

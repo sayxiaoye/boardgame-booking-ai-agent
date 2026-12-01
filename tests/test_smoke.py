@@ -169,16 +169,12 @@ def test_ontime_enumeration_survives_the_booking_flow(deps):
     assert any(word in reply for word in ("今天", "明天", "点")), reply
 
 
-@pytest.mark.xfail(
-    reason="已知 bug：NLU 抽出的 start_time 走 booking 路径不归一，commit_lookup 报『时间不完整』",
-    strict=False,
-)
 def test_volunteered_time_reaches_host_lookup(deps):
     """用户主动给时间（不是回答追问）时，时间槽也要归一。
 
-    现在只有「回答 pending」那条路会调 `_normalize_time`；NLU 直接抽到
-    `start_time` 时，草稿里存的是原文"周六下午3点"，检索主持人就报
-    "预约时间或时长不完整"。等修好这条会 XPASS，把那行 xfail 删掉即可。
+    以前只有「回答 pending」那条路会调归一，NLU 直接抽到 `start_time` 时
+    草稿里存的是原文"周六下午3点"，检索主持人就报"预约时间或时长不完整"。
+    修法：归一函数搬到 `agent_graph/clock.py`，`booking` 写槽位时也过一遍。
     """
     app = build_app(deps)
     config = {
