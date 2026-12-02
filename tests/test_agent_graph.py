@@ -1481,3 +1481,34 @@ def test_named_game_is_not_polluted_by_the_draft():
 
     assert "血染钟楼" not in seen[0], seen[0]
     assert "血染钟楼" in seen[1], seen[1]
+
+
+def test_two_candidate_days_get_a_choice_question():
+    """「今天、明天都行」是在给选项，该直接问，不该丢给 NLU 猜。
+
+    这条是确定性规则：命中就在入口处问完并结束本回合（asked_stop），
+    不消耗模型调用 —— 所以 ScriptedChatModel 只备了一条回复。
+    """
+    async def case():
+        llm = ScriptedChatModel(
+            replies=[
+                J(intent="slot", slots={"game": "血染钟楼"}),
+                J(intent="slot", slots={"start_time": "明天下午3点"}),
+            ]
+        )
+        app = build_app(deps(llm))
+        c = cfg("days")
+
+        first = await say(app, c, "我想玩血染")
+        assert "哪一天" in first["replies"][0], first["replies"][0]
+
+        second = await say(app, c, "今天、明天都行")
+        assert "今天还是明天" in second["replies"][0], second["replies"][0]
+        assert "没太听清" not in second["replies"][0]
+        assert second["pending"], "问完还得等用户回答，pending 不能丢"
+
+        # 回答具体时间后，时间槽被归一（deps 里的 time_parser 固定回 2026-11-28 15:00）
+        third = await say(app, c, "明天下午3点")
+        assert "15:00" in third["replies"][0], third["replies"][0]
+
+    asyncio.run(case())

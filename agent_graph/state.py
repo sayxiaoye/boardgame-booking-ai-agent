@@ -81,4 +81,5 @@ class State(TypedDict, total=False):
     cancelled: bool
     clarify_open: bool               # 本回合已经问过澄清，commit 不要再追问一遍
     resume_answered: bool            # 本回合回答了"接着约/重新开"，不必再分类
-    guard_stop: bool                 # draft_guard 已经问过话，本回合到此为止
+    guard_stop: bool                # draft_guard 已经问过话，本回合到此为止
+    asked_stop: bool                # 入口已经问出了一句澄清（如"今天还是明天"），本回合到此为止

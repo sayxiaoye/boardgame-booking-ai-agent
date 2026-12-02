@@ -156,20 +156,28 @@ def test_smoke(deps, case):
         assert word not in reply, f"【{case['text']}】不该出现「{word}」\n{reply}"
 
 
-# 这里原本有一条「今天、明天都行」的冒烟用例，已删除，原因写在下面。
-#
-# 它能抓的回归（顿号被当成句子分隔符 → 前半片变成没人要的碎片）已经由
-# `tests/test_agent_graph.py::test_split_does_not_break_ontime_enumerations` 钉住，
-# 那条确定性、不花钱、不依赖模型。
-#
-# 而冒烟这条**不稳定**：这句话给了两个候选日、没有具体钟点，模型有时抽成时间槽、
-# 有时直接判"没太听清" —— 那是模型判断，不是代码回归。留在冒烟里只会让套件随机报红，
-# 然后被人忽略（这比没有测试更糟）。
-#
-# 顺带记一个真实的产品缺口（不是 bug）：用户说"今天、明天都行"时，
-# 系统应该回问"今天还是明天？"；现在要么沉默地记下、要么说没听清。
-#
-# 顿号在**稳定**的形态里仍被覆盖：「有血染、恐龙小镇、阿瓦隆吗」这条用例就是。
+def test_ambiguous_days_get_a_choice_question(deps):
+    """「今天、明天都行」→ 直接问"今天还是明天"，不再靠模型猜。
+
+    以前这条用例被迫删掉：同一个输入模型时好时坏（抽成时间槽 / 判"没太听清"）。
+    现在它是入口处的确定性规则（`candidate_days`），可以稳定断言了。
+    """
+    app = build_app(deps)
+    config = {
+        "configurable": {"thread_id": conv_thread_id("smoke", "两个候选日")},
+        "recursion_limit": 80,
+    }
+
+    async def two_turns():
+        await app.ainvoke({"user_input": "我想玩血染"}, config)
+        return await app.ainvoke({"user_input": "今天、明天都行"}, config)
+
+    state = asyncio.run(two_turns())
+    reply = "\n".join(state.get("replies") or [])
+
+    assert "还是" in reply, reply
+    assert "没太听清" not in reply, reply
+    assert state.get("pending"), "问完还得等用户回答，pending 不能丢"
 
 
 def test_volunteered_time_reaches_host_lookup(deps):

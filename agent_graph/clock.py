@@ -8,12 +8,24 @@ from __future__ import annotations
 
 import inspect
 import re
-from typing import Any
+from typing import Any, List
 
 from config.time_config import time_config
 
 # 已经是合法格式（`time_config.format_datetime` 的输出）
 CLOCK = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+
+# 相对日：长词在前，"大后天"不会被"后天"拆开
+_DAY = re.compile(r"大后天|后天|明天|今天")
+
+
+def candidate_days(text: str) -> List[str]:
+    """句子里的候选日，按出现顺序去重。
+
+    「今天、明天都行」→ ['今天', '明天']：用户在给选项，不是在给答案。
+    「明天下午3点」   → ['明天']：单一候选，照常往下走。
+    """
+    return list(dict.fromkeys(_DAY.findall(str(text or ""))))
 
 
 def now_iso() -> str:

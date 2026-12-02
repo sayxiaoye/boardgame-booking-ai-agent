@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from agent_graph.clock import CLOCK, now_iso, normalize_time
-from agent_graph.pending import expire, first, read_answer, resolve
+from agent_graph.clock import CLOCK, candidate_days, now_iso, normalize_time
+from agent_graph.pending import expire, first, read_answer, resolve, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_ASSISTANT, SPEAKER_BOOKING
 from agent_graph.text import line
@@ -30,6 +30,7 @@ RESET: Dict[str, Any] = {
     "clarify_open": False,
     "resume_answered": False,
     "guard_stop": False,
+    "asked_stop": False,
 }
 
 
@@ -44,6 +45,22 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
         head = first(pending)
         if not head:
             return out
+
+        # 「今天、明天都行」：给了两个候选日，就是在给选项，不是在给答案。
+        # 交给 NLU 只会时好时坏（有时抽成时间槽、有时判"没太听清"），
+        # 而用户其实在等一个选择 —— 直接问他。这条不依赖模型判断。
+        if "start_time" in (head.get("missing") or []):
+            days = candidate_days(state.get("user_input", ""))
+            if len(days) >= 2:
+                question = f"{'还是'.join(days)}？大概几点开局？"
+                keep = dict(head)
+                keep["text"] = line(SPEAKER_BOOKING, question)
+                out["pending"] = upsert(pending, keep)
+                # 直接写本轮的回复，不要 push(state, …) ——
+                # state 里还挂着上一轮那条，push 会把它一起带进来（"已记下…" + 问题）。
+                out["replies"] = [keep["text"]]
+                out["asked_stop"] = True
+                return out
 
         answer = read_answer(state.get("user_input", ""), head)
         if answer is None:
@@ -154,7 +171,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
         return out
 
     def route_entry(state: State) -> str:
-        if state.get("cancelled") or state.get("resume_answered"):
+        if state.get("cancelled") or state.get("resume_answered") or state.get("asked_stop"):
             return "end_turn"
         return "dispatch" if state.get("items") else "split"
 
