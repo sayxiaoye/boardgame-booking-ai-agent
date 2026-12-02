@@ -1618,3 +1618,62 @@ def test_ambiguous_time_is_never_written_to_the_draft():
         assert [p.get("missing") for p in (st.get("pending") or {}).values()] == [["start_time"]]
 
     asyncio.run(case())
+
+
+def test_resume_question_is_asked_once_not_every_turn():
+    """用户没正面回答（说了句无关的）时，守卫不该每轮都问一遍。"""
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="chitchat")})
+        app = build_app(deps(llm))
+        c = cfg("guard-once")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 2,
+                "draft": {"game": "卡卡颂", "player_count": 3, "updated_at": "2026-11-27T08:15:00+08:00"},
+            },
+        )
+
+        first = await say(app, c, "今天天气不错")
+        assert "还要接着这单吗" in first["replies"][0]
+
+        second = await say(app, c, "你们几点开门")
+        assert "还要接着这单吗" not in second["replies"][0], second["replies"][0]
+
+    asyncio.run(case())
+
+
+def test_give_up_closes_the_resume_question():
+    """「放弃」必须被认出来。
+
+    以前它不在否定词表里：答案被当成"没在回答"，守卫下一轮又问了一遍 ——
+    用户看到的就是"我明明说了放弃，它又问一遍"。
+    """
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="chitchat")})
+        app = build_app(deps(llm))
+        c = cfg("guard-give-up")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 2,
+                "draft": {"game": "卡卡颂", "player_count": 3, "updated_at": "2026-11-27T08:15:00+08:00"},
+            },
+        )
+
+        await say(app, c, "随便说点什么")
+        given = await say(app, c, "放弃")
+
+        assert given["draft"] == {}, given["draft"]
+        assert not given["pending"], given["pending"]
+        assert "重新开一单" in given["replies"][0], given["replies"][0]
+
+    asyncio.run(case())
+
+
+def test_give_up_words_are_negative_answers():
+    from agent_graph.pending import read_answer
+
+    pq = {"id": "p", "expected": "resume_or_new", "missing": []}
+    for word in ("放弃", "不要了", "算了", "不了", "重新来", "取消"):
+        assert read_answer(word, pq) == {"__resume__": False}, word

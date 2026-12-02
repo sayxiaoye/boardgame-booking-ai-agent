@@ -61,6 +61,14 @@ def make_guard_nodes(deps) -> Dict[str, Any]:
 
         # 3) 30 分钟 ~ 24 小时：整单确认
         if action == policy.ASK:
+            # 已经问过、用户还没回答（可能说了句无关的）→ 别重复问。
+            # 以前每轮都会问一次，用户回"放弃"时看起来像"被无视了"。
+            if any(
+                (pq or {}).get("expected") == "resume_or_new"
+                for pq in (state.get("pending") or {}).values()
+            ):
+                return {}
+
             said = policy.describe(draft)
             text = f"上次你在约{said}，还要接着这单吗？"
             pq = new_pending(

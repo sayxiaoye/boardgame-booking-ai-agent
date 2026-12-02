@@ -113,7 +113,15 @@ def read_answer(text: str, pq: PendingQuestion) -> Optional[Dict[str, Any]]:
     if expected == "resume_or_new":
         # 只回答"接着上次那单，还是重新开"这一个问题
         head = raw[:8]
-        negative = any(word in head for word in ("重新", "重来", "新的", "另一", "换一", "不", "算了", "清空"))
+        # 「放弃」是用户最常说的一个，以前不在表里 —— 答案被当成"没在回答"，
+        # 于是守卫下一轮又问了一遍同样的问题。
+        negative = any(
+            word in head
+            for word in (
+                "重新", "重来", "新的", "另一", "换一", "换个", "不", "算了", "清空",
+                "放弃", "不要", "不用", "取消", "清掉", "删掉", "算了",
+            )
+        )
         positive = any(word in head for word in ("接着", "继续", "还是", "就它", "要", "好", "是", "对", "嗯"))
         if negative:
             return {"__resume__": False}

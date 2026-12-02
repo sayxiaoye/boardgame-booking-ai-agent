@@ -1,0 +1,61 @@
+{
+  "_readme": [
+    "「这句话有没有回答我上一个问题」的标注语料。",
+    "expect: accept(接受/继续) / reject(拒绝/不要了) / unrelated(没在回答，或听不出)",
+    "kind:   resume(还要接着这单吗) / yes_no(要不要这位主持人、要不要确认)",
+    "note:   为什么这么标 —— 长尾和边界都写清楚，免得以后改标注没有依据。",
+    "跑分：.venv/Scripts/python.exe tools/eval_pending_answers.py"
+  ],
+  "cases": [
+    {"kind": "resume", "text": "继续", "expect": "accept"},
+    {"kind": "resume", "text": "接着", "expect": "accept"},
+    {"kind": "resume", "text": "接着约吧", "expect": "accept"},
+    {"kind": "resume", "text": "好", "expect": "accept"},
+    {"kind": "resume", "text": "好的谢谢", "expect": "accept"},
+    {"kind": "resume", "text": "嗯", "expect": "accept", "note": "口语里就是同意，词表也这么判"},
+    {"kind": "resume", "text": "对", "expect": "accept"},
+    {"kind": "resume", "text": "要", "expect": "accept"},
+    {"kind": "resume", "text": "就它了", "expect": "accept"},
+    {"kind": "resume", "text": "行吧", "expect": "accept"},
+    {"kind": "resume", "text": "可以", "expect": "accept"},
+    {"kind": "resume", "text": "还是接着吧", "expect": "accept"},
+
+    {"kind": "resume", "text": "放弃", "expect": "reject", "note": "本次 bug：词表里没有"},
+    {"kind": "resume", "text": "不想要了", "expect": "reject", "note": "含「不」，但完整说法是长尾"},
+    {"kind": "resume", "text": "算了", "expect": "reject"},
+    {"kind": "resume", "text": "不了", "expect": "reject"},
+    {"kind": "resume", "text": "重新开一单", "expect": "reject"},
+    {"kind": "resume", "text": "清空吧", "expect": "reject"},
+    {"kind": "resume", "text": "不接着了", "expect": "reject"},
+    {"kind": "resume", "text": "取消", "expect": "reject"},
+    {"kind": "resume", "text": "换个新的", "expect": "reject"},
+    {"kind": "resume", "text": "先不要了", "expect": "reject"},
+    {"kind": "resume", "text": "那就不约了", "expect": "reject"},
+    {"kind": "resume", "text": "重来", "expect": "reject"},
+
+    {"kind": "resume", "text": "你们几点开门", "expect": "unrelated"},
+    {"kind": "resume", "text": "阿瓦隆怎么玩", "expect": "unrelated"},
+    {"kind": "resume", "text": "等一下", "expect": "unrelated"},
+    {"kind": "resume", "text": "嗯……那个", "expect": "unrelated"},
+    {"kind": "resume", "text": "我不确定", "expect": "unrelated", "note": "含「不」→ 词表会误判成拒绝，这是词表的假阳性"},
+    {"kind": "resume", "text": "让我想想", "expect": "unrelated"},
+
+    {"kind": "yes_no", "text": "要", "expect": "accept"},
+    {"kind": "yes_no", "text": "好的", "expect": "accept"},
+    {"kind": "yes_no", "text": "可以", "expect": "accept"},
+    {"kind": "yes_no", "text": "定吧", "expect": "accept"},
+    {"kind": "yes_no", "text": "行", "expect": "accept"},
+    {"kind": "yes_no", "text": "嗯", "expect": "accept"},
+
+    {"kind": "yes_no", "text": "不要", "expect": "reject"},
+    {"kind": "yes_no", "text": "换一个", "expect": "reject"},
+    {"kind": "yes_no", "text": "算了", "expect": "reject"},
+    {"kind": "yes_no", "text": "不了", "expect": "reject"},
+    {"kind": "yes_no", "text": "不合适", "expect": "reject", "note": "含「不」但重点是「不合适」，词表能蒙对"},
+
+    {"kind": "yes_no", "text": "多少钱", "expect": "unrelated"},
+    {"kind": "yes_no", "text": "有哪些主持人", "expect": "unrelated"},
+    {"kind": "yes_no", "text": "我先问一下别的", "expect": "unrelated"},
+    {"kind": "yes_no", "text": "不知道", "expect": "unrelated", "note": "对系统来说是没回答，不该当拒绝"}
+  ]
+}
