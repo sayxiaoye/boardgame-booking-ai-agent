@@ -158,7 +158,7 @@ class FactualResponder:
 
     def _moment(self, name: str, moment: datetime, schedules: List[Dict[str, Any]]) -> str:
         result = assess_moment(moment, schedules)
-        when = moment.strftime("%Y-%m-%d %H:%M")
+        when = time_config.format_display(moment)
         if result["outside"]:
             return f"{name}在{when}不在营业时间 12:00–22:00 内，这个时刻没有空。"
         busy = _ranges(result["day_busy"]) or "没有"
@@ -169,13 +169,13 @@ class FactualResponder:
 
     def _windows(self, name: str, moment: datetime, schedules: List[Dict[str, Any]]) -> str:
         windows = free_windows(moment, schedules)
-        date_text = moment.strftime("%Y-%m-%d")
+        date_text = time_config.format_display_day(moment)
         if not windows:
             return f"{name}在{date_text}的营业时间内没有空档。"
         return f"{name}在{date_text}的空档是 {_ranges(windows)}。"
 
     def _who(self, moment: datetime, hosts: List[Dict[str, Any]]) -> str:
-        when = moment.strftime("%Y-%m-%d %H:%M")
+        when = time_config.format_display(moment)
         if outside_business_hours(moment):
             return f"{when}不在营业时间 12:00–22:00 内，这个时刻没有空。"
         enriched = []

@@ -45,3 +45,30 @@ def test_keeps_the_original_when_it_cannot_parse():
 def test_machine_format_is_untouched():
     """写库用的仍然是 ISO 形态 —— 别让"好看"渗进存储。"""
     assert time_config.format_datetime(datetime(2026, 12, 5, 15, 0)) == "2026-12-05 15:00"
+
+
+def test_format_display_day_has_no_clock():
+    from datetime import datetime
+
+    from config.time_config import time_config
+
+    now = datetime(2026, 12, 2, 9, 0)
+    assert time_config.format_display_day("2026-12-02 15:00", now=now) == "今天"
+    assert time_config.format_display_day("2026-12-03 15:00", now=now) == "明天"
+    assert time_config.format_display_day("2026-12-05 15:00", now=now) == "12月5日（周六）"
+
+
+def test_factual_answers_never_echo_machine_time():
+    """事实层的「谁有空」也必须说人话 —— 曾经吐过 2026-12-03 15:00。"""
+    from datetime import datetime, timedelta
+
+    from agents.factual.responder import FactualResponder
+
+    moment = (datetime.now() + timedelta(days=1)).replace(
+        hour=15, minute=0, second=0, microsecond=0
+    )
+    replied = FactualResponder()._moment("陈屿", moment, [])
+
+    assert "2026-" not in replied, replied
+    assert "陈屿" in replied
+    assert "15:00" in replied

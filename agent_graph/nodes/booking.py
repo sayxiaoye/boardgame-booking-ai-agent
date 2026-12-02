@@ -6,46 +6,17 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any, Dict
 
 from agent_graph.clock import candidate_days, normalize_time, now_iso
+# 时长解析在 `agent_graph/duration.py`：那边用正则咬住边界、支持"三个半小时"，
+# 也不会再让 "11.5小时" 因为含 "1.5" 而被算成 90 分钟。
+from agent_graph.duration import normalize_duration
 from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_BOOKING
 from agent_graph.text import known_slots_note, line, push
 from config.constants import is_known
-
-_HOURS = re.compile(r"(\d+(?:\.\d+)?)\s*(?:个)?\s*(?:小时|钟头|h|hr|hours?)", re.I)
-_MINUTES = re.compile(r"(\d+)\s*(?:分钟|分|min|mins|minutes?)", re.I)
-_HALF_HOUR = ("半小时", "半个小时")
-
-
-def normalize_duration(value: Any) -> Any:
-    """把时长说法统一成"N分钟"。
-
-    `HostFinder.parse_time_and_duration` 只取数字不看单位，
-    所以 "3个小时" 会被当成 3 分钟存进库。这里先归一。
-    """
-    text = str(value or "").strip()
-    if not text:
-        return value
-
-    if any(word in text for word in _HALF_HOUR):
-        return "30分钟"
-
-    hours = _HOURS.search(text)
-    if hours:
-        return f"{int(round(float(hours.group(1)) * 60))}分钟"
-
-    minutes = _MINUTES.search(text)
-    if minutes:
-        return f"{int(minutes.group(1))}分钟"
-
-    if text.isdigit():
-        return f"{text}分钟"
-
-    return value
 
 
 def make_booking_nodes(deps) -> Dict[str, Any]:

@@ -45,6 +45,8 @@ SYSTEM_PROMPT = (
     "source_pref 用 db、kb 或 both，表示**先查哪一边**（不是最终判定）："
     "档期、档案、人数、时长用 db，玩法、收费、地址用 kb。"
     "slots 只放这次明确说出的 game、player_count、start_time、duration、host_type、host_name。"
+    "duration 一律换算成分钟并带单位，写成 \"90分钟\" 这种；"
+    "用户说\"三个半小时\"就是 \"210分钟\"，不要输出 3.5 这种裸数字。"
     "question_time、question_game、question_host 只属于这一问，不能写进 slots。"
     "question_host 只填用户这一问点出的真人姓名；问谁有空或只说「主持人」时必须为 null。"
     "clarification 是系统上一轮问用户的问题；不为 null 时，这句话很可能是在回答它。"

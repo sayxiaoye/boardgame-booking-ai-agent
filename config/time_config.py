@@ -89,6 +89,22 @@ class TimeConfig:
         return f"{dt.month}月{dt.day}日（周{_WEEKDAYS[dt.weekday()]}）{clock}"
 
     @classmethod
+    def format_display_day(cls, value: Any, now: Optional[datetime] = None) -> str:
+        """只要日期部分：`今天` / `明天` / `12月5日（周六）`。**只用于念给用户听。**"""
+        dt = cls._coerce(value)
+        if dt is None:
+            return "" if value is None else str(value)
+
+        current = now or cls.now()
+        gap = (dt.date() - current.date()).days
+        relative = {0: "今天", 1: "明天", 2: "后天", -1: "昨天", -2: "前天"}.get(gap)
+        if relative:
+            return relative
+        if dt.year != current.year:
+            return f"{dt.year}年{dt.month}月{dt.day}日（周{_WEEKDAYS[dt.weekday()]}）"
+        return f"{dt.month}月{dt.day}日（周{_WEEKDAYS[dt.weekday()]}）"
+
+    @classmethod
     def _coerce(cls, value: Any) -> Optional[datetime]:
         """把 datetime / "YYYY-MM-DD HH:MM" / ISO 串统一成 datetime，认不出就 None。"""
         if isinstance(value, datetime):
