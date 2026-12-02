@@ -15,11 +15,6 @@
 - [ ] **#2 · `/health` 暴露 git hash**
   生产前加开关：`EXPOSE_FINGERPRINT=0` 时只回 `{"ok": true}`
 
-- [ ] **#3 · 主持人名单两套缓存**
-  `responder._load_hosts()`（实例级）+ `consult._host_names()`（模块级）各存一份 →
-  加主持人时可能一个刷了另一个没刷，出现"咨询说没有、预约说有"。
-  沉到 `HostService` 内部。**这是唯一带正确性风险的一条。**
-
 - [ ] **#4 · `factual` 依赖 `appointment` 的 `is_status_question`**
   跨域引用（"查进度"的文本谓词）。搬到中性处，或由上层判完再传。
 
@@ -66,6 +61,13 @@
 ---
 
 ## 已完成
+
+- [x] **#3 · 主持人名单两套缓存**（2026-12-02）
+  缓存统一收进 `HostService.get_all_hosts()`（类级、返回副本、`invalidate_cache()` 可失效）；
+  `responder._load_hosts()` 只在注入名单时用 `self._hosts`，`consult._host_names()` 去掉模块级全局。
+  顺带发现：`initialize_default_hosts()` 每次调用都查一次库（种子检查 + 补性别），
+  所以改成**冷启动才做种子检查**，热路径零读库。
+  测试：`tests/test_host_cache.py` 4 条（热路径 0 次读库、失效重读、副本防污染、两个调用方同一来源）。
 
 - [x] **#1 · 检索"差多少分没过"**（2026-12-02）
   `search_with_meta()` 返回 `best_score`（阈值前的最高分）；诊断表加 `best_score` 列

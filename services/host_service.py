@@ -6,7 +6,23 @@ logger = logging.getLogger(__name__)
 
 
 class HostService:
-    """主持人服务：种子数据与档期查询"""
+    """主持人服务：种子数据与档期查询。
+
+    主持人名单**只在这里缓存一份**。以前 `responder` 存了一份实例级、
+    `consult` 存了一份模块级，加/改主持人时可能一个刷了另一个没刷，
+    出现"咨询说没有、预约说有"。
+    """
+
+    _hosts_cache: Optional[List[Dict[str, Any]]] = None
+
+    @classmethod
+    def invalidate_cache(cls) -> None:
+        """增删改主持人之后调用。
+
+        本服务没有写接口；如果有人直接改库（或以后加了管理接口），记得调一次，
+        否则进程内会一直是旧名单。
+        """
+        cls._hosts_cache = None
 
     def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db"):
         self.db = DatabaseRouter(db_path)
@@ -94,8 +110,17 @@ class HostService:
                 self.db.hosts.update_host(host["id"], gender=gender)
 
     def get_all_hosts(self) -> List[Dict[str, Any]]:
-        self.initialize_default_hosts()
-        return self.db.hosts.get_all_hosts()
+        """全部主持人（进程内缓存，返回副本 —— 调用方改了也污染不到缓存）。
+
+        **冷启动才做种子检查**：`initialize_default_hosts()` 每次都查一次库
+        （种子检查 + 补性别），放在热路径上等于没缓存。
+        """
+        cached = HostService._hosts_cache
+        if cached is None:
+            self.initialize_default_hosts()
+            cached = self.db.hosts.get_all_hosts()
+            HostService._hosts_cache = cached
+        return [dict(host) for host in cached]
 
     def get_host_by_name(self, name: str) -> Optional[Dict[str, Any]]:
         self.initialize_default_hosts()

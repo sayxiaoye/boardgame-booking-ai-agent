@@ -64,20 +64,18 @@ def format_game_list(games: List[Dict[str, Any]]) -> str:
     lines.append("想玩哪一款？我可以帮你查档期。")
     return "\n".join(lines)
 
-_HOST_NAMES: Optional[set] = None
-
-
 def _host_names() -> set:
-    """真实主持人姓名集合，用来过滤模型抽错的人名。"""
-    global _HOST_NAMES
-    if _HOST_NAMES is None:
-        try:
-            from services.host_service import HostService
+    """真实主持人姓名集合，用来过滤模型抽错的人名。
 
-            _HOST_NAMES = {h["name"] for h in HostService().get_all_hosts() if h.get("name")}
-        except Exception:
-            _HOST_NAMES = set()
-    return _HOST_NAMES
+    **不在这里缓存** —— 名单缓存只在 `HostService` 里一份。
+    每次构造一个 8 元素的 set 可以忽略不计，两份缓存不同步才是真问题。
+    """
+    try:
+        from services.host_service import HostService
+
+        return {h["name"] for h in HostService().get_all_hosts() if h.get("name")}
+    except Exception:
+        return set()
 
 
 def _asked_slot(text: str) -> Optional[str]:

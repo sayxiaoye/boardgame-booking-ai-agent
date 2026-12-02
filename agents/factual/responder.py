@@ -117,17 +117,15 @@ class FactualResponder:
         return parse_moment(text, create_chat_model(temperature=0), current)
 
     def _load_hosts(self) -> List[Dict[str, Any]]:
-        """主持人名单是只读的静态数据，进程内拉一次就够。
+        """名单缓存只在 `HostService` 里一份，这里不再存第二份。
 
-        注意必须**赋值**给 `self._hosts` —— 原来只 `return`，缓存永远不生效，
-        结果每句话都打一次 HostService（真机数过：6 句 5 次）。
+        `self._hosts` 只用于**注入**（测试传固定名单）；没注入就走服务。
         """
         if self._hosts is not None:
             return self._hosts
         from services.host_service import HostService
 
-        self._hosts = HostService().get_all_hosts()
-        return self._hosts
+        return HostService().get_all_hosts()
 
     def _resolve_game(self, text: str):
         if self._catalog is not None:
