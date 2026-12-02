@@ -7,6 +7,7 @@
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <link rel="stylesheet" href="/static/confirm.css">
     <script src="/static/confirm.js"></script>
+    <script src="/static/markdown.js"></script>
     <style>
         * {
             margin: 0;
@@ -198,6 +199,32 @@
             color: #2c3e50;
             font-weight: 600;
         }
+
+        /* 回复里的极简 markdown（渲染见 /static/markdown.js） */
+        .md-code {
+            background: #f4f6f8;
+            border: 1px solid #e1e5ea;
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin: 6px 0;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 13px;
+            font-weight: 400;
+            white-space: pre-wrap;
+            overflow-x: auto;
+            text-align: left;
+        }
+        .md-inline {
+            background: #f4f6f8;
+            border-radius: 4px;
+            padding: 1px 5px;
+            font-family: ui-monospace, Consolas, monospace;
+            font-size: 13px;
+            font-weight: 400;
+        }
+        .md-h { font-size: 15px; }
+        .md-li { display: block; }
+        .bubble strong { font-weight: 700; color: #1a252f; }
         
         .bot-thought {
             color: #7f8c8d;
@@ -486,7 +513,7 @@
         
         const bubble = document.createElement('div');
         bubble.className = 'bubble';
-        bubble.innerHTML = text.replace(/\n/g, '<br>');
+        bubble.innerHTML = md(text);
         
         msgDiv.appendChild(avatar);
         msgDiv.appendChild(bubble);
@@ -526,30 +553,31 @@
             while ((match = pattern.exec(text)) !== null) {
                 if (match[1]) {
                     // THOUGHT - 思考过程，用淡色显示（剥掉 [THOUGHT] 和 [发言人]）
-                    const thoughtText = match[1]
+                    const thoughtText = md(match[1]
                         .replace(/^\[THOUGHT\](?:\[[^\]]*\])?/, '')
-                        .trim().replace(/\n/g, '<br>');
+                        .trim());
                     result.push(`<div class="bot-thought">${thoughtText}</div>`);
                 } else if (match[2]) {
                     // REPLY - 剥掉 [REPLY] 和 [发言人]，发言人单独渲染成小标签
                     const parsed = match[2].match(/^\[REPLY\](?:\[([^\]]+)\])?([\s\S]*)$/);
                     const speaker = parsed && parsed[1] ? parsed[1] : '';
-                    const replyText = (parsed ? parsed[2] : match[2]).trim().replace(/\n/g, '<br>');
+                    const rawReply = (parsed ? parsed[2] : match[2]).trim();
+                    const replyText = md(rawReply);
 
                     // 检查回复类型并应用不同样式
                     // 判断顺序有讲究：「没有相关资料」是正常告知，不该套错误样式
                     const NO_SOURCE = ['没有相关资料', '暂时没有相关'];
                     let styledReply = replyText;
-                    if (replyText.includes('预约成功') || replyText.includes('已为您预约')) {
+                    if (rawReply.includes('预约成功') || rawReply.includes('已为您预约')) {
                         // 成功消息
                         styledReply = `<div class="bot-success">✅ ${replyText}</div>`;
-                    } else if (NO_SOURCE.some(word => replyText.includes(word))) {
+                    } else if (NO_SOURCE.some(word => rawReply.includes(word))) {
                         // 库里没有这条知识：如实告知，不是错误
                         styledReply = `<div class="bot-info">💬 ${replyText}</div>`;
-                    } else if (replyText.includes('抱歉') || replyText.includes('失败') || replyText.includes('不空闲')) {
+                    } else if (rawReply.includes('抱歉') || rawReply.includes('失败') || rawReply.includes('不空闲')) {
                         // 错误消息
                         styledReply = `<div class="bot-error">❌ ${replyText}</div>`;
-                    } else if (replyText.includes('请问') || replyText.includes('需要')) {
+                    } else if (rawReply.includes('请问') || rawReply.includes('需要')) {
                         // 询问消息
                         styledReply = `<div class="bot-info">💬 ${replyText}</div>`;
                     } else {
@@ -567,7 +595,7 @@
             // 兜底：一段标签都没有（后端漏标）时也要把原文显示出来，
             // 否则就是一个永远空着的白气泡，看起来像卡死。
             if (result.length === 0 && text.trim()) {
-                result.push(`<div class="bot-reply">${text.trim().replace(/\n/g, '<br>')}</div>`);
+                result.push(`<div class="bot-reply">${md(text.trim())}</div>`);
             }
             lastBotBubble.innerHTML = result.join('');
             
