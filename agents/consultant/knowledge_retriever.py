@@ -24,17 +24,21 @@ class KnowledgeRetriever:
     
     async def search_knowledge(self, query: str, top_k: int = 3) -> List[Dict[str, Any]]:
         """搜索相关知识"""
+        docs, _ = await self.search_knowledge_with_meta(query, top_k=top_k)
+        return docs
+
+    async def search_knowledge_with_meta(self, query: str, top_k: int = 3):
+        """搜索 + 返回诊断元信息（阈值、候选数、被挡掉的最高分）。"""
         # 确保知识库已初始化
         if not self.kb_initialized:
             await self.initialize()
-        
-        # 搜索相关知识
-        relevant_docs = await self.knowledge_service.search(query, top_k=top_k)
-        
+
+        relevant_docs, meta = await self.knowledge_service.search_with_meta(query, top_k=top_k)
+
         # 记录检索日志
         self._log_search_results(query, relevant_docs)
-        
-        return relevant_docs or []
+
+        return relevant_docs or [], meta
     
     def _log_search_results(self, query: str, relevant_docs: List[Dict[str, Any]]):
         """记录搜索结果日志"""

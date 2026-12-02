@@ -186,11 +186,24 @@ class KnowledgeService:
         `min_score` 缺省用模块常量 MIN_SCORE：低于它的片段直接丢掉，
         所以返回条数可能少于 top_k —— top_k 是上限，不是配额。
         """
+        docs, _ = await self.search_with_meta(
+            query, top_k=top_k, category=category, min_score=min_score
+        )
+        return docs
+
+    async def search_with_meta(self, query: str, top_k: int = 3, category: Optional[str] = None,
+                               min_score: Optional[float] = None):
+        """搜索 + 返回诊断元信息。
+
+        `best_score` 是**被阈值挡掉之前**的最高分 —— 调阈值只能靠它：
+        只看得到"过线的有多高"，就永远不知道"差多少没过"。
+        """
+        cut = MIN_SCORE if min_score is None else min_score
+        meta: Dict[str, Any] = {"cut": cut, "candidates": 0, "best_score": None, "kept": 0}
+
         if not self.initialized or self.index is None:
             logger.warning("知识库服务未初始化或索引不可用")
-            return []
-
-        cut = MIN_SCORE if min_score is None else min_score
+            return [], meta
 
         try:
             # 生成查询的嵌入向量
@@ -203,7 +216,11 @@ class KnowledgeService:
             results = []
             for score, idx in zip(scores[0], indices[0]):
                 if idx < len(self.document_ids):
-                    if float(score) < cut:
+                    value = float(score)
+                    meta["candidates"] += 1
+                    if meta["best_score"] is None or value > meta["best_score"]:
+                        meta["best_score"] = value
+                    if value < cut:
                         continue      # 相关度不够，宁可少给
                     doc_id = self.document_ids[idx]
                     doc = self.db.get_document(doc_id)
@@ -221,11 +238,12 @@ class KnowledgeService:
                         if len(results) >= top_k:
                             break
             
-            return results
-            
+            meta["kept"] = len(results)
+            return results, meta
+
         except Exception as e:
             logger.error(f"搜索知识库失败: {e}")
-            return []
+            return [], meta
 
     async def add_document(self, content: str, category: str, keywords: List[str] = None) -> bool:
         """添加新文档"""

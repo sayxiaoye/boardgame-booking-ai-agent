@@ -796,6 +796,9 @@ def test_consult_says_no_source_instead_of_inventing():
         async def search_knowledge(self, query, top_k=3):
             return []
 
+        async def search_knowledge_with_meta(self, query, top_k=3):
+            return [], {"cut": 0.6, "candidates": 0, "best_score": None, "kept": 0}
+
     class ExplodingGenerator:
         async def generate_response(self, query, docs):
             raise AssertionError("没有依据时不该调模型")

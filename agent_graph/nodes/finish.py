@@ -30,6 +30,7 @@ def _record_diagnostics(state: State, reply_text: str) -> None:
         source_pref=item.get("source_pref") or item.get("source"),
         path=diag.get("path"),
         top_score=diag.get("top_score"),
+        best_score=diag.get("best_score"),
         missing=item.get("missing"),
         reply_len=len(reply_text),
     )

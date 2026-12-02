@@ -47,11 +47,24 @@ create table if not exists turn_diagnostics (
 _writes_since_clean = 0
 
 
+# 后加的列：sqlite 的 create table if not exists 不会补列，只能自己 alter
+_EXTRA_COLUMNS = {"best_score": "real"}
+
+
 def _connect(db_path: Optional[str] = None) -> sqlite3.Connection:
     path = db_path or DB_PATH
     conn = sqlite3.connect(path, timeout=3)
     conn.execute(_SCHEMA)
+    _add_missing_columns(conn)
     return conn
+
+
+def _add_missing_columns(conn: sqlite3.Connection) -> None:
+    present = {row[1] for row in conn.execute("pragma table_info(turn_diagnostics)")}
+    for name, decl in _EXTRA_COLUMNS.items():
+        if name not in present:
+            conn.execute(f"alter table turn_diagnostics add column {name} {decl}")
+    conn.commit()
 
 
 def record(
@@ -63,6 +76,7 @@ def record(
     source_pref: Any = None,
     path: Any = None,
     top_score: Any = None,
+    best_score: Any = None,
     missing: Any = None,
     reply_len: int = 0,
     db_path: Optional[str] = None,
@@ -74,8 +88,9 @@ def record(
         try:
             conn.execute(
                 "insert into turn_diagnostics"
-                " (created_at, user_id, turn_no, fragment, intent, source_pref, path, top_score, missing, reply_len)"
-                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " (created_at, user_id, turn_no, fragment, intent, source_pref, path,"
+                "  top_score, best_score, missing, reply_len)"
+                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now().isoformat(timespec="seconds"),
                     None if user_id is None else str(user_id),
@@ -85,6 +100,7 @@ def record(
                     source_pref,
                     path,
                     float(top_score) if isinstance(top_score, (int, float)) else None,
+                    float(best_score) if isinstance(best_score, (int, float)) else None,
                     None if missing is None else str(missing),
                     reply_len,
                 ),
@@ -112,7 +128,8 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
     conn = _connect(db_path)
     try:
         rows = conn.execute(
-            "select intent, path, top_score, missing from turn_diagnostics where created_at >= ?",
+            "select intent, path, top_score, missing, best_score"
+            " from turn_diagnostics where created_at >= ?",
             (cutoff,),
         ).fetchall()
     finally:
@@ -133,8 +150,18 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
         index = min(len(scores) - 1, max(0, int(round(p * (len(scores) - 1)))))
         return round(scores[index], 3)
 
+    # 没命中时最接近阈值是多少 —— 阈值定高了的直接证据
+    missed = sorted(
+        row[4] for row in rows if row[1] == "kb" and row[2] is None and row[4] is not None
+    )
+
     return {
         "turns": len(rows),
+        "missed_near_threshold": {
+            "n": len(missed),
+            "max": round(missed[-1], 3) if missed else None,
+            "p90": round(missed[int(len(missed) * 0.9) - 1], 3) if missed else None,
+        },
         "intent": _counts(0),
         "path": _counts(1),
         "missing": _counts(3),

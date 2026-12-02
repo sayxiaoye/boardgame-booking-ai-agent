@@ -204,6 +204,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
         out["diag"] = {
             "path": "both" if len(used) == 2 else (used[0] if used else "none"),
             "top_score": kb_meta.get("top_score"),
+            "best_score": kb_meta.get("best_score"),
         }
         out["replies"] = push(state, *(parts or [line(SPEAKER_CONSULT, FAIL)]))
         return out

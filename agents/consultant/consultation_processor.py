@@ -33,10 +33,15 @@ class ConsultationProcessor:
         # 每轮先清空：没走知识库时，上层读到的必须是 None 而不是上一轮的分数
         self.last_meta = {}
         # 1. 检索知识
-        knowledge_docs = await self.knowledge_retriever.search_knowledge(user_input, top_k=3)
+        knowledge_docs, search_meta = await self.knowledge_retriever.search_knowledge_with_meta(
+            user_input, top_k=3
+        )
         self.last_meta = {
             "kb_docs": len(knowledge_docs),
             "top_score": max((d.get("score") or 0) for d in knowledge_docs) if knowledge_docs else None,
+            # 被阈值挡掉之前的最高分 —— 没命中时它就是"差多少分"
+            "best_score": search_meta.get("best_score"),
+            "cut": search_meta.get("cut"),
         }
 
         # 2. 一条都没过阈值就别调模型 —— 没有依据的回答只会是编的
