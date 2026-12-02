@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict
 
-from agent_graph.clock import normalize_time, now_iso
+from agent_graph.clock import candidate_days, normalize_time, now_iso
 from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_BOOKING
@@ -71,6 +71,13 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                 booking["has_show_summary"] = False
 
             data = {k: v for k, v in (item.get("slots") or {}).items() if is_known(v)}
+
+            # 「今天、明天都行」给的是选项，不是答案。绝不能当槽值存下来：
+            # 存进去之后只会报"时间不完整"，而用户以为自己已经说了时间。
+            ambiguous_days = candidate_days(data.get("start_time")) if data.get("start_time") else []
+            if len(ambiguous_days) >= 2:
+                data.pop("start_time", None)
+
             before = dict(draft)
             if data:
                 if deps.processor is not None:
@@ -111,6 +118,27 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
             # "预约时间或时长不完整，无法检索主持人"。
             if is_known(draft.get("start_time")):
                 draft["start_time"] = await normalize_time(draft["start_time"], deps)
+
+            # 其余槽照收，但时间要问清楚 —— 别把它留在草稿里装作已经定了。
+            # 带上"已记下什么"，并设置 clarify_open：否则 commit_check 还会再追问一遍。
+            if len(ambiguous_days) >= 2:
+                body = f"{'还是'.join(ambiguous_days)}？大概几点开局？"
+                question = line(SPEAKER_BOOKING, known_slots_note(draft) + body)
+                pq = new_pending(
+                    source="booking",
+                    original_question=item.get("fragment", ""),
+                    missing=["start_time"],
+                    expected="slot_value",
+                    turn=state.get("turn_no", 0),
+                    text=question,
+                    known={k: v for k, v in draft.items() if is_known(v)},
+                )
+                out["pending"] = upsert(state.get("pending") or {}, pq, drop_sources=("booking", "router"))
+                out["draft"] = draft
+                out["booking"] = booking
+                out["clarify_open"] = True
+                out["replies"] = [question]
+                return out
 
             clarify = draft.pop("clarify_question", None)
             if clarify and deps.processor is not None and deps.processor.check_combination(draft):

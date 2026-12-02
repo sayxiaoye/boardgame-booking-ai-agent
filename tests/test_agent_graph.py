@@ -1592,3 +1592,26 @@ def test_diagnostic_score_does_not_leak_from_the_previous_turn(monkeypatch):
     assert captured[0]["top_score"] == 0.91, captured[0]
     assert captured[1]["path"] == "db", captured[1]
     assert captured[1]["top_score"] is None, captured[1]
+
+
+def test_ambiguous_time_is_never_written_to_the_draft():
+    """「今天、明天都行」给的是选项，不许当槽值存下来。
+
+    没有 pending 时（首轮、或 pending 已过期），以前会把"今天或明天"写进
+    `draft.start_time`，然后到检索主持人时才报"时间不完整" —— 用户却以为
+    自己已经说过时间了。
+    """
+    async def case():
+        llm = ScriptedChatModel(replies=[J(intent="slot", slots={"start_time": "今天、明天都行"})])
+        app = build_app(deps(llm))
+        c = cfg("ambiguous")
+
+        st = await app.ainvoke(
+            {"user_input": "今天、明天都行", "draft": {"game": "血染钟楼", "player_count": 6}}, c
+        )
+
+        assert "start_time" not in (st.get("draft") or {}), st.get("draft")
+        assert "还是" in st["replies"][0], st["replies"][0]
+        assert [p.get("missing") for p in (st.get("pending") or {}).values()] == [["start_time"]]
+
+    asyncio.run(case())
