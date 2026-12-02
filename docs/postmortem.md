@@ -178,6 +178,13 @@ db 空 → 查 kb；kb 空 → 说"没有相关资料，可以致电"；超时 �
 
 ### P2 · 观测与环境规范
 
+> **进展**：观测的第一项已落地 —— `turn_diagnostics` 表 + `tools/turn_stats.py`。
+> 记的是：意图、模型猜的数据源、实际走了哪条路（db/kb/both/none）、检索最高分、`missing`、回复长度。
+> 写在 `end_turn` 一处，失败不影响回复；保留 7 天。
+> 踩到一个坑：`consultant.last_meta` 是实例属性，没走知识库时会留着上一轮的分数，
+> 真机出现"db 那一轮记了上一轮知识库的 0.759" —— 现在只在 `kb in used` 时读。
+> 环境规范第一项（启动指纹）见 `config/fingerprint.py` + `/health`。
+
 - 关键中间结果打点/落库：`source`、`resolve` 结果、KB 命中分数、`missing`。
   否则"阈值标定""missing 分布"永远只能靠临时脚本。
 - 启动时打印一次指纹：git 短 hash + 知识库文档数 + 加载的端口清单。

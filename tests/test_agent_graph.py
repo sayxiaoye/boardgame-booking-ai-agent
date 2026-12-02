@@ -1512,3 +1512,83 @@ def test_two_candidate_days_get_a_choice_question():
         assert "15:00" in third["replies"][0], third["replies"][0]
 
     asyncio.run(case())
+
+
+def test_end_turn_records_one_diagnostic_row(monkeypatch):
+    """每轮只写一条诊断，字段来自本轮的 item 与 consult 的 diag。"""
+    captured = []
+
+    import agent_graph.nodes.finish as finish_mod
+
+    monkeypatch.setattr(
+        finish_mod.diagnostics, "record", lambda **kw: captured.append(kw) or True
+    )
+
+    class AnsweringFacts:
+        async def reply(self, text, agent=None):
+            return "[REPLY][咨询助手]《阿瓦隆》适合 5–10 人。"
+
+    async def case():
+        llm = ScriptedChatModel(replies=[J(intent="question", source="db", understood="阿瓦隆几个人")])
+        app = build_app(deps(llm, factual=AnsweringFacts()))
+        await say(app, cfg("diag"), "阿瓦隆几个人")
+
+    asyncio.run(case())
+
+    assert len(captured) == 1, captured
+    row = captured[0]
+    assert row["fragment"] == "阿瓦隆几个人"
+    assert row["intent"] == "question"
+    assert row["source_pref"] == "db"
+    assert row["path"] == "db", row          # 事实层答上了
+    assert row["reply_len"] > 0
+
+
+def test_diagnostic_score_does_not_leak_from_the_previous_turn(monkeypatch):
+    """走 db 的那一轮，不能记到上一轮知识库的分数。
+
+    `consultant.last_meta` 是实例属性；没走知识库时它保留着上一轮的值。
+    真机上就发生过：问完「阿瓦隆怎么玩」（0.759），紧接着问「卡卡颂几个人」，
+    后者明明走的是 db，却记了 0.759。
+    """
+    captured = []
+
+    import agent_graph.nodes.finish as finish_mod
+
+    monkeypatch.setattr(
+        finish_mod.diagnostics, "record", lambda **kw: captured.append(kw) or True
+    )
+
+    class FakeKb:
+        def __init__(self):
+            self.last_meta = {}
+
+        async def process_consultation(self, text):
+            self.last_meta = {"kb_docs": 1, "top_score": 0.91}
+            return "[REPLY][咨询助手]阿瓦隆靠发言和投票博弈。"
+
+    class MixedFacts:
+        """第一轮（玩法）答不上 → 走知识库；第二轮（参数）能答 → 走数据库。"""
+
+        async def reply(self, text, agent=None):
+            if "卡卡颂" in text:
+                return "[REPLY][咨询助手]《卡卡颂》适合 2–5 人。"
+            return None
+
+    async def case():
+        llm = ScriptedChatModel(
+            replies=[
+                J(intent="question", source="kb", understood="阿瓦隆怎么玩"),
+                J(intent="question", source="db", understood="卡卡颂几个人"),
+            ]
+        )
+        app = build_app(deps(llm, factual=MixedFacts(), consultant=FakeKb()))
+        c = cfg("leak")
+        await say(app, c, "阿瓦隆怎么玩")
+        await say(app, c, "卡卡颂几个人")
+
+    asyncio.run(case())
+
+    assert captured[0]["top_score"] == 0.91, captured[0]
+    assert captured[1]["path"] == "db", captured[1]
+    assert captured[1]["top_score"] is None, captured[1]

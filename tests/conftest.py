@@ -22,3 +22,15 @@ def frozen_guard_clock(monkeypatch):
     fixed = datetime(2026, 11, 27, 9, 0, tzinfo=time_config.BEIJING_TZ)
     monkeypatch.setattr(guard_mod, "_now", lambda: fixed)
     return fixed
+
+
+@pytest.fixture(autouse=True)
+def _diagnostics_in_tmp(tmp_path, monkeypatch):
+    """测试不许往开发库的 turn_diagnostics 里写。
+
+    每个用例都跑一遍 end_turn，没有这个夹具，跑一次测试就往 data/ 里灌几十行脏数据。
+    """
+    from agent_graph import diagnostics
+
+    monkeypatch.setattr(diagnostics, "DB_PATH", str(tmp_path / "turn_diagnostics.db"))
+    return tmp_path

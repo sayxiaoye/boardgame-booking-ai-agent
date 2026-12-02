@@ -25,11 +25,19 @@ class ConsultationProcessor:
         self.consultation_classifier = consultation_classifier
         self.response_generator = response_generator
         self.user_id = None if user_id is None else str(user_id)
+        # 最近一次检索的元信息，给上层做观测用（不参与回答逻辑）
+        self.last_meta: Dict[str, Any] = {}
     
     async def process_consultation(self, user_input: str) -> str:
         """处理标准咨询"""
+        # 每轮先清空：没走知识库时，上层读到的必须是 None 而不是上一轮的分数
+        self.last_meta = {}
         # 1. 检索知识
         knowledge_docs = await self.knowledge_retriever.search_knowledge(user_input, top_k=3)
+        self.last_meta = {
+            "kb_docs": len(knowledge_docs),
+            "top_score": max((d.get("score") or 0) for d in knowledge_docs) if knowledge_docs else None,
+        }
 
         # 2. 一条都没过阈值就别调模型 —— 没有依据的回答只会是编的
         if not knowledge_docs:

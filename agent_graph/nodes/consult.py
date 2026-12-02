@@ -162,6 +162,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                 {"question_time": q_time, "question_host": q_host, "question_game": q_game},
             )
         parts: List[str] = []
+        used: List[str] = []          # 观测：这轮实际用到了哪几条数据源
 
         if deps.factual is not None:
             try:
@@ -186,6 +187,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                     out["replies"] = push(state, pq["text"])
                     return out
                 parts.append(ensure_line(SPEAKER_CONSULT, db_text))
+                used.append("db")
 
         if (not parts or detail == "both") and deps.consultant is not None:
             try:
@@ -195,7 +197,14 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
             if kb_text:
                 # generate_response 给的是裸文本，不补标签前端会渲染成白气泡
                 parts.append(ensure_line(SPEAKER_CONSULT, kb_text))
+                used.append("kb")
 
+        # 只有真的走了知识库才读分数 —— 否则会读到上一轮留下的值
+        kb_meta = (getattr(deps.consultant, "last_meta", None) or {}) if "kb" in used else {}
+        out["diag"] = {
+            "path": "both" if len(used) == 2 else (used[0] if used else "none"),
+            "top_score": kb_meta.get("top_score"),
+        }
         out["replies"] = push(state, *(parts or [line(SPEAKER_CONSULT, FAIL)]))
         return out
 
