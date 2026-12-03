@@ -8,15 +8,11 @@
 > 3. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记。
 
-**状态**：未完成 **3 项** · 已完成 **25 项** · 最后刷新 2026-12-03
+**状态**：未完成 **2 项** · 已完成 **26 项** · 最后刷新 2026-12-03
 
 ---
 
 ## 待办（按建议顺序）
-
-- [ ] **#5 · `responder.py` 219 行混四件事**
-  数据访问 / 分派 / 文案拼装 / 时间读取 → 至少把文案拆出去。
-  **依赖 #21**（同一个文件，先接线再拆）。
 
 - [ ] **#2 · `/health` 暴露 git hash**
   生产前加开关：`EXPOSE_FINGERPRINT=0` 时只回 `{"ok": true}`。
@@ -29,11 +25,10 @@
 ## 依赖与顺序
 
 ```
-#5            照 docs/reply-style.md 拆文案层
 #2   #4       各自独立，随时插队
 ```
 
-建议执行序：**#5 → #2 → #4**
+建议执行序：**#2 → #4**
 
 ---
 
@@ -50,6 +45,19 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **文案层改名 + 营业时间移出代码** ——
+  ① `copy.py` → `wording.py`（原名和标准库 `copy` 撞、又像"复制文件"）；
+  ② 「有，」前缀与多款拼接收进 `wording.game_fields_many()`，分派里不再拼字符串；
+  ③ **营业时间从知识库读**：`services/store_hours.py` 按 `category=营业时间` 精确取一条、
+  正则解析 `12:00 到 22:00`，缓存；`schedule.py` 与文案都改用它，解析失败回落 12–22 并 warning；
+  知识库增删改后调用 `invalidate()`（真机验过：改知识 → 重新读 → 改回）。
+
+- [x] **#5 · `responder.py` 拆文案层** —— 新增 `agents/factual/copy.py`（128 行，纯字符串：
+  固定话术、`moment_free/busy/closed`、`who_*`、`day_*`、`profile_*`、`host_list`、`game_fields`）。
+  `responder.py` 225 → 207 行，只剩分派 / 取数 / "算完交给文案层"。
+  顺带按 `docs/reply-style.md` 把"某天的空档"也改成时间前置：「明天，陈屿的空档是 …」。
+  320 passed；评估 26 条全过。
 
 - [x] **#21 · `time_parser` 注入 `FactualResponder`** —— `ports` 新增 `_parse_time`
   （返回 datetime；`Deps.time_parser` 返回字符串，两者契约不同，不能共用一个函数），

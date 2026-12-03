@@ -257,6 +257,7 @@ class KnowledgeService:
             
             # 保存到数据库
             doc_id = self.db.add_document(content, category, keywords, embedding)
+            self._invalidate_store_hours()
             
             # 重建索引
             await self._build_vector_index()
@@ -293,12 +294,23 @@ class KnowledgeService:
             if success and embedding is not None:
                 # 重建索引
                 await self._build_vector_index()
-            
+            if success:
+                self._invalidate_store_hours()
             return success
             
         except Exception as e:
             logger.error(f"更新文档失败: {e}")
             return False
+
+    @staticmethod
+    def _invalidate_store_hours() -> None:
+        """知识变了，营业时间可能跟着变 —— 那是一条缓存在 store_hours 里的知识。"""
+        try:
+            from services import store_hours
+
+            store_hours.invalidate()
+        except Exception:
+            pass
 
     async def delete_document(self, doc_id: int, soft_delete: bool = True) -> bool:
         """删除文档"""
@@ -308,7 +320,7 @@ class KnowledgeService:
             if success:
                 # 重建索引
                 await self._build_vector_index()
-            
+                self._invalidate_store_hours()
             return success
             
         except Exception as e:

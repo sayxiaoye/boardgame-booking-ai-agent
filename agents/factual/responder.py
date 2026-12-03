@@ -1,37 +1,26 @@
-"""根据说法和数据库事实生成一次性回复。"""
+"""根据说法和数据库事实生成一次性回复。
+
+三件事，界限分明：
+
+    分派      `reply()` 按 `classify_utterance` 的 kind 决定走哪条
+    取数      `_load_hosts` / `_schedules` / `_resolve_game` …（只碰服务，不造句子）
+    文案      `agents/factual/wording.py`（只造句子，不碰服务）
+
+算出来的值（时刻、名单、重叠区间）交给文案层拼成句子 —— 顺序规则在
+`docs/reply-style.md`，改措辞不用翻查询函数，改查询也不用看措辞。
+"""
 
 from datetime import datetime
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from agents.appointment.message_builder import is_status_question
+from agents.factual import wording as replies
+from agents.factual.wording import ASK_HOST, ASK_TIME, UNKNOWN_GAME, UNKNOWN_HOST  # noqa: F401
 from agents.factual.intent import classify_utterance, existence_focus
+from agents.factual.moment import parse_moment  # noqa: F401  (调用方从这里取)
 from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
-from agents.factual.moment import parse_moment
-from config.constants import host_type_label, REPLY_CONSULT, REPLY_BOOKING
+from config.constants import REPLY_BOOKING
 from config.time_config import time_config
-
-
-ASK_TIME = f"{REPLY_CONSULT}请问要查哪一天、几点？"
-ASK_HOST = f"{REPLY_CONSULT}请问要查哪一位主持人？"
-UNKNOWN_HOST = f"{REPLY_CONSULT}抱歉，没有找到这位主持人。"
-UNKNOWN_GAME = f"{REPLY_CONSULT}抱歉，目录里没有这款游戏，我不能确定人数或时长。"
-
-
-def _reply(text: str) -> str:
-    return f"{REPLY_CONSULT}{text}"
-
-
-def _clock(value: datetime) -> str:
-    return value.strftime("%H:%M")
-
-
-def _ranges(intervals: Iterable[tuple]) -> str:
-    return "、".join(f"{_clock(start)}–{_clock(end)}" for start, end in intervals)
-
-
-def _type_labels(host_types: Optional[List[str]]) -> str:
-    labels = [host_type_label(item) for item in host_types or []]
-    return "、".join(label for label in labels if label)
 
 
 class FactualResponder:
@@ -49,6 +38,8 @@ class FactualResponder:
         self._parse_time = parse_time
         self._now = now or time_config.now
 
+    # ------------------------------------------------------------------ 分派
+
     async def reply(self, text: str, appointment_agent: Any = None) -> Optional[str]:
         if is_status_question(text):
             return await self._own_status(appointment_agent)
@@ -62,10 +53,10 @@ class FactualResponder:
         if kind == "unknown_host":
             return UNKNOWN_HOST
         if kind == "host_list":
-            return _reply(self._host_list(hosts))
+            return replies.reply(replies.host_list(hosts))
         if kind == "host_profile":
             host = self._by_name(hosts, decision["host"])
-            return UNKNOWN_HOST if host is None else _reply(self._profile(text, host))
+            return UNKNOWN_HOST if host is None else replies.reply(self._profile(text, host))
         if kind == "game_missing":
             return UNKNOWN_GAME
         # 一句话问了两款（"有血染、阿瓦隆吗"）：各答各的。
@@ -78,38 +69,29 @@ class FactualResponder:
             mentioned = self._find_games(focus)
             if len(mentioned) > 1:
                 prefix = "有，" if kind == "game_exists" else ""
-                return _reply("\n".join(prefix + self._game_fields(game) for game in mentioned))
+                return replies.reply(
+                    "\n".join(prefix + replies.game_fields(game) for game in mentioned)
+                )
         if kind == "game_exists":
-            return _reply("有，" + self._game_fields(decision["game"]))
+            return replies.reply("有，" + replies.game_fields(decision["game"]))
         if kind == "game_fields":
-            return _reply(self._game_fields(decision["game"]))
+            return replies.reply(replies.game_fields(decision["game"]))
         if decision.get("needs_time"):
             return ASK_TIME
         moment = self._read_time(text)
         if moment is None:
             return ASK_TIME
         if kind == "who":
-            return _reply(self._who(moment, hosts))
+            return replies.reply(self._who(moment, hosts))
         host = self._by_name(hosts, decision["host"])
         if host is None:
             return UNKNOWN_HOST
         schedules = self._schedules(host, moment)
         if kind == "windows":
-            return _reply(self._windows(host["name"], moment, schedules))
-        return _reply(self._moment(host["name"], moment, schedules))
+            return replies.reply(self._windows(host["name"], moment, schedules))
+        return replies.reply(self._moment(host["name"], moment, schedules))
 
-    async def _own_status(self, appointment_agent: Any) -> str:
-        if appointment_agent is not None and hasattr(appointment_agent, "stream_status"):
-            chunks = []
-            async for token in appointment_agent.stream_status():
-                chunks.append(token)
-            return "".join(chunks)
-        from agents.appointment.message_builder import MessageBuilder
-
-        history = {}
-        if appointment_agent is not None:
-            history = getattr(appointment_agent, "appointment_history", None) or {}
-        return f"{REPLY_BOOKING}{MessageBuilder().create_status_message(history, None)}"
+    # ------------------------------------------------------------------ 取数
 
     def _read_time(self, text: str) -> Optional[datetime]:
         """把"明天下午3点"读成时刻。**必须注入** `parse_time`。
@@ -164,29 +146,43 @@ class FactualResponder:
                 return host
         return None
 
+    async def _own_status(self, appointment_agent: Any) -> str:
+        if appointment_agent is not None and hasattr(appointment_agent, "stream_status"):
+            chunks = []
+            async for token in appointment_agent.stream_status():
+                chunks.append(token)
+            return "".join(chunks)
+        from agents.appointment.message_builder import MessageBuilder
+
+        history = {}
+        if appointment_agent is not None:
+            history = getattr(appointment_agent, "appointment_history", None) or {}
+        return f"{REPLY_BOOKING}{MessageBuilder().create_status_message(history, None)}"
+
+    # ------------------------------------------------------------------ 算 + 交给文案层
+
     def _moment(self, name: str, moment: datetime, schedules: List[Dict[str, Any]]) -> str:
         result = assess_moment(moment, schedules)
         when = time_config.format_display(moment)
         if result["outside"]:
-            return f"{when} 不在营业时间 12:00–22:00 内，{name}这个时刻没有空。"
-        busy = _ranges(result["day_busy"]) or "没有"
+            return replies.moment_closed(when, name)
+        busy = replies.ranges(result["day_busy"]) or "没有"
         if result["free"]:
-            # 时间前置：读者第一眼要看到"说的是几点"，主语放后面（docs/reply-style.md §二）
-            return f"{when}，{name}有空。当天忙碌时段：{busy}。"
+            return replies.moment_free(when, name, busy)
         start, end = result["overlap"]
-        return f"{when}，{name}没空，重叠排班是 {_clock(start)}–{_clock(end)}。当天忙碌时段：{busy}。"
+        return replies.moment_busy(when, name, start, end, busy)
 
     def _windows(self, name: str, moment: datetime, schedules: List[Dict[str, Any]]) -> str:
         windows = free_windows(moment, schedules)
         date_text = time_config.format_display_day(moment)
         if not windows:
-            return f"{name}在{date_text}的营业时间内没有空档。"
-        return f"{name}在{date_text}的空档是 {_ranges(windows)}。"
+            return replies.day_closed(date_text, name)
+        return replies.day_windows(date_text, name, replies.ranges(windows))
 
     def _who(self, moment: datetime, hosts: List[Dict[str, Any]]) -> str:
         when = time_config.format_display(moment)
         if outside_business_hours(moment):
-            return f"{when}不在营业时间 12:00–22:00 内，这个时刻没有空。"
+            return replies.who_closed(when)
         enriched = []
         for host in hosts:
             item = dict(host)
@@ -194,32 +190,18 @@ class FactualResponder:
             enriched.append(item)
         names = hosts_free_at(moment, enriched)
         if not names:
-            return f"{when}没有主持人有空。"
-        return f"{when}有空的主持人：{'、'.join(names)}。"
+            return replies.who_none(when)
+        return replies.who_free(when, names)
 
     def _profile(self, text: str, host: Dict[str, Any]) -> str:
         name = host["name"]
         specialty = host.get("specialty") or "没有填写专长"
         gender = host.get("gender") or "未填写"
-        types = _type_labels(host.get("host_types")) or "未填写"
+        types = replies.type_labels(host.get("host_types")) or "未填写"
         if "擅长" in text or "专长" in text:
-            return f"{name}的专长是{specialty}。"
+            return replies.profile_specialty(name, specialty)
         if "性别" in text:
-            return f"{name}的性别是{gender}。"
+            return replies.profile_gender(name, gender)
         if "主持" in text:
-            return f"{name}的主持类型是{types}。"
-        return f"{name}，{gender}，主持类型：{types}。专长：{specialty}。"
-
-    def _host_list(self, hosts: List[Dict[str, Any]]) -> str:
-        if not hosts:
-            return "现在没有主持人档案。"
-        body = "、".join(f"{host['name']}（{_type_labels(host.get('host_types')) or '未填写'}）" for host in hosts)
-        return f"店里有{len(hosts)}位主持人：{body}。"
-
-    def _game_fields(self, game: Dict[str, Any]) -> str:
-        allowed = _type_labels(game.get("allowed_host_types")) or "未填写"
-        hosting = "需要主持" if game.get("needs_host") else "可以不安排主持"
-        return (
-            f"《{game['name']}》适合 {game['min_players']}–{game['max_players']} 人，"
-            f"建议时长 {game['duration_min']} 分钟，{hosting}。可选主持：{allowed}。"
-        )
+            return replies.profile_types(name, types)
+        return replies.profile_all(name, gender, types, specialty)

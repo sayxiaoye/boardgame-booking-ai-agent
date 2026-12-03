@@ -1,11 +1,13 @@
-"""用忙碌排班判断某一分钟，以及营业时间内的空档。"""
+"""用忙碌排班判断某一分钟，以及营业时间内的空档。
+
+营业时间**不在这里写死** —— 它是门店的运营参数，存在知识库的「营业时间」那条，
+见 `services/store_hours.py`。这里只负责"把区间减去忙碌"。
+"""
 
 from datetime import datetime, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-
-OPEN_HOUR = 12
-CLOSE_HOUR = 22
+from services.store_hours import opening_hours
 
 
 def _naive(value: datetime) -> datetime:
@@ -41,7 +43,8 @@ def day_busy(moment: datetime, schedules: Iterable[Dict[str, Any]]) -> List[Tupl
 
 def outside_business_hours(moment: datetime) -> bool:
     moment = _naive(moment)
-    return moment.hour < OPEN_HOUR or moment.hour >= CLOSE_HOUR
+    open_hour, close_hour = opening_hours()
+    return moment.hour < open_hour or moment.hour >= close_hour
 
 
 def assess_moment(moment: datetime, schedules: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
@@ -60,10 +63,11 @@ def assess_moment(moment: datetime, schedules: Iterable[Dict[str, Any]]) -> Dict
 
 
 def free_windows(day: datetime, schedules: Iterable[Dict[str, Any]]) -> List[Tuple[datetime, datetime]]:
-    """从当天 12:00–22:00 中减去忙碌区间。"""
+    """从当天的营业时间里减去忙碌区间。"""
     day = _naive(day)
-    open_at = datetime(day.year, day.month, day.day, OPEN_HOUR, 0)
-    close_at = datetime(day.year, day.month, day.day, CLOSE_HOUR, 0)
+    open_hour, close_hour = opening_hours()
+    open_at = datetime(day.year, day.month, day.day, open_hour, 0)
+    close_at = datetime(day.year, day.month, day.day, close_hour, 0)
     clipped = []
     for start, end in day_busy(day, schedules):
         left = max(start, open_at)

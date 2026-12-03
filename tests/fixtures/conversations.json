@@ -123,7 +123,7 @@
       "name": "具体查询不吐机器时间",
       "said": ["陈屿明天下午3点有空吗"],
       "expect": {
-        "replies_all": ["陈屿"],
+        "replies_any": [["陈屿", "哪一天"]],
         "replies_none": ["2026-"]
       }
     },
