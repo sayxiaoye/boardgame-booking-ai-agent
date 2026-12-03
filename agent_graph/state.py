@@ -35,8 +35,8 @@ class PendingQuestion(TypedDict, total=False):
     known: Dict[str, Any]          # 问的时候已经确定的事实
     missing: List[str]             # 还缺什么
     expected: Expected             # 这句该按什么解析
-    asked_turn: int
-    asked_at: str                  # 问出的时刻（北京时间 ISO），过期判断按它算
+    asked_turn: int                # **过期主判据**：岔开几轮（yes_no 2 轮，其余 6 轮）
+    asked_at: str                  # 问出的时刻（北京时间 ISO），只做 24 小时保险丝
     text: str                      # 已发出的追问文案
     source_detail: Optional[str]   # 咨询细分：db / kb / both
 

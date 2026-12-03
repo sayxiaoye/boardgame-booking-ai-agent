@@ -79,7 +79,9 @@ def expire(pending, turn_no, ttl=DEFAULT_TTL_TURNS):
 | `start_time < now` | **硬作废，不问**（问「还用昨天下午5点吗」没有意义，且会把单落到过去） |
 | `game` 发生变化 | 作废系统推荐的人（已实现 `booking.py`），点名的人保留并重新校验（已实现 `check_combination`） |
 | 用户说「重新约 / 换一单 / 另外一单」 | 立即整单作废，不问 |
-| `pending.asked_at` 距今 > 15 分钟 | 先清 pending，再判草稿 |
+| `pending` 的问题**岔开超过 N 轮**（yes_no 2 / 其余 6） | 清 pending，再判草稿 |
+| `pending` 已存在 **24 小时** | 一律清（保险丝，不管轮次） |
+| `draft.resume_asked_at` 已存在且不早于 `updated_at` | 「接着这单吗」**只问一次**，不随 pending 过期而重问 |
 
 阈值说明见 §10。
 

@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import inspect
 import re
-from typing import Any, List
+from datetime import datetime
+from typing import Any, List, Optional
 
 from config.time_config import time_config
 
@@ -26,6 +27,19 @@ def candidate_days(text: str) -> List[str]:
     「明天下午3点」   → ['明天']：单一候选，照常往下走。
     """
     return list(dict.fromkeys(_DAY.findall(str(text or ""))))
+
+
+def parse_iso(value: Any) -> Optional[datetime]:
+    """把时间戳读成带时区的 datetime；读不出来返回 None。"""
+    if not value:
+        return None
+    try:
+        stamp = datetime.fromisoformat(str(value))
+    except (ValueError, TypeError):
+        return None
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=time_config.BEIJING_TZ)
+    return stamp
 
 
 def now_iso() -> str:

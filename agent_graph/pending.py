@@ -8,12 +8,24 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from agent_graph.clock import now_iso
+from agent_graph.clock import now_iso, parse_iso
 from agent_graph.state import PendingQuestion
+from config.time_config import time_config
 
-DEFAULT_TTL_TURNS = 6
+# 问题也有保质期。**主判据是轮次，时间只做硬上限。**
+#
+#   轮次代理的是"用户在这句话之前岔开几次" —— 岔开越多，越不是在回答那个问题。
+#   时间不是主判据：用户很可能问一句就去忙，三小时后回来接着说，
+#   15 分钟就过期会把整段上下文砍断（回来那句变成没有上下文的新句子）。
+#
+#   但时间需要一个上限：半年后回来一句「好」不该被当成对当年问题的回答。
+#   24 小时与草稿的上限同源，只当保险丝，不当判据。
+PENDING_TTL_TURNS = {"yes_no": 2}          # 摘要确认离写库最近，只给 2 轮
+PENDING_TTL_TURNS_DEFAULT = 6
+PENDING_MAX_AGE = timedelta(hours=24)
 
 _YES = ("是", "对", "好", "可以", "行", "嗯", "确认", "没问题", "要", "ok", "yes")
 _NO = ("不", "别", "不用", "不是", "取消", "算了", "拒绝", "不要", "no")
@@ -87,8 +99,31 @@ def upsert(
     return kept
 
 
-def expire(pending: Dict[str, PendingQuestion], turn_no: int, ttl: int = DEFAULT_TTL_TURNS) -> Dict[str, PendingQuestion]:
-    return {k: v for k, v in pending.items() if turn_no - v.get("asked_turn", 0) <= ttl}
+def expire(
+    pending: Dict[str, PendingQuestion],
+    turn_no: int,
+    now: Optional[datetime] = None,
+) -> Dict[str, PendingQuestion]:
+    """摘掉过期的问题。
+
+    两道闸，**轮次为主**：
+      · 轮次：`turn_no - asked_turn` 超过该类型的上限（yes_no 只给 2 轮，其余 6 轮）
+      · 时间：间隔超过 24 小时（保险丝，防"很久以后回一句好"）
+
+    缺字段的老数据不动它 —— 宁可多问一次，也别把上下文扔掉。
+    """
+    current = now or time_config.now()
+    kept: Dict[str, PendingQuestion] = {}
+    for key, pq in (pending or {}).items():
+        pq = pq or {}
+        asked = parse_iso(pq.get("asked_at"))
+        if asked is not None and current - asked > PENDING_MAX_AGE:
+            continue
+        ttl = PENDING_TTL_TURNS.get(str(pq.get("expected")), PENDING_TTL_TURNS_DEFAULT)
+        if pq.get("asked_turn") is not None and turn_no - int(pq["asked_turn"]) > ttl:
+            continue
+        kept[key] = pq
+    return kept
 
 
 def read_answer(text: str, pq: PendingQuestion) -> Optional[Dict[str, Any]]:

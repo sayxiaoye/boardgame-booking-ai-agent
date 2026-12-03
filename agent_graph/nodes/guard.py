@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from agent_graph import draft_policy as policy
+from agent_graph.clock import now_iso, parse_iso
 from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_BOOKING
@@ -69,6 +70,13 @@ def make_guard_nodes(deps) -> Dict[str, Any]:
             ):
                 return {}
 
+            # 问题会按 asked_at 过期（15 分钟），但"这份草稿问过没有"要单独记 ——
+            # 否则过期之后守卫又会问一遍，变成定时追问。
+            asked_at = parse_iso(draft.get("resume_asked_at"))
+            changed_at = parse_iso(draft.get("updated_at"))
+            if asked_at and (changed_at is None or asked_at >= changed_at):
+                return {}
+
             said = policy.describe(draft)
             text = f"上次你在约{said}，还要接着这单吗？"
             pq = new_pending(
@@ -80,7 +88,9 @@ def make_guard_nodes(deps) -> Dict[str, Any]:
                 text=line(SPEAKER_BOOKING, text),
                 known={k: v for k, v in draft.items() if k != "updated_at"},
             )
+            draft["resume_asked_at"] = now_iso()
             return {
+                "draft": draft,
                 "pending": upsert(state.get("pending") or {}, pq, drop_sources=("booking", "router", "consult")),
                 "guard_stop": True,
                 "replies": push(state, pq.get("text", "")),

@@ -289,18 +289,84 @@ def test_garbage_answer_does_not_consume_pending():
 
 
 # ------------------------------------------------------------------ 9
-def test_expire_is_a_pure_function():
+def test_expire_counts_turns_not_minutes():
+    """轮次是主判据：岔开几轮才决定问题还算不算数。
+
+    时间只做保险丝 —— 用户很可能是"问一句就去忙，几小时后回来接着说"，
+    按分钟过期会把整段上下文砍断（回来那句变成没有上下文的新句子）。
+    """
+    from datetime import datetime, timedelta
+
+    from config.time_config import time_config
+
+    now = datetime.now(time_config.BEIJING_TZ)
+
+    def pq(expected, turn=0):
+        return new_pending(
+            source="booking",
+            original_question="q",
+            missing=[],
+            expected=expected,
+            turn=turn,
+            text="t",
+        )
+
+    slot = pq("slot_value")
+    yes = pq("yes_no")
+    later = now + timedelta(hours=3)      # 三小时，但只隔 1 轮
+
+    assert expire({slot["id"]: slot}, 6, later) == {slot["id"]: slot}
+    assert expire({slot["id"]: slot}, 7, later) == {}
+    # 摘要确认离写库最近，只给 2 轮
+    assert expire({yes["id"]: yes}, 2, later) == {yes["id"]: yes}
+    assert expire({yes["id"]: yes}, 3, later) == {}
+
+
+def test_expire_has_a_24h_safety_cap():
+    """轮次没超，但隔了 25 小时 → 也要清（半年后一句"好"不该被当答案）。"""
+    from datetime import datetime, timedelta
+
+    from config.time_config import time_config
+
+    now = datetime.now(time_config.BEIJING_TZ)
+    pq = new_pending(
+        source="booking",
+        original_question="q",
+        missing=[],
+        expected="slot_value",
+        turn=0,
+        text="t",
+    )
+    assert expire({pq["id"]: pq}, 1, now + timedelta(hours=25)) == {}
+
+
+def test_three_hours_later_still_answers_the_question():
+    """问一句去忙，三小时后回来说"明天下午3点"—— 问题必须还在。"""
+    from datetime import datetime, timedelta
+
+    from config.time_config import time_config
+
+    now = datetime.now(time_config.BEIJING_TZ)
     pq = new_pending(
         source="consult",
-        original_question="查档期",
+        original_question="谁有空",
         missing=["start_time"],
         expected="slot_value",
-        turn=1,
-        text="请问哪天？",
+        turn=7,
+        text="请问要查哪一天、几点呢？",
     )
-    pending = {pq["id"]: pq}
-    assert expire(pending, 3) == pending
-    assert expire(pending, 99) == {}
+    kept = expire({pq["id"]: pq}, 8, now + timedelta(hours=3))
+    assert pq["id"] in kept
+
+
+def test_old_pending_without_timestamp_is_kept():
+    """没有 asked_at 的老数据不清理 —— 宁可多问一次，也别把上下文扔掉。"""
+    from datetime import datetime
+
+    from config.time_config import time_config
+
+    legacy = {"id": "x", "expected": "yes_no", "missing": [], "text": "确认吗？"}
+    assert expire({"x": legacy}, datetime.now(time_config.BEIJING_TZ)) == {"x": legacy}
 
 
 # ------------------------------------------------------------------ 10
@@ -1796,5 +1862,61 @@ def test_answer_to_pending_unrelated_keeps_the_question():
         assert s["draft"].get("game") == "卡卡颂"
         assert (s.get("pending") or {}), "没在回答就该把问题留着"
         assert "还要接着这单吗" not in "".join(s["replies"]), "不要重复追问"
+
+    asyncio.run(case())
+
+
+def test_resume_question_is_not_re_asked_after_it_expires(frozen_guard_clock):
+    """问题 15 分钟过期后，守卫不该接着再问一遍 —— 同一份草稿只问一次。
+
+    时间必须从 `frozen_guard_clock` 推 —— 守卫的 `_now` 被 conftest 钉住了，
+    用真实 `datetime.now()` 会让草稿"来自未来"（age < 0 → decide 返回 ok），测试假绿。
+    """
+    import asyncio as _a
+    from datetime import timedelta
+
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="chitchat")})
+        app = build_app(deps(llm))
+        c = cfg("guard-no-repeat-after-expiry")
+
+        asked = (frozen_guard_clock - timedelta(minutes=2)).isoformat(timespec="seconds")
+        updated = (frozen_guard_clock - timedelta(minutes=40)).isoformat(timespec="seconds")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 2,
+                "draft": {"game": "卡卡颂", "player_count": 4, "updated_at": updated, "resume_asked_at": asked},
+            },
+        )
+
+        s = await say(app, c, "你们几点开门")
+        assert "还要接着这单吗" not in "".join(s["replies"]), s["replies"]
+
+    asyncio.run(case())
+
+
+def test_resume_question_can_be_asked_again_after_the_draft_changes(frozen_guard_clock):
+    """草稿在问过之后又变了 → 值得再问一次。"""
+    import asyncio as _a
+    from datetime import timedelta
+
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="chitchat")})
+        app = build_app(deps(llm))
+        c = cfg("guard-ask-again-after-change")
+
+        asked = (frozen_guard_clock - timedelta(minutes=40)).isoformat(timespec="seconds")
+        updated = (frozen_guard_clock - timedelta(minutes=35)).isoformat(timespec="seconds")
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 2,
+                "draft": {"game": "卡卡颂", "player_count": 4, "updated_at": updated, "resume_asked_at": asked},
+            },
+        )
+
+        s = await say(app, c, "今天天气不错")
+        assert "还要接着这单吗" in "".join(s["replies"]), s["replies"]
 
     asyncio.run(case())
