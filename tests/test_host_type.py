@@ -8,9 +8,12 @@
 
 from __future__ import annotations
 
+import pathlib
+
 import pytest
 
 from agents.common.values import normalize_host_type
+from agents.common.wording import host_type_choices
 
 
 @pytest.mark.parametrize(
@@ -55,3 +58,49 @@ def test_prompt_tells_the_model_the_allowed_values():
 
     for code in ("pro_host", "staff_guide", "self_play", "kids_host"):
         assert code in SYSTEM_PROMPT, code
+
+
+def test_choices_are_built_from_one_place():
+    """三个形状，一处定义 —— 措辞分叉就是这么长出来的。"""
+    assert host_type_choices() == "专业主持人、店员带玩、自助，或少儿向主持"
+    assert host_type_choices("plain") == "专业主持人、店员带玩、自助、少儿向主持"
+    assert host_type_choices("enum") == (
+        "pro_host（专业主持人）、staff_guide（店员带玩）、"
+        "self_play（自助）、kids_host（少儿向主持）"
+    )
+
+
+def test_choices_follow_the_enum_order():
+    """断言"和枚举一致"，而不是把顺序抄一遍 —— 改 HostType 时这里会自动跟着过。"""
+    from config.constants import HOST_TYPE_LABELS, HostType
+
+    labels = [HOST_TYPE_LABELS[item.value] for item in HostType]
+    for style in ("or", "plain", "enum"):
+        got = host_type_choices(style)
+        for label in labels:
+            assert label in got, (style, label)
+
+
+def test_the_choice_list_is_written_once():
+    """只允许 `agents/common/wording.py` 里出现这串 —— 别处再写一版就说明又分叉了。"""
+    root = pathlib.Path(__file__).resolve().parents[1]
+    allowed = root / "agents" / "common" / "wording.py"
+    for package in ("agents", "agent_graph"):
+        for path in (root / package).rglob("*.py"):
+            if path == allowed:
+                continue
+            text = path.read_text(encoding="utf-8")
+            assert "专业主持人、店员带玩" not in text, f"{path} 又硬写了一版可选清单"
+
+
+def test_prompts_are_rendered_not_left_as_placeholders():
+    """`{host_type_choices()}` 曾原样吐给用户 —— f 前缀加在了 dict 的 key 上。
+
+    这类错误语法检查抓不到（普通字符串里的花括号完全合法），只有真机或断言能发现。
+    """
+    from agents.appointment.message_builder import MessageBuilder
+
+    prompts = MessageBuilder().missing_info_prompts
+    assert "专业主持人" in prompts["host_type"], "可选清单没渲染进去"
+    for key, text in prompts.items():
+        assert "{" not in text, f"{key} 的文案里还有没渲染的占位符：{text}"

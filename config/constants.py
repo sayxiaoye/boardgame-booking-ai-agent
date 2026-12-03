@@ -1,9 +1,16 @@
-"""配置与契约：枚举、标签、发言人。**不放解析逻辑。**
+"""配置与契约：**一对一映射和纯模板，仅此而已。**
 
-"用户怎么说会被认成什么"住在 `agents/common/`（`text_rules` / `parsing`）——
-那些词表会随用户说法演进，不该让所有层都读的基础模块跟着抖动。
+三条分界（详见 `docs/layering.md`）：
 
-`is_known` 留在这里：它判的是**槽值有没有填**，属于数据契约，不是文本理解。
+    一对一映射 / 纯模板            放这里          HostType、HOST_TYPE_LABELS、
+                                                 host_type_label、SPEAKER_、reply_tag
+
+    成句话（连接词、语序、语气）    agents/common/wording.py    host_type_choices
+
+    判断（这句话/这个值算什么）      agents/common/values.py、text_rules.py
+
+判据不是"有没有 def"，而是"这个 def 会不会随着我们想怎么说话而变"。
+`tests/test_architecture.py` 用白名单钉住这三个 def。
 """
 
 from enum import Enum
@@ -28,10 +35,6 @@ def host_type_label(host_type: str | None) -> str:
     if not host_type:
         return ""
     return HOST_TYPE_LABELS.get(host_type, host_type)
-
-
-def is_known(value) -> bool:
-    return value not in (None, "", "未知", "无")
 
 
 # ---------------------------------------------------------------- 发言人

@@ -7,7 +7,8 @@
 from typing import Optional, Dict, Any, Callable, List
 from datetime import datetime, timedelta
 from services.text_embedding import find_best_match_indices
-from config.constants import is_known, host_type_label, THOUGHT_BOOKING
+from agents.common.values import is_known
+from config.constants import host_type_label, THOUGHT_BOOKING
 
 
 class HostFinder:

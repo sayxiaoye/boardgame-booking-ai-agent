@@ -14,7 +14,7 @@ from agent_graph.pending import new_pending
 from agent_graph.state import State
 from config.constants import SPEAKER_CONSULT, host_type_label
 from agent_graph.text import ensure_line, line, push
-from config.constants import is_known
+from agents.common.values import is_known
 
 ASK_TIME = "请问要查哪一天、几点呢？"
 ASK_HOST = "请问要查哪一位主持人呢？"

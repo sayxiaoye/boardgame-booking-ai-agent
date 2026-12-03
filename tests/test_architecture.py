@@ -68,10 +68,41 @@ def test_config_holds_configuration_not_understanding():
 
     assert not hasattr(config, "normalize_host_type"), "主持类型归一该在 agents/common/values.py"
     assert not hasattr(config, "parse_player_count"), "人数解析该在 agents/common/values.py"
-    assert hasattr(config, "is_known"), "is_known 是槽值契约，留在 config"
+    assert not hasattr(config, "is_known"), "is_known 是判断，该在 agents/common/values.py"
 
-    from agents.common.values import normalize_host_type, parse_player_count
+    from agents.common.values import is_known, normalize_host_type, parse_player_count
 
     assert normalize_host_type("专业主持人") == "pro_host"
     assert parse_player_count("6") == 6
     assert parse_player_count("五个人") is None   # 中文交给 NLU，这层不猜
+
+
+def test_constants_only_holds_one_to_one_mappings():
+    """白名单：`config/constants.py` 只允许这三个 def。
+
+    判据不是"有没有 def"，而是"**这个 def 会不会随着我们想怎么说话而变**"：
+
+        host_type_label(code)  值 → 标签，一对一          留
+        reply_tag(speaker)     `[REPLY][谁]`，纯模板      留
+        thought_tag(speaker)   同上                       留
+
+    成句的（连接词、语序、语气）→ `agents/common/wording.py`
+    判断的（这句话/这个值算什么）→ `agents/common/values.py`、`text_rules.py`
+
+    文档：`docs/layering.md`。
+    """
+    import ast
+
+    allowed = {"host_type_label", "reply_tag", "thought_tag"}
+    source = (ROOT / "config" / "constants.py").read_text(encoding="utf-8")
+    defined = {
+        node.name
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef)
+    }
+    extra = defined - allowed
+    assert not extra, (
+        f"config/constants.py 多出 {sorted(extra)}："
+        "成句去 agents/common/wording.py，判断去 agents/common/values.py"
+    )
+    assert defined == allowed, f"白名单过期了，实际只有 {sorted(defined)}"

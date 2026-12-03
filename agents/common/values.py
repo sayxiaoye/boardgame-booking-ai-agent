@@ -37,6 +37,15 @@ _HOST_TYPE_ALIASES = {
 }
 
 
+def is_known(value) -> bool:
+    """槽值算不算"填了"。
+
+    和 `normalize_*` / `parse_*` 同族：那边把用户的话变成值，这边判断值有没有效。
+    它是判断，所以不放 config（config 只放一对一映射）。
+    """
+    return value not in (None, "", "未知", "无")
+
+
 def normalize_host_type(value) -> Optional[str]:
     """把枚举值 / 规范标签 / 同义词**精确**映射成主持类型枚举。
 

@@ -12,6 +12,8 @@ from typing import Any, Dict, List, Optional
 
 from langchain_core.prompts import ChatPromptTemplate
 
+from agents.common.wording import host_type_choices
+
 SLOT_FIELDS = ("game", "player_count", "start_time", "duration", "host_type", "host_name")
 
 BOOKING_INTENTS = {
@@ -45,8 +47,7 @@ SYSTEM_PROMPT = (
     "source_pref 用 db、kb 或 both，表示**先查哪一边**（不是最终判定）："
     "档期、档案、人数、时长用 db，玩法、收费、地址用 kb。"
     "slots 只放这次明确说出的 game、player_count、start_time、duration、host_type、host_name。"
-    "host_type 只能填 pro_host（专业主持人）、staff_guide（店员带玩）、"
-    "self_play（自助）、kids_host（少儿向主持）之一，**不要填中文**；"
+    f"host_type 只能填 {host_type_choices('enum')} 之一，**不要填中文**；"
     "用户只说「专业」「店员」「自己玩」时，对应上面第一个、第二个、第三个。"
     "duration 一律换算成分钟并带单位，写成 \"90分钟\" 这种；"
     "用户说\"三个半小时\"就是 \"210分钟\"，不要输出 3.5 这种裸数字。"

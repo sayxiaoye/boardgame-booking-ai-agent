@@ -19,7 +19,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
-from config.constants import host_type_label, is_known
+from agents.common.values import is_known
+from config.constants import host_type_label
 from agent_graph.clock import parse_iso
 from config.time_config import time_config
 

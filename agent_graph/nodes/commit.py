@@ -18,7 +18,8 @@ from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_BOOKING
 from agent_graph.text import known_slots_note, line, push, push_thought
-from config.constants import host_type_label, is_known
+from agents.common.values import is_known
+from config.constants import host_type_label
 
 REQUIRED = ("game", "player_count", "start_time", "duration")
 

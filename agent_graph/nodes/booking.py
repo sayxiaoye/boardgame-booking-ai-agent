@@ -17,7 +17,7 @@ from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_BOOKING
 from agent_graph.text import known_slots_note, line, push
-from config.constants import is_known
+from agents.common.values import is_known
 
 
 def make_booking_nodes(deps) -> Dict[str, Any]:

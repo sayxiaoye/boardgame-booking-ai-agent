@@ -6,22 +6,14 @@
 > 1. 完成一项 → 改成 `- [x]`、补日期、**移到「已完成」**，不要留在待办区；
 > 2. **编号稳定**（聊天里会说"做 #21"），完成也不重排别人的号；
 > 3. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
-> 4. 新增判断点必须回 `docs/judgment-map.md` 登记。
+> 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
+> 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **2 项** · 已完成 **32 项** · 最后刷新 2026-12-03
+**状态**：未完成 **1 项** · 已完成 **34 项** · 最后刷新 2026-12-03
 
 ---
 
 ## 待办（按建议顺序）
-
-- [ ] **#23 · 主持类型可选清单收成一份** —— 同一句话现在有三个版本、措辞已分叉：
-  `message_builder.py:26`「专业主持人、店员带玩、自助，**或**少儿向主持」/
-  `appointment_processor.py:109`「专业主持人、店员带玩、自助、少儿向主持」/
-  `input_parser.py:35`（枚举 + 中文括号）。
-  做法：`config/constants.py` 加 `host_type_choices(style="or"|"plain")`，
-  `HOST_TYPE_LABELS` 就在那儿，枚举↔中文的家本来在那。**验收**：三处都改成调它，
-  文案里不再出现硬写的枚举串；`tests/test_architecture.py` 加一条"源码里不许再出现
-  `专业主持人、店员带玩`"。
 
 - [ ] **#24 · `consult._asked_slot()` 不再读中文反推** —— 现在靠
   `if "请问" not in text: return None` + `"哪一天"/"主持人"` 判断下层在问什么，
@@ -36,11 +28,10 @@
 ## 依赖与顺序
 
 ```
-#23           独立小改（都是文案）
-#24           动 reply() 签名，排在 #23 之后
+#24           动 reply() 签名，独立小改
 ```
 
-建议执行序：**#23 → #24**
+建议执行序：**#24**（最后一条）
 
 ---
 
@@ -57,6 +48,23 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **#26 · `config/constants.py` 只留一对一映射** —— 按"会不会随说话方式变"切，不是按"有没有 def"：
+  · `is_known`（判断）→ `agents/common/values.py`；
+  · `host_type_choices`（成句，含顿号与「，或」语序）→ 新建 `agents/common/wording.py`；
+  · `host_type_label` / `reply_tag` / `thought_tag` 留在 config —— 前者被 `services` 和 `api` 用，
+    搬进 `agents/common` 会让服务层反向依赖 agent 层。
+  新增 `docs/layering.md`（判据 + 目录对照 + 两条硬边界 + 加东西前的三问）
+  和守卫 `test_constants_only_holds_one_to_one_mappings`（白名单 3 个 def，多一个就红）。
+  341 passed，真机「预约卡卡颂…」追问文案与「自助」确认链路正常。
+
+- [x] **#23 · 主持类型可选清单收成一份** —— `config/constants.py: host_type_choices(style)`，
+  三种形状（`or` 追问 / `plain` 说明规则 / `enum` 给模型），顺序跟着 `HostType` 走。
+  四处硬写改成调用：`message_builder` 追问、`appointment_processor` 规则说明、
+  `input_parser` 解析提示、`nlu.SYSTEM_PROMPT`。
+  守护：`agents/` 与 `agent_graph/` 里出现「专业主持人、店员带玩」即失败。
+  **真机抓到一个 bug**：`f` 前缀加在了 dict 的 key 上（`f"host_type": "…{host_type_choices()}…"`），
+  用户会看到字面的 `{host_type_choices()}`。已修 + 加断言「文案里不许有没渲染的 `{`」。
 
 - [x] **#25 · 清掉迁移遗留的死文件 / 死类** —— 全部先 grep + 可达性扫描确认零引用再删：
   · 删 `db/local_db.py`（163 行，`db/__init__.py` 都没 import 它）；

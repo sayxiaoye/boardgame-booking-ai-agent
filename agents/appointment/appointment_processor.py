@@ -13,8 +13,9 @@ from .host_finder import HostFinder
 from .message_builder import MessageBuilder
 from .appointment_database import AppointmentDatabase
 from langchain.tools import BaseTool
-from agents.common.values import normalize_host_type, parse_player_count
-from config.constants import HostType, host_type_label, is_known, REPLY_BOOKING, THOUGHT_BOOKING
+from agents.common.values import is_known, normalize_host_type, parse_player_count
+from agents.common.wording import host_type_choices
+from config.constants import HostType, host_type_label, REPLY_BOOKING, THOUGHT_BOOKING
 
 
 class WeatherMCPTool(BaseTool):
@@ -107,7 +108,9 @@ class AppointmentProcessor:
             normalized = normalize_host_type(data.get("host_type"))
             if not normalized:
                 appointment_history["host_type"] = None
-                appointment_history["clarify_question"] = "主持类型请从专业主持人、店员带玩、自助、少儿向主持里选择。"
+                appointment_history["clarify_question"] = (
+                    f"主持类型请从{host_type_choices('plain')}里选择。"
+                )
             else:
                 appointment_history["host_type"] = normalized
 

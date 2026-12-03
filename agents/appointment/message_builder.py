@@ -5,7 +5,9 @@
 """
 
 from typing import Dict, Any, List
-from config.constants import host_type_label, is_known, REPLY_BOOKING
+from agents.common.values import is_known
+from agents.common.wording import host_type_choices
+from config.constants import host_type_label, REPLY_BOOKING
 from config.time_config import time_config
 
 
@@ -23,7 +25,7 @@ class MessageBuilder:
             "duration": "请问预计玩多久？",
             "game": "请问想玩哪款桌游？例如血染钟楼、卡卡颂、恐龙小镇。",
             "player_count": "请问一共几位玩家？",
-            "host_type": "请问需要哪种主持？专业主持人、店员带玩、自助，或少儿向主持。",
+            "host_type": f"请问需要哪种主持？{host_type_choices()}。",
             "preference": "对主持人的风格有偏好吗？没有的话可以直接说没有。",
         }
 

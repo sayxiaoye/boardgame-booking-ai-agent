@@ -11,6 +11,8 @@ from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, AIMessage
 
+from agents.common.wording import host_type_choices
+
 
 class InputParser:
     """用户输入解析器"""
@@ -32,7 +34,7 @@ class InputParser:
                 "你是桌游店的预约助手，负责帮用户预约桌游场次。\n"
                 f"当前日期是{current_date}，当前北京时间是{current_datetime}。\n"
                 "可约游戏包括：血染钟楼、卡卡颂、晴日岛、阿瓦隆、璀璨宝石、恐龙小镇。\n"
-                "主持类型只能是：pro_host（专业主持人）、staff_guide（店员带玩）、self_play（自助）、kids_host（少儿向主持）。\n"
+                f"主持类型只能是：{host_type_choices('enum')}。\n"
                 "当前已知信息：{history}\n"
                 "用户输入：{user_input}\n"
                 "特别注意：如果用户是在回应主持人推荐（如\"是\"、\"好\"、\"可以\"、\"不\"、\"不要\"），请写入confirmation，不要标记为unrelated。\n"
