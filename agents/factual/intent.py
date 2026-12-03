@@ -223,11 +223,24 @@ def _rule_narrative(text: str, ctx: Context) -> Optional[Dict[str, Any]]:
     return None
 
 
+_EXISTENCE_SLOT = re.compile(r"(?:有没有|能玩|可以玩|能约|可以约|有)([^吗么嘛？?]{1,12})")
+
+
+def existence_focus(text: str) -> str:
+    """存在性问句里，用户实际在问的那一段。
+
+    「血染钟楼有阿瓦隆吗」问的是阿瓦隆，不是前半句提到的血染 ——
+    切出「有」后面那段再解析，切不出来才退回整句。
+    回答层要用同一个切法，所以抽成函数，别在两处各写一个正则。
+    """
+    slot = _EXISTENCE_SLOT.search(text)
+    return slot.group(1) if slot else _strip_existence(text)
+
+
 def _rule_existence(text: str, ctx: Context) -> Optional[Dict[str, Any]]:
     if not _is_existence_question(text):
         return None
-    # 「有血染吗」：只在真的解析出游戏时才认，否则"有停车位吗"会被误判
-    game = ctx.resolve_game(_strip_existence(text))
+    game = ctx.resolve_game(existence_focus(text)) or ctx.resolve_game(_strip_existence(text))
     if game:
         return {"kind": "game_exists", "game": game}
     return {"kind": "none"}

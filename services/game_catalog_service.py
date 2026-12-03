@@ -83,6 +83,16 @@ class GameCatalogService:
     def list_game_names(self) -> List[str]:
         return [game["name"] for game in self.list_games()]
 
+    @staticmethod
+    def _negated(text: str, index: int) -> bool:
+        """这个位置提到的游戏，是不是被否定的（"不要血染"）。
+
+        只看紧挨着的前 3 个字 —— "除了血染还有啥""别给我血染"。
+        **不把"没有"算进来**：「没有血染吗」是在问有没有它，不是否定。
+        """
+        window = text[max(0, index - 3):index]
+        return any(word in window for word in ("不要", "不玩", "不想", "不约", "别", "除了", "不选"))
+
     def resolve_game(self, name: str) -> Optional[Dict[str, Any]]:
         """把用户说的话对上目录里的一款游戏。
 
@@ -118,6 +128,8 @@ class GameCatalogService:
             for size in range(len(full), 1, -1):
                 index = cleaned.find(full[:size])
                 if index >= 0:
+                    if self._negated(cleaned, index):
+                        break          # 「不要血染」不该被认成"选了血染"
                     key = (index, -size)
                     if best_key is None or key < best_key:
                         best_game, best_key = game, key
@@ -140,7 +152,8 @@ class GameCatalogService:
             for size in range(len(full), 1, -1):
                 index = cleaned.find(full[:size])
                 if index >= 0:
-                    hits.append((index, -size, game))
+                    if not self._negated(cleaned, index):
+                        hits.append((index, -size, game))
                     break
         hits.sort(key=lambda item: (item[0], item[1]))
         return [game for _, _, game in hits]

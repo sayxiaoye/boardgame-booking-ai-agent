@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from agents.appointment.message_builder import is_status_question
-from agents.factual.intent import classify_utterance
+from agents.factual.intent import classify_utterance, existence_focus
 from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
 from agents.factual.time_parse import parse_moment
 from config.constants import host_type_label, REPLY_CONSULT, REPLY_BOOKING
@@ -72,7 +72,10 @@ class FactualResponder:
         # 只按一款答，另一款就会被当成"没资料"—— 用户看到的正是
         # "阿瓦隆这边我暂时没有具体信息"，其实目录里有。
         if kind in ("game_exists", "game_fields"):
-            mentioned = self._find_games(text)
+            # 「血染钟楼有阿瓦隆吗」只该答阿瓦隆 —— 用动词后面的片段去数，
+            # 否则前半句提到的游戏会被一起答进来。
+            focus = existence_focus(text) if kind == "game_exists" else text
+            mentioned = self._find_games(focus)
             if len(mentioned) > 1:
                 prefix = "有，" if kind == "game_exists" else ""
                 return _reply("\n".join(prefix + self._game_fields(game) for game in mentioned))

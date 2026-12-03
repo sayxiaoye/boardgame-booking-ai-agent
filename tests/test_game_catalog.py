@@ -75,3 +75,20 @@ def test_find_games_keeps_the_order_they_were_said(catalog):
 
 def test_find_games_returns_nothing_when_no_game_mentioned(catalog):
     assert catalog.find_games("今天几点开门") == []
+
+
+def test_negated_mentions_are_excluded(catalog):
+    """「不要血染」不是在选血染；「除了血染」也不是。
+
+    只看紧挨着的前 3 个字 —— 「没有血染吗」是在问有没有它，不能当否定。
+    """
+    assert catalog.resolve_game("不要血染") is None
+    assert catalog.resolve_game("别给我血染") is None
+    assert catalog.find_games("除了血染还有啥") == []
+    assert [g["name"] for g in catalog.find_games("不要血染，那卡卡颂呢")] == ["卡卡颂"]
+    assert catalog.resolve_game("没有血染吗")["name"] == "血染钟楼"
+
+
+def test_two_games_are_both_found_in_order(catalog):
+    assert [g["name"] for g in catalog.find_games("有阿瓦隆和血染吗")] == ["阿瓦隆", "血染钟楼"]
+    assert [g["name"] for g in catalog.find_games("血染钟楼有阿瓦隆吗")] == ["血染钟楼", "阿瓦隆"]

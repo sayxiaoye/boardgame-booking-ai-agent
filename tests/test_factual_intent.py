@@ -134,3 +134,24 @@ def test_every_rule_row_is_exercised(ctx):
 def test_unknown_input_falls_through_to_none(ctx):
     assert first_rule("……", ctx) is None
     assert match("……", ctx) == {"kind": "none"}
+
+
+def test_existence_asks_about_the_game_after_you(ctx):
+    """「血染钟楼有阿瓦隆吗」问的是阿瓦隆，不是前半句提到的血染。"""
+    decision = classify_utterance("血染钟楼有阿瓦隆吗", ctx.host_names, ctx.resolve_game)
+    assert decision["kind"] == "game_exists"
+    assert decision["game"]["name"] == "阿瓦隆"
+
+
+def test_existence_with_two_games_keeps_them_all(ctx):
+    from agents.factual.intent import existence_focus
+
+    decision = classify_utterance("有阿瓦隆和血染吗", ctx.host_names, ctx.resolve_game)
+    assert decision["kind"] == "game_exists"
+    assert existence_focus("有阿瓦隆和血染吗") == "阿瓦隆和血染"
+
+
+def test_negated_game_is_not_an_existence_question(ctx):
+    """「不要血染」不是问有没有它 —— 不能回「有，《血染钟楼》」。"""
+    decision = classify_utterance("不要血染", ctx.host_names, ctx.resolve_game)
+    assert decision.get("kind") != "game_exists"
