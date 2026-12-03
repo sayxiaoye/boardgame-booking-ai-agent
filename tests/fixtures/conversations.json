@@ -165,6 +165,27 @@
       }
     },
     {
+      "name": "主持类型-全称被抽到",
+      "said": ["预约血染钟楼，8个人，明天下午3点，专业主持人"],
+      "expect": {
+        "draft_has": {"host_type": "pro_host"}
+      }
+    },
+    {
+      "name": "主持类型-自助",
+      "said": ["预约卡卡颂，4个人，明天下午3点，自助"],
+      "expect": {
+        "draft_has": {"host_type": "self_play"}
+      }
+    },
+    {
+      "name": "主持类型-店员带玩",
+      "said": ["预约卡卡颂，4个人，明天下午3点，店员带玩"],
+      "expect": {
+        "draft_has": {"host_type": "staff_guide"}
+      }
+    },
+    {
       "name": "咨询之后还能回到预约",
       "said": ["阿瓦隆怎么玩", "预约阿瓦隆，5个人，明天下午4点，60分钟"],
       "expect": {

@@ -17,23 +17,23 @@ HOST_TYPE_LABELS = {
     HostType.KIDS_HOST.value: "少儿向主持",
 }
 
-_HOST_TYPE_ALIASES = {
-    "pro_host": HostType.PRO_HOST.value,
-    "专业主持人": HostType.PRO_HOST.value,
-    "专业主持": HostType.PRO_HOST.value,
-    "staff_guide": HostType.STAFF_GUIDE.value,
-    "店员带玩": HostType.STAFF_GUIDE.value,
+# 同义词 → 枚举。**只做精确匹配**（见 normalize_host_type 的说明）：
+# 别的表是"枚举 + 规范标签"，这里是用户/模型可能原样吐出来的其它写法。
+_HOST_TYPE_SYNONYMS = {
+    "专业": HostType.PRO_HOST.value,          # 用户口语，追问时会出现
     "店员": HostType.STAFF_GUIDE.value,
     "带玩": HostType.STAFF_GUIDE.value,
-    "self_play": HostType.SELF_PLAY.value,
-    "自助": HostType.SELF_PLAY.value,
     "自己玩": HostType.SELF_PLAY.value,
     "自己看规则": HostType.SELF_PLAY.value,
-    "kids_host": HostType.KIDS_HOST.value,
-    "少儿向主持": HostType.KIDS_HOST.value,
-    "少儿主持": HostType.KIDS_HOST.value,
-    "儿童主持": HostType.KIDS_HOST.value,
     "少儿": HostType.KIDS_HOST.value,
+    "儿童主持": HostType.KIDS_HOST.value,
+}
+
+# 枚举值 + 规范标签 + 同义词，全部精确匹配用
+_HOST_TYPE_ALIASES = {
+    **{item.value: item.value for item in HostType},
+    **{label: code for code, label in HOST_TYPE_LABELS.items()},
+    **_HOST_TYPE_SYNONYMS,
 }
 
 
@@ -44,21 +44,21 @@ def host_type_label(host_type: str | None) -> str:
 
 
 def normalize_host_type(value) -> str | None:
-    """Map a user phrase or enum value onto a host type code."""
+    """把枚举值 / 规范标签 / 同义词**精确**映射成主持类型枚举。
+
+    这里**故意不做子串匹配**。以前是 `for alias in ...: if alias in text`，
+    看起来宽容，实际上：
+      - 用户说「不专业」会命中「专业」；
+      - 而真正的问题根本不在这一层 —— 实测「…，专业主持人」时 NLU 压根没抽 host_type，
+        字符串到不了这里。真正的修法是把合法值写进提示词（见 nlu.SYSTEM_PROMPT）。
+    认不出就返回 None，由上层给选项追问；那比猜一个错的类型安全。
+    """
     if value is None:
         return None
     text = str(value).strip()
     if text in ("", "未知", "无", "None", "null"):
         return None
-    if text in _HOST_TYPE_ALIASES:
-        return _HOST_TYPE_ALIASES[text]
-    lowered = text.lower()
-    if lowered in _HOST_TYPE_ALIASES:
-        return _HOST_TYPE_ALIASES[lowered]
-    for alias, code in sorted(_HOST_TYPE_ALIASES.items(), key=lambda item: len(item[0]), reverse=True):
-        if alias in text or alias in lowered:
-            return code
-    return None
+    return _HOST_TYPE_ALIASES.get(text) or _HOST_TYPE_ALIASES.get(text.lower())
 
 
 def parse_player_count(value):
