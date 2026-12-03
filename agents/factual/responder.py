@@ -13,7 +13,7 @@
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
-from agents.appointment.message_builder import is_status_question
+from agents.common.text_rules import is_status_question
 from agents.factual import wording as replies
 from agents.factual.wording import ASK_HOST, ASK_TIME, UNKNOWN_GAME, UNKNOWN_HOST  # noqa: F401
 from agents.factual.intent import classify_utterance, existence_focus
@@ -68,9 +68,8 @@ class FactualResponder:
             focus = existence_focus(text) if kind == "game_exists" else text
             mentioned = self._find_games(focus)
             if len(mentioned) > 1:
-                prefix = "有，" if kind == "game_exists" else ""
                 return replies.reply(
-                    "\n".join(prefix + replies.game_fields(game) for game in mentioned)
+                    replies.game_fields_many(mentioned, exists=kind == "game_exists")
                 )
         if kind == "game_exists":
             return replies.reply("有，" + replies.game_fields(decision["game"]))

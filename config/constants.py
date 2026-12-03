@@ -1,7 +1,12 @@
+"""配置与契约：枚举、标签、发言人。**不放解析逻辑。**
+
+"用户怎么说会被认成什么"住在 `agents/common/`（`text_rules` / `parsing`）——
+那些词表会随用户说法演进，不该让所有层都读的基础模块跟着抖动。
+
+`is_known` 留在这里：它判的是**槽值有没有填**，属于数据契约，不是文本理解。
+"""
+
 from enum import Enum
-
-busy_periods_dict = {}  # { host_id: [ {"start": "...", "end": "..."} ] }
-
 
 class HostType(str, Enum):
     PRO_HOST = "pro_host"
@@ -17,62 +22,12 @@ HOST_TYPE_LABELS = {
     HostType.KIDS_HOST.value: "少儿向主持",
 }
 
-# 同义词 → 枚举。**只做精确匹配**（见 normalize_host_type 的说明）：
-# 别的表是"枚举 + 规范标签"，这里是用户/模型可能原样吐出来的其它写法。
-_HOST_TYPE_SYNONYMS = {
-    "专业": HostType.PRO_HOST.value,          # 用户口语，追问时会出现
-    "店员": HostType.STAFF_GUIDE.value,
-    "带玩": HostType.STAFF_GUIDE.value,
-    "自己玩": HostType.SELF_PLAY.value,
-    "自己看规则": HostType.SELF_PLAY.value,
-    "少儿": HostType.KIDS_HOST.value,
-    "儿童主持": HostType.KIDS_HOST.value,
-}
-
-# 枚举值 + 规范标签 + 同义词，全部精确匹配用
-_HOST_TYPE_ALIASES = {
-    **{item.value: item.value for item in HostType},
-    **{label: code for code, label in HOST_TYPE_LABELS.items()},
-    **_HOST_TYPE_SYNONYMS,
-}
-
 
 def host_type_label(host_type: str | None) -> str:
+    """枚举 → 中文标签。标签是**配置**，所以放在这里。"""
     if not host_type:
         return ""
     return HOST_TYPE_LABELS.get(host_type, host_type)
-
-
-def normalize_host_type(value) -> str | None:
-    """把枚举值 / 规范标签 / 同义词**精确**映射成主持类型枚举。
-
-    这里**故意不做子串匹配**。以前是 `for alias in ...: if alias in text`，
-    看起来宽容，实际上：
-      - 用户说「不专业」会命中「专业」；
-      - 而真正的问题根本不在这一层 —— 实测「…，专业主持人」时 NLU 压根没抽 host_type，
-        字符串到不了这里。真正的修法是把合法值写进提示词（见 nlu.SYSTEM_PROMPT）。
-    认不出就返回 None，由上层给选项追问；那比猜一个错的类型安全。
-    """
-    if value is None:
-        return None
-    text = str(value).strip()
-    if text in ("", "未知", "无", "None", "null"):
-        return None
-    return _HOST_TYPE_ALIASES.get(text) or _HOST_TYPE_ALIASES.get(text.lower())
-
-
-def parse_player_count(value):
-    if value is None or isinstance(value, bool):
-        return None
-    if isinstance(value, int):
-        return value
-    if isinstance(value, float) and value.is_integer():
-        return int(value)
-    text = str(value).strip()
-    if text in ("", "未知", "无"):
-        return None
-    digits = "".join(ch for ch in text if ch.isdigit())
-    return int(digits) if digits else None
 
 
 def is_known(value) -> bool:

@@ -8,24 +8,52 @@
 > 3. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记。
 
-**状态**：未完成 **1 项** · 已完成 **28 项** · 最后刷新 2026-12-03
+**状态**：未完成 **3 项** · 已完成 **31 项** · 最后刷新 2026-12-03
 
 ---
 
 ## 待办（按建议顺序）
 
-- [ ] **#4 · `factual` 依赖 `appointment` 的 `is_status_question`**
-  跨域引用（"查进度"的文本谓词）。搬到中性处，或由上层判完再传。
+- [ ] **#23 · 主持类型可选清单收成一份** —— 同一句话现在有三个版本、措辞已分叉：
+  `message_builder.py:26`「专业主持人、店员带玩、自助，**或**少儿向主持」/
+  `appointment_processor.py:109`「专业主持人、店员带玩、自助、少儿向主持」/
+  `input_parser.py:35`（枚举 + 中文括号）。
+  做法：`config/constants.py` 加 `host_type_choices(style="or"|"plain")`，
+  `HOST_TYPE_LABELS` 就在那儿，枚举↔中文的家本来在那。**验收**：三处都改成调它，
+  文案里不再出现硬写的枚举串；`tests/test_architecture.py` 加一条"源码里不许再出现
+  `专业主持人、店员带玩`"。
+
+- [ ] **#24 · `consult._asked_slot()` 不再读中文反推** —— 现在靠
+  `if "请问" not in text: return None` + `"哪一天"/"主持人"` 判断下层在问什么，
+  改 `wording.ASK_TIME` 的措辞就会**静默失效**（追问不再是正式 pending，下一句丢上下文），
+  且测试测不到（测试直接断言中文）。
+  做法：`FactualResponder.reply()` 返回结构化缺参（`(text, ask)` 或小对象 `Reply(text, ask)`），
+  `consult` 读字段、不读文案；`wording` 只管怎么说，不再承担"这句话的语义"。
+  **代价**：动 `reply()` 签名 + 3 个调用点 + 若干测试。**排期**：#23 之后再做。
+
+- [ ] **#25 · 清掉迁移遗留的死文件 / 死类** —— 用可达性扫描（AST 追引用 + 模块级根）找到的，
+  全都有 grep 证据：
+  | 位置 | 规模 | 证据 |
+  |---|---|---|
+  | `db/local_db.py` | 163 行 | 全仓 0 引用，连 `db/__init__.py` 都没 import 它 |
+  | `api/core/response_models.py` | 78 行 | 只被 `api/core/__init__.py` star-import，没有任何路由用那 6 个模型 |
+  | `db/db_router.py: UserBehaviorDBRouter` | ~22 行 | `db/__init__.py` 只导出另外三个 Router |
+  | `agent_graph/text.py: thought()` | 3 行 | 同文件的 `push_thought()` 在用，这个没人用 |
+  **验收**：删完 `pytest` 全绿、`/health` 正常、`grep` 不再出现这些名字。
+  **附带确认**：`api/user_behavior_analysis.py` 的 `router` 与 `router_underscore` 都注册了
+  `/dashboard_data`，要判断是故意双入口还是历史重复。
 
 ---
 
 ## 依赖与顺序
 
 ```
-#4            独立小改
+#23           独立小改（都是文案）
+#24           动 reply() 签名，排在 #23 之后
+#25           纯删除，随时可做
 ```
 
-建议执行序：**#4**（最后一条）
+建议执行序：**#25 → #23 → #24**（#25 是减法，先做不影响别人）
 
 ---
 
@@ -42,6 +70,28 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **改名 + 删死状态 + 修一处漏接** ——
+  ① `agents/common/parsing.py` → `values.py`（`parsing` 和 `agent_graph/parse/` 撞名，
+  一个是"认槽值"一个是"认时间形状"，同名会让人以为是同一套）；
+  ② 删 `busy_periods_dict` + `AppointmentDatabase.update_memory_schedule()`（**只写不读**：
+  往全局 dict 里 append 不带日期的 `"15:00"`，跨天就错，且没有任何读方）——
+  连带 2 个调用点（`commit.py`、`appointment_processor.py`）和 4 个测试替身；
+  忙闲真正来源是 `hosts.get_host_schedules()`（DB），没丢功能；
+  ③ **修自己的漏接**：上一轮加了 `wording.game_fields_many()`，但 `responder.py` 还在手写
+  `prefix + game_fields(game)` 循环 —— 现在真接上了，真机复验「有阿瓦隆和血染吗」两行都对。
+
+- [x] **`config` 只放配置，理解用户的话搬进 `agents/common/`** ——
+  `normalize_host_type` / `parse_player_count` 从 `config/constants.py` 搬到
+  `agents/common/parsing.py`；`is_status_question` 在 `common/text_rules.py`。
+  分界：**config = 定一次就不动的配置契约**（枚举、标签、发言人、`is_known`）；
+  **common = 会随用户说法演进的判断与转换**。新增守卫
+  `test_config_holds_configuration_not_understanding`（config 不许再长出这两个函数）。
+
+- [x] **#4 · 拆掉 `factual` → `appointment` 的跨域依赖** —— `is_status_question` 搬到
+  `agents/common/text_rules.py`（实现原样搬，行为不变）；`message_builder` 改成转出，
+  老 import 路径仍可用。新增 `tests/test_architecture.py`：两个领域**顶层**都不许 import 对方
+  （函数里的 lazy import 不算 —— 那是"用到时才取"）。
 
 - [x] **#2 · `/health` 的开关** —— `fingerprint.exposed()` 读 `EXPOSE_FINGERPRINT`，
   只认明确关闭值（0/false/no/off）；关掉后 `/health` 只回 `{"ok": true}`。

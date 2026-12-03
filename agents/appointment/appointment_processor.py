@@ -13,7 +13,8 @@ from .host_finder import HostFinder
 from .message_builder import MessageBuilder
 from .appointment_database import AppointmentDatabase
 from langchain.tools import BaseTool
-from config.constants import HostType, host_type_label, is_known, normalize_host_type, parse_player_count, REPLY_BOOKING, THOUGHT_BOOKING
+from agents.common.values import normalize_host_type, parse_player_count
+from config.constants import HostType, host_type_label, is_known, REPLY_BOOKING, THOUGHT_BOOKING
 
 
 class WeatherMCPTool(BaseTool):
@@ -363,7 +364,6 @@ class AppointmentProcessor:
         if not success:
             return self.message_builder.create_save_failure_message()
 
-        self.appointment_database.update_memory_schedule(host["id"], start_time, end_time)
         summary = self.message_builder.create_appointment_success_message(host, appointment_history)
         return await self._attach_weather(summary)
 

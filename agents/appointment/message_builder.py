@@ -9,19 +9,9 @@ from config.constants import host_type_label, is_known, REPLY_BOOKING
 from config.time_config import time_config
 
 
-def is_status_question(text: str) -> bool:
-    """判断用户是在查当前预约，而不是在发起新预约。"""
-    normalized = (text or "").strip().replace(" ", "")
-    if not normalized:
-        return False
-    if any(item in normalized for item in ("我要预约", "帮我预约", "想预约", "预约一场", "帮我约")) and "状态" not in normalized:
-        return False
-    markers = (
-        "预约状态", "当前预约", "我的预约", "预约进度",
-        "查预约", "预约了吗", "约了什么", "有没有预约", "约好了吗",
-        "我约到哪了", "约到哪了",
-    )
-    return any(item in normalized for item in markers)
+# 这个判断两边都要用（预约域判"是不是新单"，咨询域判"是不是查进度"），
+# 实现放在 `agents/common/text_rules.py` —— 平级的领域不该互相 import。
+from agents.common.text_rules import is_status_question  # noqa: F401
 
 
 class MessageBuilder:

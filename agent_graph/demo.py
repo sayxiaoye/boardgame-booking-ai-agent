@@ -50,9 +50,6 @@ class FakeDB:
         self.rows.append({"host_id": host_id, "start": str(start), "end": str(end), **history})
         return True
 
-    def update_memory_schedule(self, host_id, start, end):
-        return None
-
 
 async def main() -> None:
     llm = ScriptedChatModel(

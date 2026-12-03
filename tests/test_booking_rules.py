@@ -146,9 +146,6 @@ def test_self_play_confirmation_does_not_occupy_host(tmp_path):
             self.saved_host_id = host_id
             return True
 
-        def update_memory_schedule(self, *args):
-            raise AssertionError("自助场次不应写入主持人档期")
-
     processor.appointment_database = FakeDatabase()
 
     async def run():
@@ -200,9 +197,6 @@ def test_success_paths_call_weather_tool_once_and_not_the_agent(tmp_path):
         def save_appointment(self, host_id, start_time, end_time, appointment_history, session_id):
             self.saved = host_id
             return True
-
-        def update_memory_schedule(self, *args):
-            return None
 
     processor.appointment_database = Database()
     processor.weather_tool = Tool()

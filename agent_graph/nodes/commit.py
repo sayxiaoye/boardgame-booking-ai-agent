@@ -215,11 +215,6 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
                 "replies": push(state, line(SPEAKER_BOOKING, "预约保存失败，请重试。")),
             }
 
-        try:
-            database.update_memory_schedule(host_id, start, end)
-        except Exception:
-            pass
-
         if builder is not None:
             if self_play:
                 text = builder.create_self_play_success_message(draft)

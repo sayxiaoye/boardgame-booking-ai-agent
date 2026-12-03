@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from config.constants import normalize_host_type
+from agents.common.values import normalize_host_type
 
 
 @pytest.mark.parametrize(

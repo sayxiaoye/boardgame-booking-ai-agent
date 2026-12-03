@@ -62,9 +62,6 @@ class FakeDB:
         self.rows.append({"host_id": host_id, "start": str(start), "history": dict(history)})
         return True
 
-    def update_memory_schedule(self, host_id, start, end):
-        return None
-
 
 def deps(llm, *, consultant=None, db=None, processor=None, factual=None, catalog=None) -> Deps:
     return Deps(

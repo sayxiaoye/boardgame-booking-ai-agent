@@ -8,7 +8,6 @@
 from typing import Dict, Any
 from datetime import datetime
 from config.time_config import time_config
-from config.constants import busy_periods_dict
 
 
 class AppointmentDatabase:
@@ -55,16 +54,6 @@ class AppointmentDatabase:
         except Exception as exc:
             print(f"保存预约信息到数据库失败：{exc}")
             return False
-
-    def update_memory_schedule(self, host_id, start_time: datetime, end_time: datetime):
-        """更新内存中的主持人忙碌时间段。自助场次不写入。"""
-        if host_id in (None, "", "None"):
-            return
-        busy_period = {
-            "start": time_config.format_datetime(start_time, "%H:%M"),
-            "end": time_config.format_datetime(end_time, "%H:%M")
-        }
-        busy_periods_dict.setdefault(host_id, []).append(busy_period)
 
     def _record_user_behavior(self, start_time: datetime, end_time: datetime,
                             host_id, appointment_history: Dict[str, Any],

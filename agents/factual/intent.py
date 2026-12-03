@@ -31,7 +31,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from agents.appointment.message_builder import is_status_question
+from agents.common.text_rules import is_status_question
 
 BOOKING_MARKERS = ("我要预约", "帮我预约", "帮我约", "预约一场")
 AVAILABILITY_MARKERS = ("有没有空", "谁有空", "哪些时段", "有空", "没空", "空档", "档期")
