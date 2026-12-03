@@ -83,9 +83,22 @@ def build_live_deps(
             return None
         return time_config.format_datetime(dt) if dt else None
 
+    def _parse_time(text: str, now=None):
+        """给 `FactualResponder` 的解析口 —— 返回 **datetime**。
+
+        Deps.time_parser 返回的是格式化字符串（图里写槽位用），两者契约不同，
+        不能直接复用同一个函数。
+        """
+        from agents.factual.moment import parse_moment
+
+        try:
+            return parse_moment(text, llm, now)
+        except Exception:
+            return None
+
     return Deps(
         llm=llm,
-        factual=FactualResponder(),
+        factual=FactualResponder(parse_time=_parse_time),
         consultant=consultant,
         catalog=catalog,
         host_finder=host_finder,

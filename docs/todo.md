@@ -8,21 +8,11 @@
 > 3. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记。
 
-**状态**：未完成 **4 项** · 已完成 **24 项** · 最后刷新 2026-12-03
+**状态**：未完成 **3 项** · 已完成 **25 项** · 最后刷新 2026-12-03
 
 ---
 
 ## 待办（按建议顺序）
-
-- [ ] **#21 · `time_parser` 没注入 `FactualResponder`**
-  `ports.build_live_deps` 造 `FactualResponder()` 时没传 `parse_time`，于是 `_read_time`
-  走 fallback，**每次解析时间都 `create_chat_model()` 新建一个客户端**（实测 28.3ms/次，
-  还多一个没人关的 httpx client）。
-  和「`_load_hosts` 缓存永不赋值」「embedding 每次重建 client」是同一族：同一个依赖被两条路各造一次。
-  做法：`FactualResponder(parse_time=lambda text, now: parse_moment(text, llm, now))`
-  （`parse_moment` 现在在 `agents/factual/moment.py`）—— 删掉 `_read_time` 的 fallback，
-  没注入就直接报错（测试会立刻发现）。
-  验收：`tests/test_factual_responder.py` 注入固定 `parse_time`；真机问「陈屿明天3点有空吗」正常。
 
 - [ ] **#5 · `responder.py` 219 行混四件事**
   数据访问 / 分派 / 文案拼装 / 时间读取 → 至少把文案拆出去。
@@ -39,11 +29,11 @@
 ## 依赖与顺序
 
 ```
-#21  →  #5        同一个文件，先接线再拆，别来回改
-#2   #4           各自独立，随时插队
+#5            照 docs/reply-style.md 拆文案层
+#2   #4       各自独立，随时插队
 ```
 
-建议执行序：**#21 → #5 → #2 → #4**（文案规范已定，`#5` 照 `docs/reply-style.md` 排）
+建议执行序：**#5 → #2 → #4**
 
 ---
 
@@ -60,6 +50,11 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **#21 · `time_parser` 注入 `FactualResponder`** —— `ports` 新增 `_parse_time`
+  （返回 datetime；`Deps.time_parser` 返回字符串，两者契约不同，不能共用一个函数），
+  删掉 `_read_time` 里 `create_chat_model()` 的 fallback，改为**没注入直接报错**。
+  测试：`test_time_reading_requires_injection`（不注入必炸）+ live deps 端口守卫加一条断言。
 
 - [x] **#22 · 文案顺序规范** —— `docs/reply-style.md`：四类骨架（清单/问答/追问/拒绝冲突）、
   6W 当检查清单不当模板、**反例库**（比正例有用）、代码→规则对照表。

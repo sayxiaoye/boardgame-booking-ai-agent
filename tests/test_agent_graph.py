@@ -641,6 +641,9 @@ def test_live_deps_wire_every_port():
     ):
         assert getattr(d, name) is not None, f"{name} 没有接上"
 
+    # factual 自己也要拿到解析口 —— 它不走 Deps.time_parser（那个返回字符串）
+    assert getattr(d.factual, "_parse_time", None) is not None, "FactualResponder 的 parse_time 没接上"
+
 
 # ------------------------------------------------------------------ 19
 def test_switching_game_keeps_named_host_but_drops_recommendation():

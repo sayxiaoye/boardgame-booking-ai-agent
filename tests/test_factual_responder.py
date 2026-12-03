@@ -179,3 +179,16 @@ def test_elliptical_existence_question_still_counts():
     for text in ("阿瓦隆吗", "血染吗", "有血染"):
         got = classify_utterance(text, [], catalog.resolve_game)
         assert got["kind"] == "game_exists", (text, got)
+
+
+def test_time_reading_requires_injection():
+    """没注入 parse_time 就直接报错 —— 别再悄悄 new 一个模型客户端。
+
+    以前 `_read_time` 的 fallback 会 `create_chat_model()`，每条时间问答多 ~28ms，
+    而且这种"两条路"的写法根本不会被测试发现（它只会变慢，不会出错）。
+    """
+    import pytest
+
+    responder = _responder()          # 故意不传 parse_time
+    with pytest.raises(RuntimeError):
+        _run(responder, "陈屿明天13点有空吗")

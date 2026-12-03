@@ -112,12 +112,17 @@ class FactualResponder:
         return f"{REPLY_BOOKING}{MessageBuilder().create_status_message(history, None)}"
 
     def _read_time(self, text: str) -> Optional[datetime]:
-        current = self._now()
-        if self._parse_time is not None:
-            return self._parse_time(text, current)
-        from config.model_provider import create_chat_model
+        """把"明天下午3点"读成时刻。**必须注入** `parse_time`。
 
-        return parse_moment(text, create_chat_model(temperature=0), current)
+        以前没注入时会在这里 `create_chat_model()` 新建一个客户端 ——
+        每条时间问答多花约 28ms，还多一个没人关的 httpx client。
+        现在没注入直接报错：宁可启动就炸，也别悄悄走第二条路。
+        """
+        if self._parse_time is None:
+            raise RuntimeError(
+                "FactualResponder 需要注入 parse_time（见 ports.build_live_deps）"
+            )
+        return self._parse_time(text, self._now())
 
     def _load_hosts(self) -> List[Dict[str, Any]]:
         """名单缓存只在 `HostService` 里一份，这里不再存第二份。
