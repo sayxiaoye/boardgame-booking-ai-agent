@@ -17,7 +17,6 @@
     flaky   N 遍里有输有赢 —— 模型方差，单独列出来，不要当噪声
     fail    全不过
     known   `known_fail: true` 的用例：已记录的缺陷，失败不算回归，通过反而要报喜
-    skip    本次环境测不了（例如刚过零点，旧草稿跨天会被规则先清掉）
 """
 
 from __future__ import annotations
@@ -38,22 +37,6 @@ CORPUS = ROOT / "tests" / "fixtures" / "conversations.json"
 
 def load_cases() -> list[dict]:
     return json.loads(CORPUS.read_text(encoding="utf-8"))["cases"]
-
-
-def skip_reason(case: dict) -> str | None:
-    """旧草稿用例在刚过零点时测不了。
-
-    45 分钟前已经是"昨天"，`draft_policy` 的「跨天 = 另一单」规则会先把它静默作废，
-    测的就不再是"要不要接着这单"了。宁可标 skip 也不要红一条假失败 ——
-    这种红会随着跑的时间点变来变去，最误导人。
-    """
-    age = (case.get("given") or {}).get("_age_minutes")
-    if age is None:
-        return None
-    now = datetime.now()
-    if (now - timedelta(minutes=age)).date() != now.date():
-        return f"刚过零点：{age} 分钟前已经是昨天，会被「跨天作废」规则清掉"
-    return None
 
 
 def build_given(case: dict) -> dict:
@@ -162,12 +145,6 @@ async def main() -> int:
 
     rows = []
     for case in cases:
-        reason = skip_reason(case)
-        if reason:
-            rows.append((case, "skip", 0, []))
-            print(f"- {case['name']:24} {'skip':12} {reason}")
-            continue
-
         wins, fails = 0, []
         for _ in range(args.runs):
             replies, values = await run_case(case, deps)
@@ -188,13 +165,13 @@ async def main() -> int:
         rows.append((case, status, wins, fails))
         mark = {
             "pass": "✓", "known-ok": "✓", "FAIL": "✗",
-            "flaky": "~", "known": "·", "known-flaky": "~", "skip": "-",
+            "flaky": "~", "known": "·", "known-flaky": "~",
         }[status]
         print(f"{mark} {case['name']:24} {status:12} {wins}/{args.runs}")
 
     print("\n--- 失败细节 ---")
     for case, status, wins, fails in rows:
-        if status in ("pass", "known-ok", "known", "skip"):
+        if status in ("pass", "known-ok", "known"):
             continue
         print(f"\n【{case['name']}】{status}")
         for bad, replies in fails[:1]:
@@ -208,10 +185,9 @@ async def main() -> int:
     flaky = sum(1 for _, s, _, _ in rows if s in ("flaky", "known-flaky"))
     known = sum(1 for _, s, _, _ in rows if s in ("known", "known-ok"))
     failed = sum(1 for _, s, _, _ in rows if s == "FAIL")
-    skipped = sum(1 for _, s, _, _ in rows if s == "skip")
     print(
         f"\n合计 {total} 条：pass {passed} · flaky {flaky} · fail {failed} · "
-        f"known {known} · skip {skipped}"
+        f"known {known}"
     )
     return 0 if failed == 0 else 1
 

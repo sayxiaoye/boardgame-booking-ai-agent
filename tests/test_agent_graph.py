@@ -1166,7 +1166,10 @@ def test_turn_entry_records_when_the_user_last_spoke(monkeypatch):
 
 # ------------------------------------------------------------------ 40
 def test_draft_policy_thresholds():
-    """策略层纯函数：30 分钟 / 24 小时 / 跨天 / 时间槽已过。"""
+    """策略层纯函数：30 分钟 / 24 小时 / 时间槽已过。
+
+    **不再按"跨天"作废** —— 只看距上次沟通多久（23:19 建、00:04 回，只隔 45 分钟，该问一句）。
+    """
     from datetime import datetime, timedelta
 
     from agent_graph import draft_policy as policy
@@ -1184,9 +1187,18 @@ def test_draft_policy_thresholds():
     assert policy.decide(draft(31), now) == policy.ASK
     assert policy.decide(draft(24 * 60 + 1), now) == policy.DROP
 
-    # 跨天：只隔 40 分钟，但不是同一天 → 当作另一单
-    cross = {"game": "卡卡颂", "updated_at": "2026-11-26T23:30:00+08:00"}
-    assert policy.decide(cross, now) == policy.DROP
+    # 跨零点但只隔 45 分钟 → 仍然问一句，不当"另一单"
+    night_now = datetime(2026, 11, 27, 0, 4, tzinfo=time_config.BEIJING_TZ)
+    cross_midnight = {"game": "卡卡颂", "updated_at": "2026-11-26T23:19:00+08:00"}
+    assert policy.decide(cross_midnight, night_now) == policy.ASK
+
+    # 跨天但只隔 9.5 小时 → 也在 ASK 区间（旧规则会直接 DROP）
+    cross_day = {"game": "卡卡颂", "updated_at": "2026-11-26T23:30:00+08:00"}
+    assert policy.decide(cross_day, now) == policy.ASK
+
+    # 满 24 小时 → 作废，不管是不是同一天
+    full_day = {"game": "卡卡颂", "updated_at": "2026-11-26T09:00:00+08:00"}
+    assert policy.decide(full_day, now) == policy.DROP
 
     assert policy.start_time_passed({"start_time": "2026-11-26 15:00"}, now) is True
     assert policy.start_time_passed({"start_time": "2026-11-28 15:00"}, now) is False

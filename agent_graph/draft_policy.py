@@ -3,11 +3,15 @@
 阈值是**初定值**，依据是「桌游预约的思考中断通常几分钟内结束」这一假设。
 上线前要用真实会话间隔重新标定，见 docs/draft-lifecycle.md §10.1。
 
-一句话规则：
+一句话规则（**只看"距离上次沟通多久"**，不看日历）：
   · 30 分钟内      —— 静默续用（用户可能只是去问了朋友）
   · 30 分钟 ~ 24h  —— 整单确认，问一句要不要接着上次那单
-  · 超过 24h / 跨天 —— 直接作废，不问
+  · 超过 24h       —— 直接作废，不问
   · 时间槽已经过去 —— 无条件作废，问也没有意义
+
+为什么不再按"跨天"作废：23:19 建好的草稿，00:04 回来只隔 45 分钟，
+按日历却成了"另一单"，草稿被静默清掉 —— 用户看到的是"我说的话它不记得了"。
+间隔本身已经由 24 小时兜住，日历不该再当第二道判据。
 """
 
 from __future__ import annotations
@@ -68,8 +72,6 @@ def decide(draft: Dict[str, Any], now: datetime) -> str:
         return OK                      # 时钟异常，别乱清
     if age >= DROP_AFTER:
         return DROP
-    if stamp.date() != now.date():
-        return DROP                    # 跨天 = 另一单
     if age >= QUIET_RESUME:
         return ASK
     return OK
