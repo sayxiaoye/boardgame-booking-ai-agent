@@ -9,7 +9,6 @@ from pydantic import BaseModel
 from api.auth import require_login
 
 router = APIRouter(prefix="/api/user-behavior", tags=["用户行为分析"])
-router_underscore = APIRouter(prefix="/api/user_behavior", tags=["用户行为分析"])
 
 
 class UserAnalysisResponse(BaseModel):
@@ -70,12 +69,6 @@ async def get_current_user_analysis(request: Request):
 
 @router.get("/dashboard_data", response_model=UserAnalysisResponse)
 async def get_dashboard_data(request: Request):
-    user = require_login(request)
-    return await get_user_analysis(str(user["id"]))
-
-
-@router_underscore.get("/dashboard_data", response_model=UserAnalysisResponse)
-async def get_dashboard_data_underscore(request: Request):
     user = require_login(request)
     return await get_user_analysis(str(user["id"]))
 

@@ -1,38 +1,14 @@
-"""
-API核心组件初始化
+"""API 核心组件。
 
-导出核心的响应模型、异常处理等组件
+只导出异常与处理器。原来的 `response_models.py`（6 个 Pydantic 模型）已在迁移清理中删除 ——
+没有任何路由用过它们，`__all__` 里那串名字也一直是悬空的（`from api.core import *` 会炸，
+只是没人这么用）。
 """
-from .response_models import *
+
 from .exceptions import *
 
 __all__ = [
-    # 响应模型
-    "BaseResponse",
-    "DataResponse", 
-    "PaginatedResponse",
-    "ErrorResponse",
-    "AppointmentRequest",
-    "AppointmentResponse",
-    "QueryRequest", 
-    "QueryResponse",
-    "BehaviorEvent",
-    "RecommendationResponse",
-    "FeedbackRequest",
-    "FeedbackResponse",
-    "HealthCheckResponse",
-    
-    # 异常类
-    "APIException",
-    "BusinessException", 
-    "ValidationException",
-    
-    # 异常处理器
+    "BusinessException",
     "api_exception_handler",
     "general_exception_handler",
-    "request_middleware",
-    
-    # 工具函数
-    "create_success_response",
-    "create_error_response"
 ]

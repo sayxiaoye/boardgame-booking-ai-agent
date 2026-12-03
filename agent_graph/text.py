@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from config.constants import SPEAKER_ASSISTANT, host_type_label, is_known, reply_tag, thought_tag
+from config.constants import SPEAKER_ASSISTANT, host_type_label, is_known, reply_tag
 from config.time_config import time_config
 
 
@@ -51,10 +51,6 @@ def ensure_line(tag: str, text: str) -> str:
     if not body:
         return ""
     return body if body.startswith("[REPLY]") else line(tag, body)
-
-
-def thought(tag: str, text: str) -> str:
-    return f"{thought_tag(tag)} {text}"
 
 
 def join_replies(parts, thoughts) -> str:

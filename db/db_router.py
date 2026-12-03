@@ -132,26 +132,3 @@ class KnowledgeDBRouter:
     def get_documents_count(self) -> int:
         return self.knowledge_repo.get_documents_count()
 
-
-class UserBehaviorDBRouter:
-    """
-    用户行为数据库路由器（兼容性类）
-    
-    为保持向后兼容，继续支持原有的接口
-    """
-    
-    def __init__(self, db_type='local', **kwargs):
-        self.db_router = DatabaseRouter(**kwargs)
-        self.user_behavior_repo = self.db_router.user_behavior
-
-    def record_behavior(self, user_id: str, action_type: str, action_data=None, host_id=None, session_id=None) -> int:
-        return self.user_behavior_repo.record_behavior(user_id, action_type, action_data, host_id, session_id)
-
-    def get_user_behaviors(self, user_id: str, action_type=None, days_back=None):
-        return self.user_behavior_repo.get_user_behaviors(user_id, action_type, days_back)
-
-    def get_user_preferences(self, user_id: str):
-        return self.user_behavior_repo.get_user_preferences(user_id)
-
-    def update_user_preference(self, user_id: str, preference_type: str, preference_value: str, confidence_score: int = 1) -> bool:
-        return self.user_behavior_repo.update_user_preference(user_id, preference_type, preference_value, confidence_score)

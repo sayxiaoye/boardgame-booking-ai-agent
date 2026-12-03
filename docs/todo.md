@@ -8,7 +8,7 @@
 > 3. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记。
 
-**状态**：未完成 **3 项** · 已完成 **31 项** · 最后刷新 2026-12-03
+**状态**：未完成 **2 项** · 已完成 **32 项** · 最后刷新 2026-12-03
 
 ---
 
@@ -31,18 +31,6 @@
   `consult` 读字段、不读文案；`wording` 只管怎么说，不再承担"这句话的语义"。
   **代价**：动 `reply()` 签名 + 3 个调用点 + 若干测试。**排期**：#23 之后再做。
 
-- [ ] **#25 · 清掉迁移遗留的死文件 / 死类** —— 用可达性扫描（AST 追引用 + 模块级根）找到的，
-  全都有 grep 证据：
-  | 位置 | 规模 | 证据 |
-  |---|---|---|
-  | `db/local_db.py` | 163 行 | 全仓 0 引用，连 `db/__init__.py` 都没 import 它 |
-  | `api/core/response_models.py` | 78 行 | 只被 `api/core/__init__.py` star-import，没有任何路由用那 6 个模型 |
-  | `db/db_router.py: UserBehaviorDBRouter` | ~22 行 | `db/__init__.py` 只导出另外三个 Router |
-  | `agent_graph/text.py: thought()` | 3 行 | 同文件的 `push_thought()` 在用，这个没人用 |
-  **验收**：删完 `pytest` 全绿、`/health` 正常、`grep` 不再出现这些名字。
-  **附带确认**：`api/user_behavior_analysis.py` 的 `router` 与 `router_underscore` 都注册了
-  `/dashboard_data`，要判断是故意双入口还是历史重复。
-
 ---
 
 ## 依赖与顺序
@@ -50,10 +38,9 @@
 ```
 #23           独立小改（都是文案）
 #24           动 reply() 签名，排在 #23 之后
-#25           纯删除，随时可做
 ```
 
-建议执行序：**#25 → #23 → #24**（#25 是减法，先做不影响别人）
+建议执行序：**#23 → #24**
 
 ---
 
@@ -70,6 +57,17 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **#25 · 清掉迁移遗留的死文件 / 死类** —— 全部先 grep + 可达性扫描确认零引用再删：
+  · 删 `db/local_db.py`（163 行，`db/__init__.py` 都没 import 它）；
+  · 删 `api/core/response_models.py`（78 行，6 个模型没被任何路由用）；
+  · 删 `db/db_router.py: UserBehaviorDBRouter`（兼容类，`db/__init__.py` 只导出另外三个）；
+  · 删 `agent_graph/text.py: thought()`（`push_thought()` 在用，这个没有）；
+  · 删 `api/user_behavior_analysis.py` 的 `router_underscore` 别名路由（`/api/user_behavior/dashboard_data`，
+   前端只用连字符那套；实机验证现在 404，主路由仍 401 正常）。
+  **顺带修**：`api/core/__init__.py` 的 `__all__` 原来列了 8 个不存在的名字（star-import 会炸，只是没人这么用），
+  改成只导出真实存在的三个（`BusinessException` / 两个 handler）。
+  删完 336 passed，`/health` 200、首页 200、静态 200。
 
 - [x] **改名 + 删死状态 + 修一处漏接** ——
   ① `agents/common/parsing.py` → `values.py`（`parsing` 和 `agent_graph/parse/` 撞名，
