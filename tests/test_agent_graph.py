@@ -1692,3 +1692,109 @@ def test_give_up_words_are_negative_answers():
     pq = {"id": "p", "expected": "resume_or_new", "missing": []}
     for word in ("放弃", "不要了", "算了", "不了", "重新来", "取消"):
         assert read_answer(word, pq) == {"__resume__": False}, word
+
+
+# ------------------------------------------------------------------ #13 回答 pending 交给 NLU
+def _resume_pending():
+    from agent_graph.pending import new_pending
+
+    return new_pending(
+        source="guard",
+        original_question="接着这单吗",
+        missing=[],
+        expected="resume_or_new",
+        turn=1,
+        text="[REPLY][预约助手]上次你在约《卡卡颂》，还要接着这单吗？",
+    )
+
+
+def _seed_resume(app, c):
+    import asyncio as _a
+
+    pq = _resume_pending()
+    _a.get_event_loop().run_until_complete(
+        app.aupdate_state(
+            c,
+            {
+                "turn_no": 1,
+                "draft": {"game": "卡卡颂", "player_count": 4, "duration": "45分钟"},
+                "pending": {pq["id"]: pq},
+            },
+        )
+    )
+
+
+def test_answer_to_pending_accepts_unlisted_wording():
+    """「就这么办」不在词表里 —— 让同一次 NLU 判，而不是再问一遍。"""
+
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="chitchat", answer_to_pending="accept")})
+        app = build_app(deps(llm))
+        c = cfg("resume-llm-accept")
+        pq = _resume_pending()
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 1,
+                "draft": {"game": "卡卡颂", "player_count": 4},
+                "pending": {pq["id"]: pq},
+            },
+        )
+
+        s = await say(app, c, "就这么办")
+
+        assert s["draft"].get("game") == "卡卡颂", s["draft"]
+        assert not (s.get("pending") or {}), s.get("pending")
+        assert "接着说" in s["replies"][0]
+
+    asyncio.run(case())
+
+
+def test_answer_to_pending_rejects_and_clears_the_draft():
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="chitchat", answer_to_pending="reject")})
+        app = build_app(deps(llm))
+        c = cfg("resume-llm-reject")
+        pq = _resume_pending()
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 1,
+                "draft": {"game": "卡卡颂", "player_count": 4},
+                "pending": {pq["id"]: pq},
+            },
+        )
+
+        s = await say(app, c, "先放一放吧")
+
+        assert s["draft"] == {}, s["draft"]
+        assert not (s.get("pending") or {})
+        assert "重新开一单" in s["replies"][0]
+
+    asyncio.run(case())
+
+
+def test_answer_to_pending_unrelated_keeps_the_question():
+    """模型说"没在回答" → 问题留着，正常走分类。"""
+
+    async def case():
+        llm = ScriptedChatModel(script={"*": J(intent="chitchat", answer_to_pending="unrelated")})
+        app = build_app(deps(llm))
+        c = cfg("resume-llm-unrelated")
+        pq = _resume_pending()
+        await app.aupdate_state(
+            c,
+            {
+                "turn_no": 1,
+                "draft": {"game": "卡卡颂", "player_count": 4},
+                "pending": {pq["id"]: pq},
+            },
+        )
+
+        s = await say(app, c, "你们几点开门")
+
+        assert s["draft"].get("game") == "卡卡颂"
+        assert (s.get("pending") or {}), "没在回答就该把问题留着"
+        assert "还要接着这单吗" not in "".join(s["replies"]), "不要重复追问"
+
+    asyncio.run(case())

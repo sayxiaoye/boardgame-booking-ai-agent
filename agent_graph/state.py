@@ -73,6 +73,8 @@ class State(TypedDict, total=False):
     thoughts: List[str]          # [THOUGHT] 行，前端会淡色显示
     ask: str
     touched_booking: bool
+    pending_answer: str              # 词表没认出答案：这一轮请 NLU 顺手判"是不是在回答它"
+    answer_applied: bool             # 本回合已用 answer_to_pending 收尾（不再往下分类）
     recheck_text: str
     recheck_hint: str                # 澄清时把"原问题"作为上下文交给 NLU，而不是拼进句子
     restore_pending: Dict[str, Any]  # 解析失败的答案：先摘下来，NLU 判为闲聊/听不清时再挂回去

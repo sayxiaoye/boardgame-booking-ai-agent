@@ -29,6 +29,8 @@ RESET: Dict[str, Any] = {
     "cancelled": False,
     "clarify_open": False,
     "resume_answered": False,
+    "pending_answer": "",
+    "answer_applied": False,
     "guard_stop": False,
     "asked_stop": False,
 }
@@ -64,7 +66,15 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
 
         answer = read_answer(state.get("user_input", ""), head)
         if answer is None:
-            # 不是在回答它：可能是换话题。pending 原样保留，走正常分类。
+            # 词表认不出：可能是换话题，也可能是一句它没覆盖的说法
+            # （"就这么办""先放一放吧"）。这句本来就要交给 NLU，
+            # 让它顺手判一下"是不是在回答我刚问的" —— 不额外花一次调用。
+            # 只对 resume_or_new 这么做：摘要确认（yes_no）一旦判错就是落单，不可逆，
+            # 那一层继续只认词表里的"确认/好/是"。
+            if head.get("expected") == "resume_or_new":
+                out["recheck_text"] = state.get("user_input", "")
+                out["recheck_hint"] = head.get("text", "")
+                out["pending_answer"] = head.get("id", "")
             return out
 
         # 时间类回答必须先归一成功，否则不算答案

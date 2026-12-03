@@ -53,6 +53,10 @@ SYSTEM_PROMPT = (
     "question_time、question_game、question_host 只属于这一问，不能写进 slots。"
     "question_host 只填用户这一问点出的真人姓名；问谁有空或只说「主持人」时必须为 null。"
     "clarification 是系统上一轮问用户的问题；不为 null 时，这句话很可能是在回答它。"
+    "answer_to_pending 只在 clarification 不为 null 时才有意义："
+    "accept（在同意/接受/接着说）、reject（拒绝/不要了/放弃）、"
+    "unrelated（没在回答它：问了别的事、含糊、反问）。没有 clarification 时填 null。"
+    "answer_to_pending 只表示态度，不改变 intent 的判断。"
     "这时仍要从 fragment 里抽出所有明确说出的槽位（游戏、人数、时间、时长、主持类型、主持人），"
     "不要因为要回答那个问题就忽略其他信息；如果 fragment 完全没在回答它，就按新意图判断。"
     "无法判断时 intent 为 unclear 且 clear 为 false。"
@@ -148,6 +152,9 @@ async def understand(
         data.pop("ask", None)
         kind = str(data.get("missing") or "").strip().lower()
         data["missing"] = kind if kind in MISSING_KINDS else "intent"
+
+    verdict = str(data.get("answer_to_pending") or "").strip().lower()
+    data["answer_to_pending"] = verdict if verdict in ("accept", "reject", "unrelated") else None
 
     if data.get("intent") == "resume":
         # "继续预约 / 接着弄"：不带来新信息，只是让系统接着推进。

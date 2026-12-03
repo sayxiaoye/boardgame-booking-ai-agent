@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 from agent_graph.nlu import BOOKING_INTENTS, build_chain, split_fragments, understand
-from agent_graph.pending import first, new_pending, upsert
+from agent_graph.pending import first, new_pending, resolve, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_ASSISTANT, SPEAKER_BOOKING
 from agent_graph.text import line, push
@@ -34,6 +34,36 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
         text = state.get("recheck_text") or state.get("user_input", "")
         return {"fragments": split_fragments(text), "recheck_text": ""}
 
+    def apply_pending_answer(state: State, items: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """词表没认出、但模型说这句话是在回答「还要接着这单吗」时，用它收尾。
+
+        判错的代价是清掉草稿 —— 可重建，所以直接执行并把结果说出来（"好，重新开一单"），
+        用户看到不对可以立刻纠正。真正的不可逆操作（落单）不走这条路。
+        """
+        head_id = state.get("pending_answer")
+        if not head_id or not items:
+            return {}
+        head = (state.get("pending") or {}).get(head_id) or {}
+        verdict = items[0].get("answer_to_pending")
+        if head.get("expected") != "resume_or_new" or verdict not in ("accept", "reject"):
+            return {"pending_answer": ""}
+
+        done = {
+            "pending": resolve(state.get("pending") or {}, head_id),
+            "resume_answered": True,
+            "pending_answer": "",
+            "answer_applied": True,
+            "cursor": len(items),
+        }
+        if verdict == "accept":
+            done["booking"] = {**dict(state.get("booking") or {}), "draft_resumed": True}
+            done["replies"] = [line(SPEAKER_BOOKING, "好的，接着说 —— 还缺的信息我再问。")]
+        else:
+            done["draft"] = {}
+            done["booking"] = {}
+            done["replies"] = [line(SPEAKER_BOOKING, "好，重新开一单。想约哪款游戏、几个人？")]
+        return done
+
     async def understand_all(state: State) -> Dict[str, Any]:
         head = first(state.get("pending") or {})
         # 澄清的答案没有 pending 了，用 entry 带过来的"原问题"当上下文
@@ -43,13 +73,17 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
         items: List[Dict[str, Any]] = []
         for fragment in state.get("fragments") or []:
             items.append(await understand(chain, fragment, draft, history, pending_text))
-        return {"items": items}
+        out: Dict[str, Any] = {"items": items}
+        out.update(apply_pending_answer(state, items))
+        return out
 
     def dispatch(state: State) -> Dict[str, Any]:
         """纯路由节点，什么都不改 —— 只是给条件边一个落脚点。"""
         return {}
 
     def route_next(state: State) -> str:
+        if state.get("answer_applied"):
+            return "end_turn"
         items = state.get("items") or []
         cursor = state.get("cursor", 0)
         if cursor >= len(items):
