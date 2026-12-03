@@ -10,22 +10,25 @@
 
 ---
 
-## 代码
-
-> 按依赖排的，顺序见文末「依赖与建议顺序」。
-
 ## 卫生项（随时插队）
 
-- [ ] **#16 · 三个解析器合并成 `agent_graph/parse/`**（卫生项）
-  `duration.py`（时长）、`clock.normalize_time`（哪一天/几点）、`time_parse.parse_moment`（问句里的时刻）
-  各写一套正则。抽取交给 NLU 之后，"共用中文数字"的收益变小了 —— 剩下的是**读起来只有一处**。
-  不为功能做，纯粹为了以后改边界只改一个文件。
+> 功能类待办已清空。顺序见文末「依赖与建议顺序」。
 
 - [ ] **#2 · `/health` 暴露 git hash**
   生产前加开关：`EXPOSE_FINGERPRINT=0` 时只回 `{"ok": true}`
 
 - [ ] **#4 · `factual` 依赖 `appointment` 的 `is_status_question`**
   跨域引用（"查进度"的文本谓词）。搬到中性处，或由上层判完再传。
+
+- [ ] **#21 · `time_parser` 没注入 `FactualResponder`**
+  `ports.build_live_deps` 造 `FactualResponder()` 时没传 `parse_time`，于是
+  `_read_time` 走 fallback，**每次解析时间都 `create_chat_model()` 新建一个客户端**
+  （实测 28.3ms/次，还多一个没人关的 httpx client）。
+  和「`_load_hosts` 缓存永不赋值」「embedding 每次重建 client」是同一族：
+  同一个依赖被两条路各造一次。
+  做法：`FactualResponder(parse_time=lambda text, now: parse_moment(text, llm, now))`，
+  删掉 `_read_time` 里的 fallback —— 没有注入就直接报错（测试会立刻发现）。
+  验收：`tests/test_factual_responder.py` 注入固定 parse_time；真机问「陈屿明天3点有空吗」正常。
 
 - [ ] **#5 · `responder.py` 218 行混四件事**
   数据访问 / 分派 / 文案拼装 / 时间读取 → 至少把文案拆出去。
@@ -35,23 +38,20 @@
 ## 依赖与建议顺序
 
 ```
-#13 → #18           都是语言类判断；#13 先做（误判会清草稿）
-#20                  独立小改：pending 过期换维度
-#16                  纯卫生：解析器合并，随时可做
+#21 → #5      同一个文件（responder.py）：先接线，再拆
+#2  #4        各自独立，随时插队
 ```
 
 | # | 事项 | 硬依赖 | 为什么 |
 |---|---|---|---|
-| **#13** | pending 并入 NLU | 无 | 盘点已完成（`docs/judgment-map.md`），直接可做 |
-| **#18** | 多实体/否定 | 无 | 同上；但影响面大，排在 #13 之后 |
-| **#20** | pending 过期按时间 | 无 | 独立小改，隔夜风险 |
-| **#16** | 解析器合并 | 无 | 卫生项：抽取交给 NLU 后，"共用中文数字"的价值变小 |
-| #2 #4 #5 | 小事 | 无 | 随时插队，不挡别的 |
+| **#21** | `time_parser` 注入 responder | 无 | 每次解析时间新建 client（实测 28ms），与"两条路各造一次"同族 |
+| **#5** | `responder.py` 拆文件 | **#21** | 同一个文件，先接线再拆，别来回改 |
+| #2 #4 | 小事 | 无 | 随时插队，不挡别的 |
 
-**建议执行序**：#13 → #20 → #18（#16 与小事随时插队）
+**建议执行序**：#21 → #5 → #2 → #4
 
 - 盘点已完成：`docs/judgment-map.md`（23 个判断点）。新加判断点必须回表登记。
-- #18 排在最后不是不重要，是它影响面最大（consult / booking / 评估集都要跟着变）。
+- 已完成的条目不再留在这张表里 —— 都在「已完成」段，有日期和原因。
 
 ---
 
@@ -65,6 +65,13 @@
 ---
 
 ## 已完成
+
+- [x] **#16 · 解析器合并成 `agent_graph/parse/`**（2026-12-03）
+  `numbers.py`（中文数字，只换紧挨单位的）/ `duration.py`（时长）/ `time.py`（钟点线索、候选日、格式正则）。
+  `clock.py` 只剩业务时刻（`now_iso` / `parse_iso` / `normalize_time`），
+  `agents/factual/time_parse.py` 只留模型调用，钟点线索从 parse 取。
+  净效果：改边界只改一个文件；`agent_graph/duration.py` 删除（引用改成 parse.duration）。
+  纯搬家，行为不变：`pytest` 318 passed、评估 26 条全过。
 
 - [x] **#18 · 多实体与否定**（2026-12-03）
   `GameCatalogService._negated()`：只看匹配位置前 3 个字（不要/不玩/不想/不约/别/除了/不选），
@@ -128,7 +135,7 @@
      （新增 `format_display_day` 给"某天的空档"）；
   ② 「一个半小时」被归一成 30 分钟 → `_ONE_AND_HALF` 必须先于"半小时"判断。
   另外把两条 `known_fail`（两游戏一起问 / 否定语境）升成正式用例 —— 它们已经过了。
-  ③ 时长解析改成独立模块 `agent_graph/duration.py`：正则咬边界，支持「三个半小时」→210、
+  ③ 时长解析改成独立模块 `agent_graph/duration.py`（后来并入 `agent_graph/parse/`）：正则咬边界，支持「三个半小时」→210、
      「11.5小时」→690（旧实现因含 "1.5" 算成 90），中文数字只替换紧挨单位的。
      提示词同时要求 duration 带单位；裸小数按小时兜底（模型会丢单位吐 3.5）。
   回归：`pytest` 271 passed；评估 19/19 × 2 遍，0 flaky。

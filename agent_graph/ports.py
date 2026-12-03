@@ -74,7 +74,7 @@ def build_live_deps(
 
     def _time_parser(text: str):
         """复用 factual 层已有的时间解析（内部只有一次 LLM 调用）。"""
-        from agents.factual.time_parse import parse_moment
+        from agents.factual.moment import parse_moment
         from config.time_config import time_config
 
         try:

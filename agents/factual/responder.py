@@ -6,7 +6,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 from agents.appointment.message_builder import is_status_question
 from agents.factual.intent import classify_utterance, existence_focus
 from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
-from agents.factual.time_parse import parse_moment
+from agents.factual.moment import parse_moment
 from config.constants import host_type_label, REPLY_CONSULT, REPLY_BOOKING
 from config.time_config import time_config
 

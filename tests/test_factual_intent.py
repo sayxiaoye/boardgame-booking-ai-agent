@@ -8,7 +8,7 @@ import pytest
 
 from agents.factual.intent import RULES, Context, classify_utterance, first_rule, match
 from agents.factual.responder import ASK_TIME, FactualResponder
-from agents.factual.time_parse import build_time_prompt
+from agents.factual.moment import build_time_prompt
 from services.game_catalog_service import GameCatalogService
 
 
@@ -55,7 +55,7 @@ def test_time_prompt_includes_beijing_now_and_skips_booking_parser():
     source = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (
-            Path("agents/factual/time_parse.py"),
+            Path("agents/factual/moment.py"),
             Path("agents/factual/responder.py"),
             Path("agents/factual/intent.py"),
         )

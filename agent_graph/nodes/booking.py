@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from agent_graph.clock import candidate_days, normalize_time, now_iso
-# 时长解析在 `agent_graph/duration.py`：那边用正则咬住边界、支持"三个半小时"，
+from agent_graph.clock import normalize_time, now_iso
+from agent_graph.parse.time import candidate_days
+# 时长解析在 `agent_graph/parse/duration.py`：正则咬边界、支持"三个半小时"，
 # 也不会再让 "11.5小时" 因为含 "1.5" 而被算成 90 分钟。
-from agent_graph.duration import normalize_duration
+from agent_graph.parse.duration import normalize_duration
 from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_BOOKING

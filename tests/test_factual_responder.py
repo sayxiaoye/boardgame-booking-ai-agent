@@ -106,7 +106,7 @@ def test_profile_list_and_game_fields_use_records():
 
 # ---------------------------------------------------------------- P6
 def test_clock_hint_detection():
-    from agents.factual.time_parse import has_clock_hint
+    from agents.factual.moment import has_clock_hint
 
     assert has_clock_hint("下午3点") is True
     assert has_clock_hint("15:00") is True
@@ -121,7 +121,7 @@ def test_clock_hint_detection():
 
 def test_parse_moment_skips_model_when_no_clock():
     """只有日期没有钟点时，不该调用模型，也不该编出 00:00。"""
-    from agents.factual.time_parse import parse_moment
+    from agents.factual.moment import parse_moment
 
     class Boom:
         def invoke(self, *args, **kwargs):
@@ -132,7 +132,7 @@ def test_parse_moment_skips_model_when_no_clock():
 
 
 def test_parse_moment_accepts_real_clock():
-    from agents.factual.time_parse import parse_moment
+    from agents.factual.moment import parse_moment
     from tests.scripted_chat import ScriptedChatModel
 
     llm = ScriptedChatModel(replies=["2026-11-30 17:00"])

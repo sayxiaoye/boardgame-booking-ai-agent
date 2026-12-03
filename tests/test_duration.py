@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_graph.duration import normalize_duration
+from agent_graph.parse.duration import normalize_duration
 
 
 @pytest.mark.parametrize(

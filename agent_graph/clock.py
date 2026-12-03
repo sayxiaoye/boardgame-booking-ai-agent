@@ -1,32 +1,17 @@
-"""统一的时间戳来源。
+"""业务时刻：当前时间、时间戳解析、把用户说法归一成规范时刻。
 
-草稿和待答问题都要打过期判断，时区必须只有一处定义 —— 用 `config.time_config`
-的北京时间，不要用 UTC，也不要各节点自己 `datetime.now()`。
+**文本形状**的解析（钟点线索、候选日、格式正则）在 `agent_graph/parse/time.py`；
+这里只管"要时区、要模型"的那部分。
 """
 
 from __future__ import annotations
 
 import inspect
-import re
 from datetime import datetime
-from typing import Any, List, Optional
+from typing import Any, Optional
 
+from agent_graph.parse.time import CLOCK
 from config.time_config import time_config
-
-# 已经是合法格式（`time_config.format_datetime` 的输出）
-CLOCK = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
-
-# 相对日：长词在前，"大后天"不会被"后天"拆开
-_DAY = re.compile(r"大后天|后天|明天|今天")
-
-
-def candidate_days(text: str) -> List[str]:
-    """句子里的候选日，按出现顺序去重。
-
-    「今天、明天都行」→ ['今天', '明天']：用户在给选项，不是在给答案。
-    「明天下午3点」   → ['明天']：单一候选，照常往下走。
-    """
-    return list(dict.fromkeys(_DAY.findall(str(text or ""))))
 
 
 def parse_iso(value: Any) -> Optional[datetime]:

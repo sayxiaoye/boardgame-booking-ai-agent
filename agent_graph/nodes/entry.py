@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from agent_graph.clock import CLOCK, candidate_days, now_iso, normalize_time
+from agent_graph.clock import normalize_time, now_iso
+from agent_graph.parse.time import CLOCK, candidate_days
 from agent_graph.pending import expire, first, read_answer, resolve, upsert
 from agent_graph.state import State
 from config.constants import SPEAKER_ASSISTANT, SPEAKER_BOOKING
