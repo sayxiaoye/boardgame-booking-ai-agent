@@ -20,6 +20,7 @@ from agents.factual.intent import classify_utterance, existence_focus
 from agents.factual.moment import parse_moment  # noqa: F401  (调用方从这里取)
 from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
 from config.constants import REPLY_BOOKING
+from config.host_labels import join_host_type_labels
 from config.time_config import time_config
 
 
@@ -196,7 +197,7 @@ class FactualResponder:
         name = host["name"]
         specialty = host.get("specialty") or "没有填写专长"
         gender = host.get("gender") or "未填写"
-        types = replies.type_labels(host.get("host_types")) or "未填写"
+        types = join_host_type_labels(host.get("host_types")) or "未填写"
         if "擅长" in text or "专长" in text:
             return replies.profile_specialty(name, specialty)
         if "性别" in text:

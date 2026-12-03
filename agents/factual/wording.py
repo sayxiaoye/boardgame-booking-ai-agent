@@ -16,7 +16,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-from config.constants import host_type_label, REPLY_CONSULT
+from config.constants import REPLY_CONSULT
+from config.host_labels import join_host_type_labels
 from services import store_hours
 
 
@@ -42,10 +43,6 @@ def clock(value: datetime) -> str:
 
 def ranges(intervals: Iterable[tuple]) -> str:
     return "、".join(f"{clock(start)}–{clock(end)}" for start, end in intervals)
-
-
-def type_labels(host_types: Optional[List[str]]) -> str:
-    return "、".join(label for label in (host_type_label(i) for i in host_types or []) if label)
 
 
 # --------------------------------------------------------------------------- 某位主持人 · 某个时刻
@@ -110,7 +107,7 @@ def host_list(hosts: List[Dict[str, Any]]) -> str:
     if not hosts:
         return "现在没有主持人档案。"
     body = "、".join(
-        f"{host['name']}（{type_labels(host.get('host_types')) or '未填写'}）" for host in hosts
+        f"{host['name']}（{join_host_type_labels(host.get('host_types')) or '未填写'}）" for host in hosts
     )
     return f"店里有{len(hosts)}位主持人：{body}。"
 
@@ -129,7 +126,7 @@ def game_fields_many(games: List[Dict[str, Any]], exists: bool = False) -> str:
 
 
 def game_fields(game: Dict[str, Any]) -> str:
-    allowed = type_labels(game.get("allowed_host_types")) or "未填写"
+    allowed = join_host_type_labels(game.get("allowed_host_types")) or "未填写"
     hosting = "需要主持" if game.get("needs_host") else "可以不安排主持"
     return (
         f"《{game['name']}》适合 {game['min_players']}–{game['max_players']} 人，"

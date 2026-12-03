@@ -1,6 +1,7 @@
 from typing import Dict, Any, List, Optional, Tuple
 from db.db_router import DatabaseRouter
-from config.constants import HOST_TYPE_LABELS, HostType, host_type_label
+from config.constants import HOST_TYPE_LABELS, HostType
+from config.host_labels import join_host_type_labels
 import logging
 
 logger = logging.getLogger(__name__)
@@ -163,7 +164,7 @@ class GameCatalogService:
         invalid_fields: List[str] = []
         messages: List[str] = []
         allowed = game.get("allowed_host_types") or []
-        allowed_labels = "、".join(host_type_label(item) for item in allowed)
+        allowed_labels = join_host_type_labels(allowed)
 
         if player_count is not None:
             if player_count < game["min_players"] or player_count > game["max_players"]:

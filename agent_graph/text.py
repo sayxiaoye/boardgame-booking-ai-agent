@@ -9,7 +9,9 @@ from __future__ import annotations
 from typing import Any
 
 from agents.common.values import is_known
-from config.constants import SPEAKER_ASSISTANT, host_type_label, reply_tag
+from config.constants import SPEAKER_ASSISTANT
+from config.host_labels import host_type_label
+from config.speakers import reply_tag
 from config.time_config import time_config
 
 

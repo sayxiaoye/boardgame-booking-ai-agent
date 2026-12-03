@@ -9,7 +9,7 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **34 项** · 最后刷新 2026-12-03
+**状态**：未完成 **1 项** · 已完成 **37 项** · 最后刷新 2026-12-03
 
 ---
 
@@ -48,6 +48,33 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **`config/constants.py` 变成纯数据（零 def）** —— 之前它同时装着访问器和常量，
+  "为什么这几个 def 能留"要靠白名单解释；现在一条不需要解释的规则：
+  **要行为就去别的文件**。
+  · `config/host_labels.py`：`host_type_label` / `join_host_type_labels`（值 ↔ 中文）
+  · `config/speakers.py`：`reply_tag` / `thought_tag`（`[REPLY][谁]` 拼接）
+  · 17 个用 `SPEAKER_*` / `REPLY_*` 的文件**零改动**（`REPLY_* = reply_tag(SPEAKER_*)` 是赋值）
+  守卫换成 `test_constants_is_pure_data`（AST 查顶层 def，一个都不许有）+ 访问器归位测试。
+  **过程中的坑**：按"def A 到 def B"区间删代码，把夹在中间的 `SPEAKER_*` 一起切掉了 ——
+  删除区间要先看一眼区间里还有什么。344 passed，真机接口/页面/对话三条都验过。
+
+- [x] **`host_type_labels` → `join_host_type_labels`** —— 两个函数只差一个 `s`，而传错方向
+  后果不对称：`host_type_label(["a"])` 会 TypeError，但 `host_type_labels("pro_host")` 会把字符串
+  拆成字符、**静默**吐出「p、r、o、_、h、o、s、t」。改名 + 传单个值直接 `TypeError`。
+  名字加 `join_` 是为了让"拼成一句话、要一串输入"这层意思写在脸上。
+  **过程中的坑**：全局替换把 `api/host.py` 里同名的**响应字段** `host_type_labels` 一起改了 ——
+  那是对外契约（前端模板读它），已恢复，并加测试 `test_api_field_name_is_not_the_function_name` 钉住。
+
+- [x] **三件小修（顺手）** ——
+  ① **评估失败落盘**：`tools/eval_conversations.py` 把没全过的用例连同实际回复追加到
+  `data/eval_failures.jsonl`（时间、用例、wins/runs、说的什么、回的什么）—— 后台跑的 flaky
+  终端里滚过去就没了，之前那条 `具体查询不吐机器时间` 一直定不了案就是缺这个；
+  ② **`host_type_labels(types)`**：`config/constants.py` 加"多个主持类型 → 中文列表"，
+  收掉 3 处 `"、".join(host_type_label(i) for i in ...)`（processor 4 处、game_catalog 1 处、
+  factual 的 `type_labels` 整个删掉）；因为 `services` 也要用，所以它只能留在 config；
+  ③ **文案病「店员带玩带」**：`《卡卡颂》只能由自助、店员带玩带` → `《卡卡颂》只能这样安排：自助、店员带玩`。
+  341 passed，真机三条回复逐条验过。
 
 - [x] **#26 · `config/constants.py` 只留一对一映射** —— 按"会不会随说话方式变"切，不是按"有没有 def"：
   · `is_known`（判断）→ `agents/common/values.py`；

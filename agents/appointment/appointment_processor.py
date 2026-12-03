@@ -15,7 +15,8 @@ from .appointment_database import AppointmentDatabase
 from langchain.tools import BaseTool
 from agents.common.values import is_known, normalize_host_type, parse_player_count
 from agents.common.wording import host_type_choices
-from config.constants import HostType, host_type_label, REPLY_BOOKING, THOUGHT_BOOKING
+from config.constants import HostType, REPLY_BOOKING, THOUGHT_BOOKING
+from config.host_labels import host_type_label, join_host_type_labels
 
 
 class WeatherMCPTool(BaseTool):
@@ -185,7 +186,7 @@ class AppointmentProcessor:
         if len(types) == 1:
             appointment_history["host_type"] = types[0]
         else:
-            labels = "、".join(host_type_label(item) for item in types)
+            labels = join_host_type_labels(types)
             appointment_history["clarify_question"] = f"{host['name']}可以做这些主持：{labels}。请选一种。"
 
     def _named_host_supports_type(self, appointment_history: Dict[str, Any]) -> bool:
@@ -197,7 +198,7 @@ class AppointmentProcessor:
         if not host:
             return True
         if host_type not in (host.get("host_types") or []):
-            labels = "、".join(host_type_label(item) for item in (host.get("host_types") or []))
+            labels = join_host_type_labels(host.get("host_types"))
             appointment_history["clarify_question"] = (
                 f"{host['name']}不能做{host_type_label(host_type)}，可以做：{labels}。"
             )
@@ -218,7 +219,7 @@ class AppointmentProcessor:
             return None
 
         allowed = game.get("allowed_host_types") or []
-        allowed_labels = "、".join(host_type_label(item) for item in allowed)
+        allowed_labels = join_host_type_labels(allowed)
         problems = []
 
         players = parse_player_count(appointment_history.get("player_count"))
@@ -229,7 +230,7 @@ class AppointmentProcessor:
 
         host_type = appointment_history.get("host_type")
         if host_type and host_type not in allowed:
-            problems.append(f"《{game['name']}》只能由{allowed_labels}带。")
+            problems.append(f"《{game['name']}》只能这样安排：{allowed_labels}。")
 
         host_name = appointment_history.get("host_name")
         if is_known(host_name):

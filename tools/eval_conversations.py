@@ -119,6 +119,36 @@ async def run_case(case: dict, deps) -> tuple[list[str], dict]:
     return replies, dict(final.values or {})
 
 
+FAIL_LOG = Path(__file__).resolve().parents[1] / "data" / "eval_failures.jsonl"
+
+
+def log_failures(rows, runs: int) -> int:
+    """把没全过的用例连同**实际回复**追加到 `data/eval_failures.jsonl`。
+
+    为什么需要：终端里的「失败细节」滚过去就没了，而后台跑的 flaky 只能事后看。
+    只记线索（哪句话、几遍里过几遍、回的什么），定案时不用再复跑十几遍。
+    """
+    written = 0
+    FAIL_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with FAIL_LOG.open("a", encoding="utf-8") as f:
+        for case, status, wins, fails in rows:
+            if status in ("pass", "known-ok", "known"):
+                continue
+            for bad, replies in fails:
+                f.write(json.dumps({
+                    "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                    "case": case["name"],
+                    "status": status,
+                    "wins": wins,
+                    "runs": runs,
+                    "said": case["said"],
+                    "bad": bad,
+                    "replies": replies,
+                }, ensure_ascii=False) + "\n")
+                written += 1
+    return written
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=2, help="每条跑几遍（默认 2）")
@@ -189,6 +219,9 @@ async def main() -> int:
         f"\n合计 {total} 条：pass {passed} · flaky {flaky} · fail {failed} · "
         f"known {known}"
     )
+    files = log_failures(rows, args.runs)
+    if files:
+        print(f"失败明细已追加 {files} 条 -> {FAIL_LOG}")
     return 0 if failed == 0 else 1
 
 

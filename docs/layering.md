@@ -11,7 +11,7 @@
 | 东西的性质 | 例子 | 放哪 | 理由 |
 |---|---|---|---|
 | **数据**：枚举、标签表、阈值、时区 | `HostType`、`HOST_TYPE_LABELS`、`BEIJING_TZ` | `config/` | 改一次就不动 |
-| **一对一映射 / 纯模板** | `host_type_label(code)`、`reply_tag(speaker)` | `config/constants.py` | 只是换个写法，不产生句子 |
+| **一对一映射 / 纯模板** | `host_type_label(code)`、`join_host_type_labels(list)`、`reply_tag(speaker)` | `config/constants.py` | 只是换个写法，不产生句子 |
 | **成句话**：连接词、语序、语气 | `host_type_choices(style)` | `agents/common/wording.py` | 会随着"我们想怎么说话"变 |
 | **判断**：这句话/这个值算什么 | `is_known`、`is_status_question` | `agents/common/values.py`、`text_rules.py` | 逻辑，不是配置 |
 | **解析用户的话 → 值** | `normalize_host_type`、`parse_player_count` | `agents/common/values.py` | 词表随用户说法演进 |
@@ -29,9 +29,10 @@
 ## 二、目录对照
 
 ```
-config/constants.py        HostType、HOST_TYPE_LABELS、host_type_label、
-                           SPEAKER_*、REPLY_*、THOUGHT_*、reply_tag、thought_tag
-                           ← 白名单只有这 3 个 def，见 tests/test_architecture.py
+config/constants.py        HostType、HOST_TYPE_LABELS、SPEAKER_*、REPLY_*、THOUGHT_*
+                           ← **零 def**，只有数据（守卫：test_constants_is_pure_data）
+config/host_labels.py      host_type_label、join_host_type_labels（值 ↔ 中文）
+config/speakers.py         reply_tag、thought_tag（[REPLY][谁] 的拼接）
 
 config/time_config.py      时区、机器格式 / 展示格式
 config/fingerprint.py      启动指纹（git、知识篇数、pid）
@@ -79,7 +80,8 @@ services/*.py  →  0 处 import agents          ← 现在是这样，保持住
 
 | 规则 | 测试 |
 |---|---|
-| `config/constants.py` 只许有白名单里的 def | `test_constants_only_holds_one_to_one_mappings` |
+| `config/constants.py` 一个 def 都不许有 | `test_constants_is_pure_data` |
 | 平级领域顶层不许互相 import | `test_factual_does_not_depend_on_appointment` 等两条 |
 | 可选清单只许在一处定义 | `test_the_choice_list_is_written_once` |
+| 访问器在各自文件里 | `test_config_accessors_live_in_their_own_files` |
 | 文案里不许留没渲染的 `{}` | `test_prompts_are_rendered_not_left_as_placeholders` |

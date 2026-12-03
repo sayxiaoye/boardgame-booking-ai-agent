@@ -14,6 +14,7 @@ import pytest
 
 from agents.common.values import normalize_host_type
 from agents.common.wording import host_type_choices
+from config.host_labels import join_host_type_labels
 
 
 @pytest.mark.parametrize(
@@ -104,3 +105,27 @@ def test_prompts_are_rendered_not_left_as_placeholders():
     assert "专业主持人" in prompts["host_type"], "可选清单没渲染进去"
     for key, text in prompts.items():
         assert "{" not in text, f"{key} 的文案里还有没渲染的占位符：{text}"
+
+
+def test_join_refuses_a_single_value():
+    """`host_type_label` 与 `join_host_type_labels` 只差一个 s，传错方向必须立刻炸。
+
+    反例（改名前的真实行为）：`host_type_labels("pro_host")` 会把字符串拆成字符，
+    吐出「p、r、o、_、h、o、s、t」—— 不报错、类型对、文案全错。
+    """
+    assert join_host_type_labels(["pro_host", "kids_host"]) == "专业主持人、少儿向主持"
+    assert join_host_type_labels(None) == ""
+    assert join_host_type_labels(["pro_host", "未知"]) == "专业主持人、未知"   # 认不出的原样留
+
+    with pytest.raises(TypeError):
+        join_host_type_labels("pro_host")
+
+
+def test_api_field_name_is_not_the_function_name():
+    """`HostResponse.host_type_labels` 是**对外字段名**，和函数名无关 —— 别跟着改。
+
+    改名那次全局替换就把这个字段一起改了，前端读的是 `host_type_labels`。
+    """
+    from api.host import HostResponse
+
+    assert "host_type_labels" in HostResponse.model_fields

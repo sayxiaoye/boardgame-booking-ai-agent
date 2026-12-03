@@ -22,7 +22,8 @@ from agent_graph import (
     conv_thread_id,
     open_sqlite_checkpointer,
 )
-from config.constants import SPEAKER_ASSISTANT, reply_tag
+from config.constants import SPEAKER_ASSISTANT
+from config.speakers import reply_tag
 
 logger = logging.getLogger(__name__)
 

@@ -77,32 +77,36 @@ def test_config_holds_configuration_not_understanding():
     assert parse_player_count("五个人") is None   # 中文交给 NLU，这层不猜
 
 
-def test_constants_only_holds_one_to_one_mappings():
-    """白名单：`config/constants.py` 只允许这三个 def。
+def test_constants_is_pure_data():
+    """`config/constants.py` 里**一个 def 都不许有**。
 
-    判据不是"有没有 def"，而是"**这个 def 会不会随着我们想怎么说话而变**"：
+    文件名就叫 constants。它曾经同时装着 `host_type_label` / `reply_tag` / `is_known`，
+    于是每次都要解释"为什么这几个 def 能留" —— 白名单永远维护不完。
+    现在是一条不需要解释的规则：要行为就去 host_labels.py / speakers.py。
 
-        host_type_label(code)  值 → 标签，一对一          留
-        reply_tag(speaker)     `[REPLY][谁]`，纯模板      留
-        thought_tag(speaker)   同上                       留
-
-    成句的（连接词、语序、语气）→ `agents/common/wording.py`
-    判断的（这句话/这个值算什么）→ `agents/common/values.py`、`text_rules.py`
-
-    文档：`docs/layering.md`。
+    （`REPLY_BOOKING = reply_tag(...)` 是赋值调用，不是 def，允许。）
     """
     import ast
 
-    allowed = {"host_type_label", "reply_tag", "thought_tag"}
     source = (ROOT / "config" / "constants.py").read_text(encoding="utf-8")
-    defined = {
+    defined = [
         node.name
         for node in ast.parse(source).body
-        if isinstance(node, ast.FunctionDef)
-    }
-    extra = defined - allowed
-    assert not extra, (
-        f"config/constants.py 多出 {sorted(extra)}："
-        "成句去 agents/common/wording.py，判断去 agents/common/values.py"
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    assert not defined, (
+        f"config/constants.py 出现了 {defined}："
+        "值到中文去 config/host_labels.py，发言前缀去 config/speakers.py，"
+        "判断去 agents/common/values.py，成句文案去 agents/common/wording.py"
     )
-    assert defined == allowed, f"白名单过期了，实际只有 {sorted(defined)}"
+
+
+def test_config_accessors_live_in_their_own_files():
+    """访问器各有各的家，别又塞回 constants。"""
+    from config.host_labels import host_type_label, join_host_type_labels
+    from config.speakers import reply_tag, thought_tag
+
+    assert host_type_label("pro_host") == "专业主持人"
+    assert join_host_type_labels(["pro_host", "kids_host"]) == "专业主持人、少儿向主持"
+    assert reply_tag("预约助手") == "[REPLY][预约助手]"
+    assert thought_tag("咨询助手") == "[THOUGHT][咨询助手]"
