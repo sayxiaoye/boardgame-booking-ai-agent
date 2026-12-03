@@ -142,13 +142,14 @@ def read_answer(text: str, pq: PendingQuestion) -> Optional[Dict[str, Any]]:
         slot = (pq.get("missing") or ["value"])[0]
         value: Any = raw
         if slot == "player_count":
+            # 只认阿拉伯数字：这个形态没有歧义，也不需要理解语言。
+            # 中文写法（一个人 / 两个人 / 仨人 / 五个人）**一律不猜** ——
+            # NLU 认得出（实测「仨人」→3），认不出就交给下游 parse_player_count 返回 None、
+            # 由流程追问。曾经只特判 1 和 2，结果是"2 能过、3 不能过"，
+            # 不是因为 3 少见，是因为有人先写了 1 和 2。
             digits = re.findall(r"\d+", raw)
             if digits:
                 value = int(digits[0])
-            elif "一个人" in raw or "单人" in raw:
-                value = 1
-            elif "两" in raw or "俩" in raw:
-                value = 2
         return {slot: value}
 
     return {"__text__": raw}
