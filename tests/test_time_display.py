@@ -72,3 +72,21 @@ def test_factual_answers_never_echo_machine_time():
     assert "2026-" not in replied, replied
     assert "陈屿" in replied
     assert "15:00" in replied
+
+
+def test_factual_moment_leads_with_time():
+    """「明天 15:00，陈屿有空」—— 时间前置（docs/reply-style.md §二）。
+
+    反例是「陈屿在明天 15:00有空」：主语卡在时间前面，读者要多扫一眼。
+    """
+    from datetime import datetime, timedelta
+
+    from agents.factual.responder import FactualResponder
+
+    moment = (datetime.now() + timedelta(days=1)).replace(
+        hour=15, minute=0, second=0, microsecond=0
+    )
+    text = FactualResponder()._moment("陈屿", moment, [])
+
+    assert text.startswith("明天 15:00"), text
+    assert "陈屿" in text

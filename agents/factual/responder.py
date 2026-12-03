@@ -163,12 +163,13 @@ class FactualResponder:
         result = assess_moment(moment, schedules)
         when = time_config.format_display(moment)
         if result["outside"]:
-            return f"{name}在{when}不在营业时间 12:00–22:00 内，这个时刻没有空。"
+            return f"{when} 不在营业时间 12:00–22:00 内，{name}这个时刻没有空。"
         busy = _ranges(result["day_busy"]) or "没有"
         if result["free"]:
-            return f"{name}在{when}有空。当天忙碌时段：{busy}。"
+            # 时间前置：读者第一眼要看到"说的是几点"，主语放后面（docs/reply-style.md §二）
+            return f"{when}，{name}有空。当天忙碌时段：{busy}。"
         start, end = result["overlap"]
-        return f"{name}在{when}没空，重叠排班是 {_clock(start)}–{_clock(end)}。当天忙碌时段：{busy}。"
+        return f"{when}，{name}没空，重叠排班是 {_clock(start)}–{_clock(end)}。当天忙碌时段：{busy}。"
 
     def _windows(self, name: str, moment: datetime, schedules: List[Dict[str, Any]]) -> str:
         windows = free_windows(moment, schedules)
