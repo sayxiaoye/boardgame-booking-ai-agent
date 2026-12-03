@@ -72,6 +72,18 @@ def runtime_flags(argv: Optional[list] = None) -> Dict[str, Any]:
     return {"pid": os.getpid(), "port": port, "reload": "--reload" in args}
 
 
+def exposed() -> bool:
+    """`/health` 要不要回指纹。生产用 `EXPOSE_FINGERPRINT=0` 关掉。
+
+    启动日志照打 —— 日志在服务器上本来就有权限；`/health` 是**公开面**，
+    git hash 会告诉外面的人"这份代码是哪一版、有没有未提交改动"。
+
+    只认明确的关闭值（0/false/no/off）；没设或设成别的都当开启 ——
+    开发环境默认就能看到，才是它存在的意义。
+    """
+    return os.getenv("EXPOSE_FINGERPRINT", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
 def describe(argv: Optional[list] = None) -> Dict[str, Any]:
     info: Dict[str, Any] = {"git": git_revision(), "knowledge_docs": knowledge_docs()}
     info.update(runtime_flags(argv))

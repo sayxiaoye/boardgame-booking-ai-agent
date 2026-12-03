@@ -192,7 +192,10 @@ def create_app() -> FastAPI:
         """当前进程的指纹。
 
         改完代码没重启时，这里会显示旧的 `dirty` 快照 —— 比翻文件时间戳快得多。
+        生产用 `EXPOSE_FINGERPRINT=0` 关掉：`/health` 是公开面，不该告诉外面跑的是哪一版。
         """
+        if not fingerprint.exposed():
+            return {"ok": True}
         info = getattr(request.app.state, "fingerprint", None) or fingerprint.describe()
         return {"ok": True, **info}
 

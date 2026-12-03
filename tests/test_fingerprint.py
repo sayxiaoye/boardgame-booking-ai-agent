@@ -68,3 +68,25 @@ def test_health_reports_the_fingerprint():
     assert body["git"]
     assert isinstance(body["knowledge_docs"], int)
     assert body["pid"] > 0
+
+
+def test_health_hides_the_fingerprint_when_disabled(monkeypatch):
+    """生产关掉之后，`/health` 只回 `{"ok": true}` —— 别把 git hash 晾在公开面上。"""
+    monkeypatch.setenv("EXPOSE_FINGERPRINT", "0")
+    import app as app_module
+    from fastapi.testclient import TestClient
+
+    body = TestClient(app_module.app).get("/health").json()
+
+    assert body == {"ok": True}
+
+
+def test_exposed_defaults_to_on(monkeypatch):
+    """没设、或设成别的值都当开启 —— 开发环境默认看得见，才有意义。"""
+    monkeypatch.delenv("EXPOSE_FINGERPRINT", raising=False)
+    assert fingerprint.exposed() is True
+    monkeypatch.setenv("EXPOSE_FINGERPRINT", "whatever")
+    assert fingerprint.exposed() is True
+    for value in ("0", "false", "NO", "off"):
+        monkeypatch.setenv("EXPOSE_FINGERPRINT", value)
+        assert fingerprint.exposed() is False, value
