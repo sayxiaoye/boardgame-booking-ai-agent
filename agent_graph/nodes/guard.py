@@ -6,7 +6,7 @@
 它只做三件事，且**不写库**：
   · 时间槽已经过去 → 摘掉它并说明一句，本轮继续处理
   · 超过上限 / 跨天 → 静默作废，本轮继续处理
-  · 30 分钟 ~ 24 小时 → 整单确认，本轮到此为止（guard_stop）
+  · 30 分钟 ~ 24 小时 → 整单确认，本轮到此为止（stop_reason=draft_guard_asked）
 
 规则本身在 draft_policy 里，这里只负责接线和措辞。
 """
@@ -37,7 +37,7 @@ def make_guard_nodes(deps) -> Dict[str, Any]:
         # 空草稿、刚回答过"接着约"、或本次已经在续用 —— 都不用管
         if not policy.has_content(draft):
             return {}
-        if state.get("resume_answered") or booking.get("draft_resumed"):
+        if state.get("stop_reason") == "resume_answered" or booking.get("draft_resumed"):
             return {}
 
         now = _now()
@@ -92,7 +92,7 @@ def make_guard_nodes(deps) -> Dict[str, Any]:
             return {
                 "draft": draft,
                 "pending": upsert(state.get("pending") or {}, pq, drop_sources=("booking", "router", "consult")),
-                "guard_stop": True,
+                "stop_reason": "draft_guard_asked",
                 "replies": push(state, pq.get("text", "")),
             }
 

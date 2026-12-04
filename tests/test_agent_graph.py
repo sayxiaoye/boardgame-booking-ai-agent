@@ -1600,7 +1600,7 @@ def test_named_game_is_not_polluted_by_the_draft():
 def test_two_candidate_days_get_a_choice_question():
     """「今天、明天都行」是在给选项，该直接问，不该丢给 NLU 猜。
 
-    这条是确定性规则：命中就在入口处问完并结束本回合（asked_stop），
+    这条是确定性规则：命中就在入口处问完并结束本回合（`stop_reason="clarify_asked"`），
     不消耗模型调用 —— 所以 ScriptedChatModel 只备了一条回复。
     """
     async def case():

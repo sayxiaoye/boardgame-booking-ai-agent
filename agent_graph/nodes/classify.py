@@ -50,9 +50,8 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
 
         done = {
             "pending": resolve(state.get("pending") or {}, head_id),
-            "resume_answered": True,
             "pending_answer": "",
-            "answer_applied": True,
+            "stop_reason": "resume_answered",
             "cursor": len(items),
         }
         if verdict == "accept":
@@ -82,7 +81,7 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
         return {}
 
     def route_next(state: State) -> str:
-        if state.get("answer_applied"):
+        if state.get("stop_reason"):
             return "end_turn"
         items = state.get("items") or []
         cursor = state.get("cursor", 0)

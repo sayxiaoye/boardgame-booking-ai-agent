@@ -9,19 +9,21 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **2 项** · 已完成 **47 项** · 最后刷新 2026-12-04
+**状态**：未完成 **3 项** · 已完成 **48 项** · 最后刷新 2026-12-04
 
 ---
 
 ## 待办（按建议顺序）
 
 
-- [ ] **#29 · 控制流旗标收成一个 `phase`** —— `turn` 层 21 个字段里有 10 个布尔开关
-  （`guard_stop` / `asked_stop` / `answer_applied` / `resume_answered` / `cancelled` /
-  `clarify_open` / `touched_booking` / `agreed_summary` / `changed_slots` / …）。
-  它们是"这一回合走到哪了"，不是数据；现在只能靠 `route_next` 的 if 链反推。
-  做法：用 `Command(goto=...)` 或一个 `phase: Literal[...]` 表达；加新流程不再补旗标。
-  **验收**：布尔旗标 ≤ 2 个；`route_next` 只读 `phase`；评估 27 条全过。
+- [ ] **#29b · 把 commit 的三条提示收进 `booking`** —— `clarify_open` / `changed_slots` /
+  `agreed_summary` 是"给 commit 的请求头"，现在平铺在 turn 层。收进 `booking` 子 dict 后，
+  turn 层从 21 个字段降到约 10 个。**验收**：`State` 的 turn 层不再有这三个字段；评估 27 条全过。
+
+- [ ] **#29c · 诊断记下 `stop_reason`** —— 现在 `turn_diagnostics` 只有 `path` / `top_score` /
+  `best_score`，"这一轮为什么结束"**完全没有记录**，排查只能靠推断。
+  做法：拼进 `path`（`stop:cancelled`）或加一列（要一次 `_add_missing_columns` 迁移）。
+  **验收**：`tools/turn_stats.py` 能按 `stop_reason` 分组统计。
 
 - [ ] **#30 · `book` / `consult` 拆成子图** —— 主图 17 节点平铺，域边界看不见。
   做法：两个子图编译后当节点用，主图剩 3–5 个节点。
@@ -32,11 +34,12 @@
 ## 依赖与顺序
 
 ```
-#29           控制流旗标收成 phase —— 收益最大
-#30           拆子图，动图结构；排在 #29 之后，避免状态层和图结构同时改
+#29b         收 commit 提示进 booking —— 纯搬家，独立
+#29c         诊断记 stop_reason —— 依赖 #29a 已完成（字段已在）
+#30          拆子图，动图结构；放最后，避免状态层和图结构同时改
 ```
 
-建议执行序：**#29 → #30**
+建议执行序：**#29c → #29b → #30**（#29c 的收益是"排查能查表"，先拿）
 
 ## 已知边界（判断过不做，不是忘了）
 
@@ -62,6 +65,13 @@
   实际改动：① `UserBehaviorAgent` 的构造收成一个 `_agent()`；② `favorite_host_name`
   不再 `from db import HostDBRouter`，改走 `HostService().get_host_by_id()`（API 隔层摸 db 是更深的越界）。
   新增守卫 `test_services_never_import_agents`。352 passed；真机：401 / `favorite_host_name: 周宁` / 个性化问候。
+
+- [x] **#29a · 五个"结束"旗标 → 一个 `stop_reason`** ——
+  `cancelled` / `asked_stop` / `resume_answered` / `answer_applied` / `guard_stop` 说的是同一件事
+  （"本轮到此为止"），却用了五个字段、三个路由去读，排查时看不出是哪一条让它停的。
+  现在 `stop_reason: Literal["cancelled","clarify_asked","resume_answered","pending_answered","draft_guard_asked"] | None`，
+  三个路由统一成 `if state.get("stop_reason"): return "end_turn"`。
+  `RESET` 从 19 项降到 15 项，turn 层字段 20 → 16（含 `diag` 是 21 → 17）。352 passed，零行为变化（评估见下）。
 
 ### 2026-12-03
 

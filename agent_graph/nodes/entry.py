@@ -27,13 +27,9 @@ RESET: Dict[str, Any] = {
     "agreed_summary": False,
     "changed_slots": False,
     "touched_booking": False,
-    "cancelled": False,
     "clarify_open": False,
-    "resume_answered": False,
     "pending_answer": "",
-    "answer_applied": False,
-    "guard_stop": False,
-    "asked_stop": False,
+    "stop_reason": None,
 }
 
 
@@ -62,7 +58,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
                 # 直接写本轮的回复，不要 push(state, …) ——
                 # state 里还挂着上一轮那条，push 会把它一起带进来（"已记下…" + 问题）。
                 out["replies"] = [keep["text"]]
-                out["asked_stop"] = True
+                out["stop_reason"] = "clarify_asked"
                 return out
 
         answer = read_answer(state.get("user_input", ""), head)
@@ -98,7 +94,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
         if "__cancel__" in answer:
             # 用户明确放弃：只清 pending，不动已填的槽，整轮到此为止
             out["pending"] = {}
-            out["cancelled"] = True
+            out["stop_reason"] = "cancelled"
             out["replies"] = [line(SPEAKER_ASSISTANT, "好的，已取消。")]
             return out
 
@@ -106,7 +102,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
 
         if "__resume__" in answer:
             # 回答的是"接着上次那单 / 重新开一单"
-            out["resume_answered"] = True
+            out["stop_reason"] = "resume_answered"
             if answer["__resume__"]:
                 out["booking"] = {**dict(state.get("booking") or {}), "draft_resumed": True}
                 out["replies"] = [line(SPEAKER_BOOKING, "好的，接着说 —— 还缺的信息我再问。")]
@@ -182,7 +178,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
         return out
 
     def route_entry(state: State) -> str:
-        if state.get("cancelled") or state.get("resume_answered") or state.get("asked_stop"):
+        if state.get("stop_reason"):
             return "end_turn"
         return "dispatch" if state.get("items") else "split"
 

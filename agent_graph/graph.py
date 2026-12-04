@@ -62,7 +62,7 @@ def build_app(deps, checkpointer: Optional[Any] = None):
 
     # 守卫问过话就结束本轮，否则复用入口自己的分叉逻辑（不复制一份，免得两处漂移）
     def route_guard(state):
-        if state.get("guard_stop"):
+        if state.get("stop_reason"):
             return "end_turn"
         return nodes["route_entry"](state)
 

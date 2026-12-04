@@ -35,6 +35,17 @@ Intent = Literal[
 ]
 
 PendingSource = Literal["router", "booking", "consult"]
+
+# 本轮为什么到此为止。None = 继续往下走。
+# 五个"结束"旗标（cancelled / asked_stop / resume_answered / answer_applied / guard_stop）
+# 说的是同一件事，却用了五个字段、三个不同的路由去读 —— 排查时看不出是哪一条让它停的。
+StopReason = Literal[
+    "cancelled",           # 用户明确取消
+    "clarify_asked",       # 入口已经问出澄清（"今天还是明天？"）
+    "resume_answered",     # 回答完"接着约 / 重新开一单"
+    "pending_answered",    # 回答完一条悬挂问题
+    "draft_guard_asked",   # 草稿守卫问过话（续用/作废）
+]
 Expected = Literal["slot_value", "yes_no", "choice", "free_text", "resume_or_new"]
 
 
@@ -86,16 +97,12 @@ class State(TypedDict, total=False):
     thoughts: List[str]          # [THOUGHT] 行，前端会淡色显示
     ask: str
     touched_booking: bool
+    stop_reason: Optional[StopReason]  # 有值 = 本轮到此为止，值是"为什么"
     pending_answer: str              # 词表没认出答案：这一轮请 NLU 顺手判"是不是在回答它"
-    answer_applied: bool             # 本回合已用 answer_to_pending 收尾（不再往下分类）
     recheck_text: str
     recheck_hint: str                # 澄清时把"原问题"作为上下文交给 NLU，而不是拼进句子
     restore_pending: Dict[str, Any]  # 解析失败的答案：先摘下来，NLU 判为闲聊/听不清时再挂回去
     agreed_summary: bool
     changed_slots: bool
-    cancelled: bool
     clarify_open: bool               # 本回合已经问过澄清，commit 不要再追问一遍
-    resume_answered: bool            # 本回合回答了"接着约/重新开"，不必再分类
-    guard_stop: bool                # draft_guard 已经问过话，本回合到此为止
-    asked_stop: bool                # 入口已经问出了一句澄清（如"今天还是明天"），本回合到此为止
     diag: Dict[str, Any]            # 本轮的诊断（走了哪条路、检索最高分），end_turn 落库
