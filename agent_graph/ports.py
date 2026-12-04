@@ -13,7 +13,7 @@ from typing import Any, Optional
 @dataclass
 class Deps:
     llm: Any
-    factual: Optional[Any] = None        # FactualResponder：档期/档案（读库）
+    factual: Optional[Any] = None        # FactualResponder：档期/档案（读库）；reply() 返回 Answer(text, ask)
     consultant: Optional[Any] = None     # ConsultationProcessor：知识库 RAG
     catalog: Optional[Any] = None        # GameCatalogService
     host_finder: Optional[Any] = None    # HostFinder

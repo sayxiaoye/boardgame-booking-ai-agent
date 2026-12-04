@@ -14,6 +14,7 @@ from agent_graph import Deps, build_app, conv_thread_id
 from agents.appointment.host_finder import HostFinder
 from agents.appointment.message_builder import MessageBuilder
 from tests.scripted_chat import ScriptedChatModel
+from agents.factual.responder import Answer
 from config.speakers import REPLY_CONSULT
 from config.time_config import time_config
 
@@ -33,8 +34,8 @@ class Facts:
     async def reply(self, text, agent=None):
         # 真实的 FactualResponder 能解析 "2026-11-28 15:00"，这里用同样的判据
         if "点" not in text and ":" not in text:
-            return f"{REPLY_CONSULT}请问要查哪一天、几点？"
-        return f"{REPLY_CONSULT}陈屿在周六 15:00 有空。"
+            return Answer(f"{REPLY_CONSULT}请问要查哪一天、几点？", ask="start_time")
+        return Answer(f"{REPLY_CONSULT}陈屿在周六 15:00 有空。")
 
 
 class Consultant:

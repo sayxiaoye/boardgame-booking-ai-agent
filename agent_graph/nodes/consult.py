@@ -17,8 +17,6 @@ from config.host_types import host_type_label
 from agent_graph.text import ensure_line, line, push
 from agents.common.values import is_known
 
-ASK_TIME = "请问要查哪一天、几点呢？"
-ASK_HOST = "请问要查哪一位主持人呢？"
 FAIL = "抱歉，暂时无法查询相关信息。"
 
 # 「把游戏列一遍」的措辞特征
@@ -77,21 +75,6 @@ def _host_names() -> set:
         return {h["name"] for h in HostService().get_all_hosts() if h.get("name")}
     except Exception:
         return set()
-
-
-def _asked_slot(text: str) -> Optional[str]:
-    """底层事实接口自己追问时，判断它在问哪个参数。
-
-    必须要求出现"请问" —— 否则"明天下午3点有空的主持人：陈屿…"这种**答案**
-    会因为含有"主持人"三个字被误判成追问（真机第一跑就踩了）。
-    """
-    if "请问" not in text:
-        return None
-    if "哪一天" in text or "几点" in text:
-        return "start_time"
-    if "主持人" in text or "哪一位" in text:
-        return "host_name"
-    return None
 
 
 def make_consult_nodes(deps) -> Dict[str, Any]:
@@ -165,11 +148,12 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
 
         if deps.factual is not None:
             try:
-                db_text: Optional[str] = await deps.factual.reply(query, None)
+                answer = await deps.factual.reply(query, None)
             except Exception:
-                db_text = None
+                answer = None
+            db_text = answer.text if answer else None
+            asked = answer.ask if answer else None
             if db_text:
-                asked = _asked_slot(db_text)
                 if asked:
                     # 底层接口自己追问 → 转成正式 pending，而不是把这句话直接丢给用户
                     pq = new_pending(
@@ -178,7 +162,9 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                         missing=[asked],
                         expected="slot_value",
                         turn=state.get("turn_no", 0),
-                        text=line(SPEAKER_CONSULT, ASK_TIME if asked == "start_time" else ASK_HOST),
+                        # 用事实层自己写的问句（已带 `[REPLY][咨询助手]` 前缀）——
+                        # 上层不再抄一份，否则改文案要改两处，而且两份必然分叉
+                        text=db_text,
                         known={k: v for k, v in draft.items() if is_known(v)},
                         source_detail=detail,
                     )

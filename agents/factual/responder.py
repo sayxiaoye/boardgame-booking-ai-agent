@@ -19,9 +19,28 @@ from agents.factual.wording import ASK_HOST, ASK_TIME, UNKNOWN_GAME, UNKNOWN_HOS
 from agents.factual.intent import classify_utterance, existence_focus
 from agents.factual.moment import parse_moment  # noqa: F401  (调用方从这里取)
 from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
+from dataclasses import dataclass
+
 from config.speakers import REPLY_BOOKING
 from config.host_types import join_host_type_labels
 from config.time_config import time_config
+
+
+@dataclass(frozen=True)
+class Answer:
+    """事实层的一句话，外加它自报的**缺参**。
+
+    `ask` 为 None：这只是回答。
+    `ask` 有值（`start_time` / `host_name`）：这句话是个追问，上层要把它转成正式 pending，
+    否则用户下一句是在答谁，就没人记得了。
+
+    为什么要这个字段：以前上层靠中文字符串反推（`"哪一天" in text`），改一句文案就**静默失效**
+    —— 追问不再是 pending，用户接着说"明天"就丢了上下文；而且测试断言的也是中文，
+    改文案时测试跟着一起错。现在"我在问哪个槽"由事实层自己说清楚。
+    """
+
+    text: str
+    ask: Optional[str] = None
 
 
 class FactualResponder:
@@ -41,25 +60,25 @@ class FactualResponder:
 
     # ------------------------------------------------------------------ 分派
 
-    async def reply(self, text: str, appointment_agent: Any = None) -> Optional[str]:
+    async def reply(self, text: str, appointment_agent: Any = None) -> Optional[Answer]:
         if is_status_question(text):
-            return await self._own_status(appointment_agent)
+            return Answer(await self._own_status(appointment_agent))
         hosts = self._load_hosts()
         decision = classify_utterance(text, [host["name"] for host in hosts], self._resolve_game)
         kind = decision["kind"]
         if kind in ("booking", "none"):
             return None
         if kind == "ask_host":
-            return ASK_HOST
+            return Answer(ASK_HOST, ask="host_name")
         if kind == "unknown_host":
-            return UNKNOWN_HOST
+            return Answer(UNKNOWN_HOST)
         if kind == "host_list":
-            return replies.reply(replies.host_list(hosts))
+            return Answer(replies.reply(replies.host_list(hosts)))
         if kind == "host_profile":
             host = self._by_name(hosts, decision["host"])
-            return UNKNOWN_HOST if host is None else replies.reply(self._profile(text, host))
+            return Answer(UNKNOWN_HOST if host is None else replies.reply(self._profile(text, host)))
         if kind == "game_missing":
-            return UNKNOWN_GAME
+            return Answer(UNKNOWN_GAME)
         # 一句话问了两款（"有血染、阿瓦隆吗"）：各答各的。
         # 只按一款答，另一款就会被当成"没资料"—— 用户看到的正是
         # "阿瓦隆这边我暂时没有具体信息"，其实目录里有。
@@ -69,27 +88,27 @@ class FactualResponder:
             focus = existence_focus(text) if kind == "game_exists" else text
             mentioned = self._find_games(focus)
             if len(mentioned) > 1:
-                return replies.reply(
-                    replies.game_fields_many(mentioned, exists=kind == "game_exists")
+                return Answer(
+                    replies.reply(replies.game_fields_many(mentioned, exists=kind == "game_exists"))
                 )
         if kind == "game_exists":
-            return replies.reply("有，" + replies.game_fields(decision["game"]))
+            return Answer(replies.reply("有，" + replies.game_fields(decision["game"])))
         if kind == "game_fields":
-            return replies.reply(replies.game_fields(decision["game"]))
+            return Answer(replies.reply(replies.game_fields(decision["game"])))
         if decision.get("needs_time"):
-            return ASK_TIME
+            return Answer(ASK_TIME, ask="start_time")
         moment = self._read_time(text)
         if moment is None:
-            return ASK_TIME
+            return Answer(ASK_TIME, ask="start_time")
         if kind == "who":
-            return replies.reply(self._who(moment, hosts))
+            return Answer(replies.reply(self._who(moment, hosts)))
         host = self._by_name(hosts, decision["host"])
         if host is None:
-            return UNKNOWN_HOST
+            return Answer(UNKNOWN_HOST)
         schedules = self._schedules(host, moment)
         if kind == "windows":
-            return replies.reply(self._windows(host["name"], moment, schedules))
-        return replies.reply(self._moment(host["name"], moment, schedules))
+            return Answer(replies.reply(self._windows(host["name"], moment, schedules)))
+        return Answer(replies.reply(self._moment(host["name"], moment, schedules)))
 
     # ------------------------------------------------------------------ 取数
 

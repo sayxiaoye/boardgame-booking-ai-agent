@@ -81,9 +81,10 @@ def test_missing_time_asks_only_for_time_without_knowledge_text():
     import asyncio
 
     reply = asyncio.run(run())
-    assert reply == ASK_TIME
+    assert reply.text == ASK_TIME
+    assert reply.ask == "start_time"      # 自报缺的是时间槽，上层不必再读中文
     assert calls == []
-    assert "知识库" not in reply
+    assert "知识库" not in reply.text
 
 
 # --------------------------------------------------------------------------- 规则表快照

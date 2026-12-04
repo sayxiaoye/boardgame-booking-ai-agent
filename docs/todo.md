@@ -9,29 +9,17 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **41 项** · 最后刷新 2026-12-03
+**状态**：未完成 **0 项** · 已完成 **42 项** · 最后刷新 2026-12-03
 
 ---
 
 ## 待办（按建议顺序）
 
-- [ ] **#24 · `consult._asked_slot()` 不再读中文反推** —— 现在靠
-  `if "请问" not in text: return None` + `"哪一天"/"主持人"` 判断下层在问什么，
-  改 `wording.ASK_TIME` 的措辞就会**静默失效**（追问不再是正式 pending，下一句丢上下文），
-  且测试测不到（测试直接断言中文）。
-  做法：`FactualResponder.reply()` 返回结构化缺参（`(text, ask)` 或小对象 `Reply(text, ask)`），
-  `consult` 读字段、不读文案；`wording` 只管怎么说，不再承担"这句话的语义"。
-  **代价**：动 `reply()` 签名 + 3 个调用点 + 若干测试。**排期**：#23 之后再做。
-
 ---
 
 ## 依赖与顺序
 
-```
-#24           动 reply() 签名，独立小改
-```
-
-建议执行序：**#24**（最后一条）
+（当前没有排期项。新的想法先从"已知边界"或 `docs/judgment-map.md` 里的未立项处开始。）
 
 ---
 
@@ -48,6 +36,18 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **#24 · `consult` 不再读中文反推** —— `FactualResponder.reply()` 现在返回
+  `Answer(text, ask)`：`ask` 是"我在追问哪个槽"（`start_time` / `host_name`），
+  没有就是普通回答。`consult._asked_slot()`（`"请问" in text` + `"哪一天" in text`）整个删掉。
+  **为什么非改不可**：旧实现靠中文字符串判断，改 `wording.ASK_TIME` 的措辞就**静默失效** ——
+  追问不再是正式 pending，用户下一句"明天下午3点"就丢了上下文；而且测试断言也是中文，
+  文案一改，测试跟着一起错。
+  顺带收掉 `consult.py` 里自己抄的一份问句（`"…呢？"`，和 `wording.ASK_TIME` 已经分叉）——
+  pending 的文本直接用事实层写好的那句。
+  新测试 `test_structured_ask_survives_any_wording`：追问文案里**一个"请问"都没有**，
+  照样能建出 `missing=["start_time"]` 的 pending。348 passed；真机「陈屿有空吗」→
+  「明天下午3点」两轮接得上；评估 27 条 × 2 遍见下。
 
 - [x] **import 收尾检查** —— 抽查"同一文件是否重复 import `config.speakers` / `config.host_types`"，
   找到 5 处（都是上一轮 AST 重写留下的：一行只有枚举、一行只有函数），合并成一行：

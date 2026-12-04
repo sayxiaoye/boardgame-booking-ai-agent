@@ -21,6 +21,7 @@ from agent_graph import (
 from agent_graph.pending import expire, new_pending
 from agents.appointment.host_finder import HostFinder
 from agents.appointment.message_builder import MessageBuilder
+from agents.factual.responder import Answer
 from tests.scripted_chat import ScriptedChatModel
 
 
@@ -41,8 +42,8 @@ class Facts:
         if not any(word in text for word in ("主持人", "谁", "有空", "档期")):
             return None
         if "点" not in text and ":" not in text:
-            return "[REPLY][咨询助手]请问要查哪一天、几点？"
-        return "[REPLY][咨询助手]陈屿在周六 15:00 有空。"
+            return Answer("[REPLY][咨询助手]请问要查哪一天、几点？", ask="start_time")
+        return Answer("[REPLY][咨询助手]陈屿在周六 15:00 有空。")
 
 
 class Consultant:
@@ -369,14 +370,15 @@ def test_old_pending_without_timestamp_is_kept():
 # ------------------------------------------------------------------ 10
 class FactsMentioningHosts:
     async def reply(self, text, agent=None):
-        return "[REPLY][咨询助手]2026-11-28 15:00 有空的主持人：陈屿、林可。"
+        return Answer("[REPLY][咨询助手]2026-11-28 15:00 有空的主持人：陈屿、林可。")
 
 
 def test_answer_mentioning_hosts_is_not_mistaken_for_a_question():
     """答案里含"主持人"不能被当成追问 → 直接作答，不建 pending。
 
-    真机第一跑踩到的坑：`_asked_slot` 起初只看关键词，把
-    "…有空的主持人：陈屿、林可" 这种**答案**误判成了追问。
+    以前上层靠中文字符串反推（`"主持人" in text`），把"…有空的主持人：陈屿、林可"
+    这种**答案**误判成追问（真机第一跑就踩了），后来打了"必须有「请问」"的补丁。
+    现在由事实层自报 `ask`：没有 `ask` 就是回答，跟文案里出现什么词无关。
     """
 
     async def case():
@@ -391,6 +393,34 @@ def test_answer_mentioning_hosts_is_not_mistaken_for_a_question():
         state = await say(app, c, "店里有哪些主持人")
         assert "陈屿" in state["replies"][0]
         assert state["pending"] == {}
+
+    asyncio.run(case())
+
+
+class FactsAskingWithPlainWords:
+    """追问，但**文案里一个"请问"都没有** —— 老实现一定会漏。"""
+
+    async def reply(self, text, agent=None):
+        return Answer("想查哪天？", ask="start_time")
+
+
+def test_structured_ask_survives_any_wording():
+    """`ask` 是字段，不是从文案里猜的 —— 换句话说法照样能建 pending。"""
+
+    async def case():
+        llm = ScriptedChatModel(
+            script={"*": J(intent="question", source="db", understood="查询档期")}
+        )
+        d = deps(llm)
+        d.factual = FactsAskingWithPlainWords()
+        app = build_app(d)
+
+        state = await say(app, cfg("ask"), "陈屿有空吗")
+
+        pendings = list((state.get("pending") or {}).values())
+        assert len(pendings) == 1, "自报的缺参没被转成 pending"
+        assert pendings[0]["missing"] == ["start_time"]
+        assert pendings[0]["expected"] == "slot_value"
 
     asyncio.run(case())
 
@@ -427,7 +457,7 @@ def test_two_users_do_not_share_state():
 # ------------------------------------------------------------------ 12
 class FactsListingHosts:
     async def reply(self, text, agent=None):
-        return "[REPLY][咨询助手]店里有2位主持人：陈屿（专业主持人）、林可（店员带玩）。"
+        return Answer("[REPLY][咨询助手]店里有2位主持人：陈屿（专业主持人）、林可（店员带玩）。")
 
 
 def test_listing_hosts_does_not_ask_for_time():
@@ -888,7 +918,7 @@ def test_consult_queries_with_raw_words_not_the_paraphrase():
     class Facts:
         async def reply(self, text, agent=None):
             seen.append(text)
-            return "[REPLY][咨询助手]好的。"
+            return Answer("[REPLY][咨询助手]好的。")
 
     async def case():
         d = Deps(
@@ -1102,8 +1132,8 @@ def test_consult_answer_never_pollutes_the_booking_draft():
         async def reply(self, text, agent=None):
             self.seen.append(text)
             if "周宁" not in text:
-                return "[REPLY][咨询助手]请问要查哪一位主持人呢？"
-            return "[REPLY][咨询助手]周宁今天 17:00 之后有空。"
+                return Answer("[REPLY][咨询助手]请问要查哪一位主持人呢？", ask="host_name")
+            return Answer("[REPLY][咨询助手]周宁今天 17:00 之后有空。")
 
     async def case():
         facts = Facts()
@@ -1545,7 +1575,7 @@ def test_named_game_is_not_polluted_by_the_draft():
     class Recorder(Facts):
         async def reply(self, text, agent=None):
             seen.append(text)
-            return "[REPLY][咨询助手]《阿瓦隆》适合 5–10 人。"
+            return Answer("[REPLY][咨询助手]《阿瓦隆》适合 5–10 人。")
 
     async def case():
         from services.game_catalog_service import GameCatalogService
@@ -1610,7 +1640,7 @@ def test_end_turn_records_one_diagnostic_row(monkeypatch):
 
     class AnsweringFacts:
         async def reply(self, text, agent=None):
-            return "[REPLY][咨询助手]《阿瓦隆》适合 5–10 人。"
+            return Answer("[REPLY][咨询助手]《阿瓦隆》适合 5–10 人。")
 
     async def case():
         llm = ScriptedChatModel(replies=[J(intent="question", source="db", understood="阿瓦隆几个人")])
@@ -1656,7 +1686,7 @@ def test_diagnostic_score_does_not_leak_from_the_previous_turn(monkeypatch):
 
         async def reply(self, text, agent=None):
             if "卡卡颂" in text:
-                return "[REPLY][咨询助手]《卡卡颂》适合 2–5 人。"
+                return Answer("[REPLY][咨询助手]《卡卡颂》适合 2–5 人。")
             return None
 
     async def case():

@@ -43,7 +43,8 @@ def _responder():
 
 
 def _run(responder, text, agent=None) -> str:
-    return asyncio.run(responder.reply(text, agent)) or ""
+    answer = asyncio.run(responder.reply(text, agent))
+    return answer.text if answer else ""
 
 
 def test_unknown_host_and_overlapping_slot_are_stated():
@@ -164,7 +165,7 @@ def test_exists_answer_says_yes_then_the_facts():
     responder._hosts = []          # 不查主持人表
     responder._catalog = GameCatalogService()
 
-    reply = asyncio.run(responder.reply("有血染吗"))
+    reply = asyncio.run(responder.reply("有血染吗")).text
     assert reply.startswith("[REPLY][咨询助手]有，")
     assert "血染钟楼" in reply
     assert "5–12 人" in reply
