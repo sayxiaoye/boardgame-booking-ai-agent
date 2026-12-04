@@ -8,6 +8,8 @@
   - 走了哪条路：db / kb / both / none —— "none" 变多说明有环节在漏答
   - 检索分数：kb 路径的 min/p50/p90/max —— 调阈值的依据
   - 缺哪类信息：intent / entity / when
+  - 为什么结束：stop_reason（cancel / clarify_asked / pending_answered …），
+    没有它就只能靠"这轮没回复"去猜
 """
 
 from __future__ import annotations

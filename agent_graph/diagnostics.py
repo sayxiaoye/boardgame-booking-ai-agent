@@ -38,6 +38,7 @@ create table if not exists turn_diagnostics (
     intent      text,
     source_pref text,
     path        text,
+    stop_reason text,          -- state 的原因；没有时是 replied / silent
     top_score   real,
     missing     text,
     reply_len   integer
@@ -48,7 +49,7 @@ _writes_since_clean = 0
 
 
 # 后加的列：sqlite 的 create table if not exists 不会补列，只能自己 alter
-_EXTRA_COLUMNS = {"best_score": "real"}
+_EXTRA_COLUMNS = {"best_score": "real", "stop_reason": "text"}
 
 
 def _connect(db_path: Optional[str] = None) -> sqlite3.Connection:
@@ -75,6 +76,7 @@ def record(
     intent: Any = None,
     source_pref: Any = None,
     path: Any = None,
+    stop_reason: Any = None,
     top_score: Any = None,
     best_score: Any = None,
     missing: Any = None,
@@ -89,8 +91,8 @@ def record(
             conn.execute(
                 "insert into turn_diagnostics"
                 " (created_at, user_id, turn_no, fragment, intent, source_pref, path,"
-                "  top_score, best_score, missing, reply_len)"
-                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "  stop_reason, top_score, best_score, missing, reply_len)"
+                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now().isoformat(timespec="seconds"),
                     None if user_id is None else str(user_id),
@@ -99,6 +101,7 @@ def record(
                     intent,
                     source_pref,
                     path,
+                    stop_reason,
                     float(top_score) if isinstance(top_score, (int, float)) else None,
                     float(best_score) if isinstance(best_score, (int, float)) else None,
                     None if missing is None else str(missing),
@@ -128,7 +131,7 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
     conn = _connect(db_path)
     try:
         rows = conn.execute(
-            "select intent, path, top_score, missing, best_score"
+            "select intent, path, top_score, missing, best_score, stop_reason"
             " from turn_diagnostics where created_at >= ?",
             (cutoff,),
         ).fetchall()
@@ -164,6 +167,8 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
         },
         "intent": _counts(0),
         "path": _counts(1),
+        # 这一轮为什么结束（None = 走完了该走的）。以前完全没记，排查只能靠推断
+        "stop_reason": _counts(5),
         "missing": _counts(3),
         "top_score": {
             "n": len(scores),

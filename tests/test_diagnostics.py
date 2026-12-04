@@ -117,3 +117,58 @@ def test_old_table_without_best_score_gets_the_column_added(tmp_path):
     conn.close()
     assert rows[0] == ("旧的", None)
     assert rows[1] == ("新的", 0.6)
+
+
+def test_records_stop_reason_and_counts_it(tmp_path):
+    """记下"这一轮为什么结束" —— 以前完全没记，排查只能靠推断。"""
+    db = _tmp_db(tmp_path)
+    diagnostics.record(fragment="算了不要了", stop_reason="cancelled", db_path=db)
+    diagnostics.record(fragment="延期？", stop_reason="draft_guard_asked", db_path=db)
+    diagnostics.record(fragment="阿瓦隆怎么玩", db_path=db)          # 走完该走的，不记原因
+
+    data = diagnostics.summary(db_path=db)
+
+    assert data["stop_reason"] == {"cancelled": 1, "draft_guard_asked": 1, "-": 1}
+
+
+def test_old_table_without_stop_reason_gets_the_column_added(tmp_path):
+    """老库没有 stop_reason 列，打开时要补上，否则写入直接失败（而 record 又会把异常吞掉）。"""
+    db = str(tmp_path / "old2.db")
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "create table turn_diagnostics (id integer primary key autoincrement, created_at text,"
+        " user_id text, turn_no integer, fragment text, intent text, source_pref text,"
+        " path text, top_score real, missing text, reply_len integer)"
+    )
+    conn.commit()
+    conn.close()
+
+    assert diagnostics.record(fragment="新的", stop_reason="cancelled", db_path=db)
+
+    conn = sqlite3.connect(db)
+    cols = {row[1] for row in conn.execute("pragma table_info(turn_diagnostics)")}
+    value = conn.execute("select stop_reason from turn_diagnostics").fetchone()[0]
+    conn.close()
+
+    assert "stop_reason" in cols
+    assert value == "cancelled"
+
+
+def test_end_turn_derives_replied_or_silent(monkeypatch):
+    """没记原因的轮次要能区分"说了一句"和"什么都没说"。
+
+    光靠 `state.stop_reason` 的话，81 轮里有 80 轮是空的 —— 那条列就没有信息量。
+    """
+    from agent_graph.nodes import finish
+
+    captured = {}
+    monkeypatch.setattr(finish.diagnostics, "record", lambda **kw: captured.update(kw))
+
+    finish._record_diagnostics({"user_input": "x"}, "好的")
+    assert captured["stop_reason"] == "replied"
+
+    finish._record_diagnostics({"user_input": "x"}, "   ")
+    assert captured["stop_reason"] == "silent"        # 这轮什么都没说 —— 才是要排查的
+
+    finish._record_diagnostics({"user_input": "x", "stop_reason": "cancelled"}, "好的")
+    assert captured["stop_reason"] == "cancelled"     # 有明确原因就用原因

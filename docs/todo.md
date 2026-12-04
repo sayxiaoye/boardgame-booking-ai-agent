@@ -9,21 +9,12 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **3 项** · 已完成 **48 项** · 最后刷新 2026-12-04
+**状态**：未完成 **1 项** · 已完成 **49 项** · 最后刷新 2026-12-04
 
 ---
 
 ## 待办（按建议顺序）
 
-
-- [ ] **#29b · 把 commit 的三条提示收进 `booking`** —— `clarify_open` / `changed_slots` /
-  `agreed_summary` 是"给 commit 的请求头"，现在平铺在 turn 层。收进 `booking` 子 dict 后，
-  turn 层从 21 个字段降到约 10 个。**验收**：`State` 的 turn 层不再有这三个字段；评估 27 条全过。
-
-- [ ] **#29c · 诊断记下 `stop_reason`** —— 现在 `turn_diagnostics` 只有 `path` / `top_score` /
-  `best_score`，"这一轮为什么结束"**完全没有记录**，排查只能靠推断。
-  做法：拼进 `path`（`stop:cancelled`）或加一列（要一次 `_add_missing_columns` 迁移）。
-  **验收**：`tools/turn_stats.py` 能按 `stop_reason` 分组统计。
 
 - [ ] **#30 · `book` / `consult` 拆成子图** —— 主图 17 节点平铺，域边界看不见。
   做法：两个子图编译后当节点用，主图剩 3–5 个节点。
@@ -34,15 +25,19 @@
 ## 依赖与顺序
 
 ```
-#29b         收 commit 提示进 booking —— 纯搬家，独立
-#29c         诊断记 stop_reason —— 依赖 #29a 已完成（字段已在）
-#30          拆子图，动图结构；放最后，避免状态层和图结构同时改
+#30          拆子图，动图结构；同时吸收 #29b（三个旗标变局部变量）
 ```
 
-建议执行序：**#29c → #29b → #30**（#29c 的收益是"排查能查表"，先拿）
+建议执行序：**#30**（最后一项）
 
 ## 已知边界（判断过不做，不是忘了）
 
+- **#29b 把 `clarify_open` / `changed_slots` / `agreed_summary` 收进 `booking`：判断过不做。**
+  生命周期不匹配 —— `booking` 是**会话级**（`RESET` 不清），这三个旗标是**回合级**。
+  一旦收进去，`agreed_summary` 不再每回合清零，而 `commit_check` 的判断是
+  `booking.has_show_summary and state.agreed_summary` —— 两道闸门的生命周期被拉齐，
+  **"用户确认过摘要"这道闸门会失效**（下一轮可能不问就写库）。
+  真解在 #30：`book` + `commit_check` 合成一个子图，三者变成函数内局部变量，旗标自然消失。
 - **#28 给状态加 reducer：判断过不做。** 读过代码后三条理由 ——
   ① `entry.RESET` 每回合要清空 16 个 turn 字段，`operator.add` 表达不了"清空"（返回 `[]` = 没变化）；
   ② `pending` 需要**删除**（`resolve`）和**按来源删**（`upsert(drop_sources=...)`），
@@ -72,6 +67,14 @@
   现在 `stop_reason: Literal["cancelled","clarify_asked","resume_answered","pending_answered","draft_guard_asked"] | None`，
   三个路由统一成 `if state.get("stop_reason"): return "end_turn"`。
   `RESET` 从 19 项降到 15 项，turn 层字段 20 → 16（含 `diag` 是 21 → 17）。352 passed，零行为变化（评估见下）。
+
+- [x] **#29c · 诊断记下 `stop_reason`** —— `turn_diagnostics` 加一列（含 `_add_missing_columns`
+  对老库的迁移），`finish.end_turn` 写入，`summary()` 汇总，`tools/turn_stats.py` 直接能看到分布。
+  **跑真数据发现覆盖太窄**：81 轮里只有 1 条有值 —— 因为大多数轮次是"某节点问了句就结束"，
+  那 5 个显式原因都覆盖不到。补了兜底：没原因时记 `replied`（说了一句）/ `silent`（什么都没说），
+  **`silent` 才是要排查的异常**，现在能直接查表。355 passed；真机分布 `{replied:3, cancelled:2}`。
+  **仍未覆盖**（有意不做）：`consult` / `commit_ask` / `ask_unclear` 的"问完就结束"没有细分原因 ——
+  在那些节点里设 `stop_reason` 会打断片段循环（同一句可能还有下一段），要单独设计。
 
 ### 2026-12-03
 
