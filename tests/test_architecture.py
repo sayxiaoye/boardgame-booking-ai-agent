@@ -104,3 +104,21 @@ def test_config_families_are_self_contained():
     assert thought_tag("咨询助手") == "[THOUGHT][咨询助手]"
     assert REPLY_BOOKING == "[REPLY][预约助手]"
     assert SPEAKER_BOOKING == "预约助手"
+
+
+def test_graph_doc_matches_code():
+    """`docs/graph.mmd` 必须和 `agent_graph/graph.py` 一致。
+
+    手画的图漂过一次（README 漏了 `draft_guard`）。现在图从**编译后的图**导出，
+    改了节点/边却忘了重新生成，这条会红。
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "graph_mermaid", ROOT / "tools" / "graph_mermaid.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    doc = mod.TARGET.read_text(encoding="utf-8").strip()
+    assert doc == mod.render().strip(), "docs/graph.mmd 落后于代码：跑 python tools/graph_mermaid.py"

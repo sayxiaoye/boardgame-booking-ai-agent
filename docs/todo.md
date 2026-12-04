@@ -9,17 +9,51 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **0 项** · 已完成 **43 项** · 最后刷新 2026-12-03
+**状态**：未完成 **5 项** · 已完成 **44 项** · 最后刷新 2026-12-03
 
 ---
 
 ## 待办（按建议顺序）
 
+
+- [ ] **#27 · 消掉 `agents → agent_graph` 的反向依赖** ——
+  `agents/factual/moment.py:16  from agent_graph.parse.time import has_clock_hint`。
+  `parse/` 是纯正则、零 DFS 的文本工具，不该被编排层独占。做法：挪到中性层
+  （候选：顶层 `common/parse/`），或让 `moment.py` 自己实现那 3 行判断。
+  **验收**：`grep -rn "from agent_graph" agents/` 为空；pytest 全绿。
+
+- [ ] **#28 · 给状态加 reducer，节点只返回增量** —— 现在 `State` 是普通 TypedDict，
+  每处写 `pending` / `draft` / `replies` 都手写 `{**state[...], ...}`。串行执行下没炸，
+  但一旦出现并行（`Send`）或同 superstep 两个节点写同一字段，**后写覆盖前写且不报错**。
+  做法：`Annotated[Dict[str, PendingQuestion], merge]` 等，节点返回 `{"pending": {id: pq}}`。
+  **验收**：节点里不再出现 `{**state.get("pending")`；pytest 全绿；评估 27 条全过。
+
+- [ ] **#29 · 控制流旗标收成一个 `phase`** —— `turn` 层 21 个字段里有 10 个布尔开关
+  （`guard_stop` / `asked_stop` / `answer_applied` / `resume_answered` / `cancelled` /
+  `clarify_open` / `touched_booking` / `agreed_summary` / `changed_slots` / …）。
+  它们是"这一回合走到哪了"，不是数据；现在只能靠 `route_next` 的 if 链反推。
+  做法：用 `Command(goto=...)` 或一个 `phase: Literal[...]` 表达；加新流程不再补旗标。
+  **验收**：布尔旗标 ≤ 2 个；`route_next` 只读 `phase`；评估 27 条全过。
+
+- [ ] **#30 · `book` / `consult` 拆成子图** —— 主图 17 节点平铺，域边界看不见。
+  做法：两个子图编译后当节点用，主图剩 3–5 个节点。
+  **收益**：边界成为视觉边界；子图可单独测。**代价**：中等，动 graph.py + 测试。
+
+- [ ] **#32 · `api/user_behavior_analysis.py` 直接 import `agents`** ——
+  绕过了编排层。做法：要么把 `UserBehaviorAgent` 的调用收进 `services/`，
+  要么在文件头明确它是"后台任务入口（不经过对话图）"。
+
 ---
 
 ## 依赖与顺序
 
-（当前没有排期项。新的想法先从"已知边界"或 `docs/judgment-map.md` 里的未立项处开始。）
+```
+#31   #27    小改动，随时做
+#28   #30    动状态契约 / 图结构
+#29           收益最大、成本也最大，排在 #28 之后
+```
+
+建议执行序：**#31 → #27 → #28 → #29 → #30 → #32**
 
 ---
 
@@ -36,6 +70,13 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **#31 · 从代码导出对话图** —— `tools/graph_mermaid.py` 用
+  `compiled.get_graph().draw_mermaid()` 写 `docs/graph.mmd`（17 节点 / 31 条边），
+  `--check` 比对；测试 `test_graph_doc_matches_code` 钉住"提交的图不许落后于代码"。
+  **顺手得到一张真相图**：`commit_lookup` 那条 `lookup → lookup` 的自环、
+  `dispatch` 的三条无标签边（book/consult/chat 因为映射键等于节点名），只有机器画的图才看得见。
+  验证过守卫真的会红：删掉一行 `.mmd` → 测试失败 → 还原 → 通过。
 
 - [x] **复盘更新：`docs/postmortem.md` 新增第 8 节** —— 结构整理阶段（分层 + 清遗留）的复盘：
   8.1 分层判据 / 8.2 修掉的 4 个真 bug / 8.3 迁移遗留 7 处（附证据）/
