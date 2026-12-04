@@ -1,6 +1,6 @@
 # Smart Appointment AI Agent
 
-Smart Appointment AI Agent 是一个面向桌游门店场景的智能预约与咨询系统。项目基于 FastAPI、LangChain、FAISS、SQLite 和多 Agent 协作架构，实现了登录隔离、事实查询、意图识别、RAG 知识问答、主持人档期匹配、预约管理、用户行为分析和回访提醒。
+Smart Appointment AI Agent 是一个面向桌游门店场景的智能预约与咨询系统。基于 FastAPI、LangChain、LangGraph、FAISS 和 SQLite：**一张状态图负责编排**（跨回合追问、路由、状态持久化），**按领域拆开的模块负责具体能力**（事实问答、RAG 咨询、预约规则、行为分析）。实现了登录隔离、事实查询、意图识别、知识问答、主持人档期匹配、预约管理、行为分析和回访提醒。
 
 这个项目把门店前台的高频工作拆开处理：先确认是谁在说话，再判断这句话是在查档期、查游戏、预约，还是问店内知识。预约按游戏、主持类型、人数和时长匹配主持人；自助场次不占档。预约成功后可以带上天气说明，回访提醒则使用该用户自己的称呼、常玩游戏和常约主持人。
 
@@ -15,7 +15,7 @@ Smart Appointment AI Agent 是一个面向桌游门店场景的智能预约与�
 - **账号与隔离**：注册时保存用户名、密码哈希和称呼。聊天、预约和行为分析都绑定当前登录用户，每个用户有独立的对话状态。
 - **事实查询**：在调用分类模型之前，直接回答点名主持人是否有空、当天空档、主持人介绍、游戏人数时长，以及“我的预约”。查完回到待分类，不写入咨询或预约行为。
 - **智能任务分类**：其余输入再区分预约、知识咨询，或不支持的支付、统计和其他问题。已经进入预约或咨询后，后续句子继续走当前流程。
-- **多 Agent 协作**：归类、咨询、预约和用户行为各自处理一类工作。
+- **领域分工**：归类、咨询、预约、行为分析各自是独立的领域模块，由同一张状态图调度；节点只做编排，能力都在模块里。
 - **RAG 知识咨询**：规则、地址、收费等叙述性问题走 FAISS 检索，再由大模型生成回答，支持流式输出。
 - **智能预约管理**：按游戏目录、主持类型、人数、主持人专长和 `host_schedules` 档期匹配。指定主持人没空时推荐相似主持人并等待确认；自助场次直接保存，不占档。
 - **用户行为分析**：预约和咨询记在当前用户名下。回访问候使用注册称呼、常玩游戏、常约主持人，以及 12:00–22:00 内的空闲时间。
@@ -26,47 +26,53 @@ Smart Appointment AI Agent 是一个面向桌游门店场景的智能预约与�
 
 ## 系统架构
 
-项目采用严格的五层架构，核心原则是：**下层不能反向调用上层**。这样可以避免循环依赖，让业务逻辑、数据访问和接口编排保持清晰边界。
+分层方向只有一条：**上面的层可以调下面的层，反过来不行**。
 
 ```text
-Web & Application Layer
-    ↓  app.py, web/：页面、路由入口、系统启动
-API Layer
-    ↓  api/：外部接口、请求编排、响应封装
-Orchestration Layer（LangGraph）
-    ↓  agent_graph/：对话状态、路由、跨回合追问续接
-Domain Layer
-    ↓  agents/<子模块>/：意图理解、事实问答、检索、预约规则、行为分析
-Services Layer
-    ↓  services/：业务逻辑、推荐算法、向量处理
-DB Layer
-    ↓  db/：数据模型、数据库连接、Repository
+Web & Application      app.py、web/            页面、启动、lifespan
+      ↓
+API                    api/                    外部接口、按用户隔离、流式输出
+      ↓
+Orchestration          agent_graph/            状态、路由、跨回合追问续接
+      ↓
+Domain                 agents/<子模块>/         意图理解、事实问答、预约规则、检索
+      ↓
+Services               services/               业务逻辑、向量库、推荐
+      ↓
+DB                     db/                     模型、连接、Repository
 ```
 
-### 调用方向
+`config/` 与 `agents/common/` 是**叶子层**：谁都能依赖它们，它们不依赖任何人。
+里面放什么有明确判据（见 [`docs/layering.md`](./docs/layering.md)）：
 
-- Web 层调用 API 层
-- 聊天入口 `api/chat_handler_graph.py` 调用 `agent_graph`
-- `agent_graph` 的节点调用 `agents/` 与 `services/` 的领域实现
-- Services 层调用 DB 层
+| 东西 | 位置 | 判据 |
+|---|---|---|
+| 枚举 / 中文 / 一对一转换 | `config/host_types.py` | 改一次就不动 |
+| 发言协议（`[REPLY][谁]`） | `config/speakers.py` | 同上 |
+| 成句话（顿号、「，或」） | `agents/common/wording.py` | 随"我们想怎么说"变 |
+| 判断与解析（"这句话算什么"） | `agents/common/` | 随"用户怎么说"变 |
+| 文本形状（时间、时长、中文数字） | `agent_graph/parse/` | 纯正则、无 IO、无模型 |
 
-回访提醒在生成问候时会直接读取主持人档期，这是当前代码里的一处例外。
+已知例外：`agents/factual/moment.py` 复用了 `agent_graph/parse/time.py` 的 `has_clock_hint`，
+这是 domain → orchestration 的反向引用，属于待收拾项（见"后续规划"）。
 
 ## 对话编排（agent_graph）
 
 对话由一张 LangGraph 状态图驱动，节点按**副作用**拆分：纯状态 / 一次 LLM / 读库 / 写库 / 产生追问。
 
 ```text
-START → turn_entry ─┬─(取消)──────────────→ end_turn → END
-                    ├─(接上待答问题)──────→ dispatch
-                    └─(否则) → split → understand → dispatch
+START → turn_entry → draft_guard ─┬─(取消 / 守卫已问过)──→ end_turn → END
+                                  ├─(接上待答问题)──────→ dispatch
+                                  └─(否则) → split → understand → dispatch
 
-dispatch ─┬─ book ───────→ commit_check ─→ commit_ask / commit_lookup / commit_summary / commit_write
-          ├─ consult ────→ dispatch
-          ├─ chat ───────→ dispatch
-          ├─ ask_unclear → dispatch
-          └─ end ────────→ end_turn
+dispatch ─┬─ book ───────→ commit_check ─┬─ commit_ask ──────→ end_turn
+          ├─ consult ────→ dispatch      ├─ commit_lookup ───→ (再判) commit_*
+          ├─ chat ───────→ dispatch      ├─ commit_summary ──→ end_turn
+          ├─ ask_unclear → dispatch      ├─ commit_write ────→ end_turn
+          └─ end ────────→ end_turn      └─ end ─────────────→ end_turn
 ```
+
+一共 17 个节点、一次 `invoke` 跑到 `END`；同一片段循环由 `dispatch` 回到自己完成。
 
 关键设计：
 
@@ -149,9 +155,13 @@ dispatch ─┬─ book ───────→ commit_check ─→ commit_ask 
 
 ## 核心设计思想
 
-### 1. 用任务分类降低系统复杂度
+### 1. 先接答案，再分类
 
-系统并不让一个 Agent 处理所有事情。能查表的问题先直接回答，其余再分给咨询或预约。行为分析不占用聊天里的分类，只使用已经记下的当前用户数据。
+每次追问都会记成一条**待答问题**（`source` / `original_question` / `known` / `missing` / `expected`）。
+下一句进来先尝试归位：接上了就直接回到原业务节点，不再过分类。
+
+这样"用户答的是上一句"这件事有**结构化的记录**，而不是靠模型的记性，
+也不会因为换了一种说法就把上下文丢掉。
 
 ### 2. 能查表的问题不走知识库
 
@@ -161,9 +171,15 @@ dispatch ─┬─ book ───────→ commit_check ─→ commit_ask 
 
 系统会把咨询、预约和偏好记在当前用户名下。回访问候会用到常玩游戏和常约主持人，而不是每次都从零开始介绍。
 
-### 4. 用分层架构保证可维护性
+### 4. 分层不是口号，是有守卫的
 
-Agent 负责智能流程，Service 负责业务逻辑，Repository 负责数据访问。每层只关心自己的职责，减少后期修改时的连锁影响。
+每层只依赖下一层；`config/` 与 `agents/common/` 是叶子层，谁都能用、它们不用别人。
+"什么放哪"有判据表（[`docs/layering.md`](./docs/layering.md)），并且**写成测试**：
+
+- 平级领域不许顶层互相 import
+- 不许重建 `config/constants.py` 这种"什么都能放"的模块
+- 一句文案只能有一个口径（可选清单、追问句都只许定义一次）
+- 文案里不许留未渲染的 `{}`（这个 bug 真发生过，用户看到了 `{host_type_choices()}`）
 
 ### 5. 为真实业务场景预留扩展空间
 
@@ -191,59 +207,73 @@ Agent 负责智能流程，Service 负责业务逻辑，Repository 负责数据�
 ## 项目结构
 
 ```text
-Smart appointment AI agent/
-├── agent_graph/                    # 对话编排（LangGraph StateGraph）
-│   ├── graph.py                     # 节点接线 + checkpointer
-│   ├── state.py                     # 三层状态契约
-│   ├── pending.py                   # 待答问题的生命周期
-│   ├── nlu.py                       # 拆句 / 意图理解 / JSON 容错
-│   ├── ports.py                     # 外部依赖端口 + 工厂
-│   ├── nodes/                       # entry / classify / booking / consult / commit / finish
-│   └── examples/live_chat.py        # 真依赖验证脚本
-├── agents/                         # 领域实现（不含编排）
-│   ├── user_behavior_agent.py       # 用户行为分析 agent
-│   ├── factual/                     # 档期、主持人和游戏的事实问答
-│   ├── consultant/                  # 知识检索、提示词、回答生成
-│   ├── appointment/                 # 预约解析、主持人匹配、消息构建
-│   └── user_behavior/               # 行为记录、偏好管理、模式分析
-├── api/                             # API 编排层
-│   ├── auth.py                      # 注册、登录、退出、当前用户
-│   ├── chat_handler_graph.py        # 按用户隔离的流式聊天（走 agent_graph）
-│   ├── host.py                      # 主持人管理接口
-│   ├── knowledge.py                 # 知识库管理接口
-│   └── user_behavior_analysis.py    # 当前用户的行为分析接口
+├── agent_graph/                     # 对话编排（LangGraph StateGraph）
+│   ├── graph.py                      # 17 个节点接线 + checkpointer（AsyncSqliteSaver）
+│   ├── state.py                      # 三层状态契约：session / draft / turn
+│   ├── pending.py                    # 待答问题：创建、归位、过期
+│   ├── nlu.py                        # 拆句 / 意图理解 / JSON 容错（含 host_type 枚举约束）
+│   ├── ports.py                      # 外部依赖端口 + 生产工厂
+│   ├── clock.py                      # 业务时刻（时区、ISO、展示格式入口）
+│   ├── text.py                       # 回复行拼装（[REPLY][谁] 前缀、分段、去重）
+│   ├── diagnostics.py                # 每轮诊断落库 + 汇总（tools/turn_stats.py 消费）
+│   ├── parse/                        # 纯正则：中文数字、时长、时间形状
+│   ├── nodes/                        # entry / guard / classify / booking / consult / commit / finish
+│   └── examples/live_chat.py         # 真依赖验证脚本
+├── agents/                          # 领域实现（不含编排）
+│   ├── common/                       # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
+│   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻解析
+│   ├── consultant/                   # 知识检索、提示词、回答生成
+│   ├── appointment/                  # 预约解析、主持人匹配、消息构建
+│   ├── user_behavior/                # 行为记录、偏好管理、模式分析
+│   └── user_behavior_agent.py        # 回访与偏好分析的入口
+├── api/                             # API 编排层（按登录用户隔离）
+│   ├── auth.py                       # 注册 / 登录 / 退出
+│   ├── chat_handler_graph.py         # 流式聊天（走 agent_graph，SSE）
+│   ├── host.py                       # 主持人接口
+│   ├── knowledge.py                  # 知识库接口
+│   └── user_behavior_analysis.py     # 当前用户的行为分析与回访
 ├── services/                        # 业务逻辑层
-│   ├── appointment_service.py       # 预约业务逻辑
-│   ├── knowledge_service.py         # 知识库管理
-│   ├── recommendation_service.py    # 推荐逻辑
-│   ├── host_service.py              # 主持人信息管理
-│   ├── game_catalog_service.py      # 游戏目录与校验
-│   ├── text_embedding.py            # Embedding 与向量处理
-│   └── user_behavior_service.py     # 用户行为服务
-├── db/                              # 数据持久化层
-│   ├── models.py                    # SQLAlchemy 模型
-│   ├── db_router.py                 # 数据库路由
-│   ├── local_db.py                  # 本地数据库操作
-│   ├── base/                        # 数据库基础接口
-│   └── repositories/                # Repository 数据访问封装
-├── config/                          # 配置模块
-│   ├── constants.py                 # 常量与枚举
-│   ├── database.py                  # 数据库配置
-│   ├── model_provider.py            # 模型与 Embedding Provider 工厂
-│   ├── session_secret.py            # 登录 cookie 密钥校验
-│   ├── settings.py                  # 应用配置
-│   └── time_config.py               # 北京时间
-├── web/                             # Web 页面层
-│   ├── routes.py                    # 页面路由
-│   ├── templates/                   # HTML 模板
-│   └── static/                      # 静态资源
-├── mcp-server/                      # MCP 外部服务扩展，当前为空目录
-├── data/                            # 数据库与缓存目录
-├── tests/                           # 测试用例
-├── app.py                           # 应用入口
-├── requirements.txt                 # Python 依赖
-├── .env.example                     # 环境变量模板
-└── README.md                        # 项目说明
+│   ├── appointment_service.py        # 预约读写
+│   ├── knowledge_service.py          # 知识库 + 向量检索（MIN_SCORE=0.6）
+│   ├── store_hours.py                # 营业时间（从知识库读，不写死）
+│   ├── host_service.py               # 主持人（含唯一缓存）
+│   ├── game_catalog_service.py       # 游戏目录与校验
+│   ├── recommendation_service.py     # 推荐
+│   ├── text_embedding.py             # Embedding
+│   └── user_behavior_service.py      # 行为统计
+├── db/                              # 持久化层
+│   ├── models.py                     # SQLAlchemy 模型
+│   ├── db_router.py                  # 数据库路由
+│   ├── base/                         # 会话与接口
+│   └── repositories/                 # 各表 Repository
+├── config/                          # 配置与契约（叶子层，零反向依赖）
+│   ├── host_types.py                 # HostType + 中文 + 两个转换函数
+│   ├── speakers.py                   # 发言人、[REPLY][谁] 前缀、协议判断
+│   ├── time_config.py                # 北京时间、机器格式 / 展示格式
+│   ├── fingerprint.py                # 启动指纹（git / 知识篇数 / pid）
+│   ├── model_provider.py             # 模型与 Embedding 工厂
+│   ├── settings.py                   # 应用配置
+│   └── session_secret.py             # 登录 cookie 密钥校验
+├── web/                             # 页面层
+│   ├── routes.py                     # 页面路由
+│   ├── templates/                    # Jinja2 模板
+│   └── static/                       # 静态资源
+├── tools/                           # 运维与评估脚本
+│   ├── eval_conversations.py         # 对话级评估（跑真模型，四态：pass/flaky/fail/known）
+│   ├── eval_pending_answers.py       # 语义判断评估（词表 / LLM / 混合）
+│   ├── turn_stats.py                 # 每轮诊断汇总（检索最佳分、未命中阈值）
+│   └── gen_factual_golden.py         # 事实问答快照生成
+├── tests/                           # 单测 + 冒烟（tests/fixtures 存语料）
+├── docs/                            # 设计文档
+│   ├── layering.md                   # 什么放哪（判据 + 守卫清单）
+│   ├── judgment-map.md               # 语义判断点盘点（哪些接模型、哪些永不接）
+│   ├── postmortem.md                 # 复盘：问题类型、根因、本轮教训
+│   ├── draft-lifecycle.md            # 草稿与 pending 的生命周期
+│   └── reply-style.md                # 文案规范
+├── app.py                           # 应用入口（lifespan 管理 ChatRuntime）
+├── requirements.txt
+├── .env.example
+└── README.md
 ```
 
 ## 快速开始
@@ -308,6 +338,9 @@ EMBEDDING_MODEL=your_embedding_model_name_here
 OPENWEATHER_API_KEY=
 
 SESSION_SECRET=replace_with_a_long_random_string
+
+# /health 要不要暴露 git hash / pid。生产设 0，只回 {"ok": true}
+# EXPOSE_FINGERPRINT=0
 ```
 
 数据库默认使用 `sqlite:///data/smart_appointment.db`。需要换路径时设置 `DATABASE_URL`。
@@ -322,10 +355,17 @@ SESSION_SECRET=replace_with_a_long_random_string
 ### 4. 启动服务
 
 ```bash
-python -m uvicorn app:app --host 127.0.0.1 --port 8001 --reload
+python -m uvicorn app:app --host 127.0.0.1 --port 8001
 ```
 
 直接运行 `python app.py` 也会监听 `127.0.0.1:8001`。端口被占用时，把命令里的端口改成其他值。
+
+> **Windows 上别加 `--reload`。** 改 `.py` 会重启 worker，撞上重启窗口会打断在途对话（前端表现为白气泡）；
+> 更麻烦的是它偶尔会进入半死状态：端口仍 `LISTENING`，但所有请求超时，只能重启进程。
+> 需要热重载时，用 `--reload` 只跑前端调试，别在真机验证时用。
+>
+> 启动后看 `GET /health`：会打印进程的 git 版本、知识库篇数、是否带 `--reload`。
+> 生产环境用 `EXPOSE_FINGERPRINT=0` 关掉它（只回 `{"ok": true}`）。
 
 启动后可以访问：
 
@@ -335,21 +375,42 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8001 --reload
 - API 文档：http://127.0.0.1:8001/docs
 - ReDoc 文档：http://127.0.0.1:8001/redoc
 
-## 测试
+## 测试与评估
 
-运行全部测试：
+三层，各管一件事：
 
 ```bash
+# 1) 单元 / 契约测试（默认跳过冒烟）
 pytest
+
+# 2) 端到端冒烟：真模型 + 真库 + 真图
+pytest -m smoke
+
+# 3) 对话级评估：27 条多轮用例，每条跑 N 遍，允许偶发（flaky）单独列出
+.venv/Scripts/python.exe tools/eval_conversations.py --runs 2
 ```
 
-运行单个测试文件：
+当前基线：
+
+| 项 | 数量 | 说明 |
+|---|---|---|
+| `pytest` | **348 passed / 19 deselected** | 含分层、协议、文案、单复数等守卫 |
+| `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
+| 对话级评估 | **27 条 × 2 遍全过** | 断言最终状态 + 轨迹（同一问题最多问几次） |
+
+评估的判定分四态：`pass` / `flaky` / `fail` / `known`（已记录缺陷，通过反而要报喜）。
+没全过的用例会连同**实际回复**追加到 `data/eval_failures.jsonl` —— 终端里的细节滚过去就没了，
+而 flaky 只能事后看。
+
+其余诊断工具：
 
 ```bash
-pytest tests/test_agent_graph.py
+python tools/turn_stats.py              # 每轮诊断汇总（检索最佳分、未命中阈值、缺参）
+python tools/eval_pending_answers.py    # 语义判断：词表 / 纯 LLM / 混合 的准确率对比
 ```
 
-当前基线：**62 passed / 0 failed**。
+每轮对话的走向（走了哪条路、检索最高分、命中几篇）落在 `turn_diagnostics` 表里，
+`/health` 能看到当前进程的知识库篇数与代码版本。
 
 ## 主要页面
 
@@ -372,7 +433,8 @@ pytest tests/test_agent_graph.py
 
 - 让编排层暴露事件流，前端可以按节点展示处理进度。
 - 补上定时推荐任务里的实际生成逻辑，并让回访可以主动送到用户。
-- 把预约、推荐、咨询之间的上下文记忆保存下来。当前每个用户的对话状态只放在进程内存中，重启后槽位会清空。
+- 把预约、推荐、咨询之间的上下文记忆进一步合并。对话状态已经持久化在 `data/checkpoints.db`
+  （按 `thread_id` 分会话），进程重启后 pending 还在 —— 有测试钉住这条。
 
 ### 生产化能力
 
@@ -381,6 +443,7 @@ pytest tests/test_agent_graph.py
 - 增加更完整的异常处理和边界场景覆盖。
 - 优化向量检索性能、缓存策略和响应速度。
 - 支持 Docker 部署、云数据库和更标准的日志监控。
+- 消除 `agents/factual/moment.py` → `agent_graph/parse/` 的反向依赖（把纯文本工具挪到中性层）。
 
 ## 项目价值
 
