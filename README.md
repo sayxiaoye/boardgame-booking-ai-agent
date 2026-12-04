@@ -73,7 +73,9 @@ dispatch ─┬─ book ───────→ commit_check ─┬─ commit_a
           └─ end ────────→ end_turn      └─ end ─────────────→ end_turn
 ```
 
-一共 17 个节点、一次 `invoke` 跑到 `END`；同一片段循环由 `dispatch` 回到自己完成。
+一共 11 个节点、一次 `invoke` 跑到 `END`；同一片段循环由 `dispatch` 回到自己完成。
+**提交阶段是一块子图**（`commit`）：`commit_check` 分叉到 ask / lookup / summary / write，
+其中 lookup 查不到人会回到 check 再查一次。子图和主图共用 `State`、共用 checkpointer。
 
 关键设计：
 
@@ -82,7 +84,8 @@ dispatch ─┬─ book ───────→ commit_check ─┬─ commit_a
 - **跨回合不用 interrupt。** 一次调用跑到 `END` 就结束，下次从 `START` 进，状态由 checkpointer 按 `thread_id` 恢复。
 - **只有一个写库点。** `commit_write`，其余节点都不写数据库。
 
-上图对应的机器可读版本是 [`docs/graph.mmd`](./docs/graph.mmd)，由 `tools/graph_mermaid.py`
+上图对应的机器可读版本是 [`docs/graph.mmd`](./docs/graph.mmd)（主图）和
+[`docs/graph_commit.mmd`](./docs/graph_commit.mmd)（提交子图内部），由 `tools/graph_mermaid.py`
 从 `graph.py` 直接导出（`--check` 比对；测试 `test_graph_doc_matches_code` 钉住它不许落后于代码）。
 
 更细的设计见 [`agent_graph/README.md`](./agent_graph/README.md) 与 [`docs/agent-graph-migration.md`](./docs/agent-graph-migration.md)。

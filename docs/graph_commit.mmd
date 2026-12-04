@@ -1,0 +1,29 @@
+%% 由 tools/graph_mermaid.py 从 agent_graph/ 生成，不要手改。
+%% 重新生成：python tools/graph_mermaid.py
+
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	commit_check(commit_check)
+	commit_ask(commit_ask)
+	commit_lookup(commit_lookup)
+	commit_summary(commit_summary)
+	commit_write(commit_write)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> commit_check;
+	commit_ask --> __end__;
+	commit_summary --> __end__;
+	commit_write --> __end__;
+	commit_check -. &nbsp;ask&nbsp; .-> commit_ask;
+	commit_check -. &nbsp;lookup&nbsp; .-> commit_lookup;
+	commit_check -. &nbsp;summary&nbsp; .-> commit_summary;
+	commit_check -. &nbsp;write&nbsp; .-> commit_write;
+	commit_check -. &nbsp;end&nbsp; .-> __end__;
+	commit_lookup -. &nbsp;ask&nbsp; .-> commit_ask;
+	commit_lookup -. &nbsp;summary&nbsp; .-> commit_summary;
+	commit_lookup -. &nbsp;write&nbsp; .-> commit_write;
+	commit_lookup -. &nbsp;end&nbsp; .-> __end__;
+	commit_lookup -. &nbsp;lookup&nbsp; .-> commit_lookup;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+

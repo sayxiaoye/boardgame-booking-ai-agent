@@ -107,7 +107,7 @@ def test_config_families_are_self_contained():
 
 
 def test_graph_doc_matches_code():
-    """`docs/graph.mmd` 必须和 `agent_graph/graph.py` 一致。
+    """`docs/graph*.mmd` 必须和代码一致（主图 + 提交子图两张）。
 
     手画的图漂过一次（README 漏了 `draft_guard`）。现在图从**编译后的图**导出，
     改了节点/边却忘了重新生成，这条会红。
@@ -120,8 +120,11 @@ def test_graph_doc_matches_code():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    doc = mod.TARGET.read_text(encoding="utf-8").strip()
-    assert doc == mod.render().strip(), "docs/graph.mmd 落后于代码：跑 python tools/graph_mermaid.py"
+    for path, factory in mod.targets():
+        assert path.exists(), f"{path.name} 不存在：跑 python tools/graph_mermaid.py"
+        assert path.read_text(encoding="utf-8").strip() == mod.render(factory).strip(), (
+            f"{path.name} 落后于代码：跑 python tools/graph_mermaid.py"
+        )
 
 
 def test_agents_never_import_the_orchestration_layer():

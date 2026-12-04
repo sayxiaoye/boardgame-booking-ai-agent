@@ -9,16 +9,12 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **49 项** · 最后刷新 2026-12-04
+**状态**：未完成 **0 项** · 已完成 **50 项** · 最后刷新 2026-12-04
 
 ---
 
 ## 待办（按建议顺序）
 
-
-- [ ] **#30 · `book` / `consult` 拆成子图** —— 主图 17 节点平铺，域边界看不见。
-  做法：两个子图编译后当节点用，主图剩 3–5 个节点。
-  **收益**：边界成为视觉边界；子图可单独测。**代价**：中等，动 graph.py + 测试。
 
 ---
 
@@ -32,6 +28,9 @@
 
 ## 已知边界（判断过不做，不是忘了）
 
+- **预约成功文案里是机器时间**：`已为您预约《卡卡颂》…2026-12-05 15:00`。
+  事实层早就改成 `format_display`（"明天 15:00"），但 `message_builder` 的成功消息还在用
+  `YYYY-MM-DD HH:MM`。同一天里两种时间写法并存，属于同一类问题的遗漏点。
 - **#29b 把 `clarify_open` / `changed_slots` / `agreed_summary` 收进 `booking`：判断过不做。**
   生命周期不匹配 —— `booking` 是**会话级**（`RESET` 不清），这三个旗标是**回合级**。
   一旦收进去，`agreed_summary` 不再每回合清零，而 `commit_check` 的判断是
@@ -75,6 +74,17 @@
   **`silent` 才是要排查的异常**，现在能直接查表。355 passed；真机分布 `{replied:3, cancelled:2}`。
   **仍未覆盖**（有意不做）：`consult` / `commit_ask` / `ask_unclear` 的"问完就结束"没有细分原因 ——
   在那些节点里设 `stop_reason` 会打断片段循环（同一句可能还有下一段），要单独设计。
+
+- [x] **#30 · 提交阶段拆成子图** —— `agent_graph/commit_graph.py`：`commit_check` +
+  `commit_ask` / `commit_lookup` / `commit_summary` / `commit_write` 装成子图，
+  `lookup → check` 的回环留在子图内。
+  **主图 17 节点 / 31 边 → 11 节点 / 19 边**；`docs/graph.mmd` 上"提交"是一个方块，
+  子图内部另出 `docs/graph_commit.mmd`（7 节点 / 14 边，含自环），两张图都被
+  `test_graph_doc_matches_code` 钉住。
+  **为什么 `book` 不一起装**：主图有两条路进入（`dispatch --book-->` 与 `dispatch --commit-->`），
+  后者不该再跑 `book`；包进来就得把 `route_next` 的判断抄第二遍。
+  因此 #29b（三个旗标收进 booking）**仍然不做** —— 边界没有跨过 `book`。
+  355 passed；真机「预约卡卡颂…自助」→「确认」→ 落单成功 + 天气；评估 27 条见下。
 
 ### 2026-12-03
 

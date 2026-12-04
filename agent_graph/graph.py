@@ -13,6 +13,7 @@ from typing import Any, Optional
 
 from langgraph.graph import END, START, StateGraph
 
+from agent_graph.commit_graph import build_commit_graph
 from agent_graph.nodes import make_all_nodes
 from agent_graph.state import State
 
@@ -80,14 +81,12 @@ def build_app(deps, checkpointer: Optional[Any] = None):
         "book",
         "consult",
         "chat",
-        "commit_check",
-        "commit_ask",
-        "commit_lookup",
-        "commit_summary",
-        "commit_write",
         "end_turn",
     ):
         g.add_node(name, nodes[name])
+
+    # 提交阶段（check / ask / lookup / summary / write + 回环）装成一个子图
+    g.add_node("commit", build_commit_graph(nodes))
 
     g.add_edge(START, "turn_entry")
 
@@ -113,7 +112,7 @@ def build_app(deps, checkpointer: Optional[Any] = None):
             "consult": "consult",
             "chat": "chat",
             "unclear": "ask_unclear",
-            "commit": "commit_check",
+            "commit": "commit",
             "end_turn": "end_turn",
         },
     )
@@ -121,20 +120,8 @@ def build_app(deps, checkpointer: Optional[Any] = None):
     for name in ("consult", "chat", "ask_unclear"):
         g.add_edge(name, "dispatch")
 
-    g.add_edge("book", "commit_check")
-
-    commit_map = {
-        "ask": "commit_ask",
-        "lookup": "commit_lookup",
-        "write": "commit_write",
-        "summary": "commit_summary",
-        "end": "end_turn",
-    }
-    g.add_conditional_edges("commit_check", nodes["route_commit"], commit_map)
-    g.add_conditional_edges("commit_lookup", nodes["route_commit"], commit_map)
-
-    for name in ("commit_ask", "commit_summary", "commit_write"):
-        g.add_edge(name, "end_turn")
+    g.add_edge("book", "commit")
+    g.add_edge("commit", "end_turn")
 
     g.add_edge("end_turn", END)
 

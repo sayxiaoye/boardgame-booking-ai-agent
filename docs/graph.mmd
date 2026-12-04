@@ -1,11 +1,6 @@
-%% 由 tools/graph_mermaid.py 从 agent_graph/graph.py 生成，不要手改。
+%% 由 tools/graph_mermaid.py 从 agent_graph/ 生成，不要手改。
 %% 重新生成：python tools/graph_mermaid.py
 
----
-config:
-  flowchart:
-    curve: linear
----
 graph TD;
 	__start__([<p>__start__</p>]):::first
 	turn_entry(turn_entry)
@@ -17,20 +12,14 @@ graph TD;
 	book(book)
 	consult(consult)
 	chat(chat)
-	commit_check(commit_check)
-	commit_ask(commit_ask)
-	commit_lookup(commit_lookup)
-	commit_summary(commit_summary)
-	commit_write(commit_write)
 	end_turn(end_turn)
+	commit(commit)
 	__end__([<p>__end__</p>]):::last
 	__start__ --> turn_entry;
 	ask_unclear --> dispatch;
-	book --> commit_check;
+	book --> commit;
 	chat --> dispatch;
-	commit_ask --> end_turn;
-	commit_summary --> end_turn;
-	commit_write --> end_turn;
+	commit --> end_turn;
 	consult --> dispatch;
 	end_turn --> __end__;
 	split --> understand;
@@ -43,18 +32,8 @@ graph TD;
 	dispatch -.-> consult;
 	dispatch -.-> chat;
 	dispatch -. &nbsp;unclear&nbsp; .-> ask_unclear;
-	dispatch -. &nbsp;commit&nbsp; .-> commit_check;
+	dispatch -.-> commit;
 	dispatch -.-> end_turn;
-	commit_check -. &nbsp;ask&nbsp; .-> commit_ask;
-	commit_check -. &nbsp;lookup&nbsp; .-> commit_lookup;
-	commit_check -. &nbsp;write&nbsp; .-> commit_write;
-	commit_check -. &nbsp;summary&nbsp; .-> commit_summary;
-	commit_check -. &nbsp;end&nbsp; .-> end_turn;
-	commit_lookup -. &nbsp;ask&nbsp; .-> commit_ask;
-	commit_lookup -. &nbsp;write&nbsp; .-> commit_write;
-	commit_lookup -. &nbsp;summary&nbsp; .-> commit_summary;
-	commit_lookup -. &nbsp;end&nbsp; .-> end_turn;
-	commit_lookup -. &nbsp;lookup&nbsp; .-> commit_lookup;
 	classDef default fill:#f2f0ff,line-height:1.2
 	classDef first fill-opacity:0
 	classDef last fill:#bfb6fc
