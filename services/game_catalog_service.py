@@ -1,7 +1,6 @@
 from typing import Dict, Any, List, Optional, Tuple
 from db.db_router import DatabaseRouter
-from config.constants import HOST_TYPE_LABELS, HostType
-from config.host_labels import join_host_type_labels
+from config.host_types import HOST_TYPE_LABELS, HostType, join_host_type_labels
 import logging
 
 logger = logging.getLogger(__name__)

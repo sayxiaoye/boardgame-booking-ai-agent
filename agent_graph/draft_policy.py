@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
 from agents.common.values import is_known
-from config.host_labels import host_type_label
+from config.host_types import host_type_label
 from agent_graph.clock import parse_iso
 from config.time_config import time_config
 

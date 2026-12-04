@@ -2,7 +2,7 @@
 
 和另外两个家分清楚：
 
-    config/constants.py     枚举、标签、发言人 —— **配置**，定一次就不动
+    config/host_types.py    枚举、中文、两者的转换 —— **配置**，定一次就不动
     agents/common/text_rules.py   这是不是某类问题 —— **判断**，会随用户说法长
     agents/common/values.py（本文件）   一句话里的值是什么 —— **转换**
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from config.constants import HOST_TYPE_LABELS, HostType
+from config.host_types import HOST_TYPE_LABELS, HostType
 
 # 同义词 → 枚举。**只做精确匹配**（见 normalize_host_type 的说明）：
 # 别的表是"枚举 + 规范标签"，这里是用户/模型可能原样吐出来的其它写法。

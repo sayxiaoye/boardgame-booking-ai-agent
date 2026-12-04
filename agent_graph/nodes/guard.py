@@ -19,7 +19,7 @@ from agent_graph import draft_policy as policy
 from agent_graph.clock import now_iso, parse_iso
 from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
-from config.constants import SPEAKER_BOOKING
+from config.speakers import SPEAKER_BOOKING
 from agent_graph.text import line, push
 from config.time_config import time_config
 

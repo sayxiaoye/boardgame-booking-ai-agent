@@ -7,7 +7,7 @@
 from typing import Dict, Any, AsyncGenerator
 from langchain_core.language_models.chat_models import BaseChatModel
 from .prompt_builder import PromptBuilder
-from config.constants import REPLY_CONSULT, THOUGHT_CONSULT
+from config.speakers import REPLY_CONSULT, THOUGHT_CONSULT
 
 
 class ResponseGenerator:

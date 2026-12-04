@@ -19,8 +19,8 @@ from agents.factual.wording import ASK_HOST, ASK_TIME, UNKNOWN_GAME, UNKNOWN_HOS
 from agents.factual.intent import classify_utterance, existence_focus
 from agents.factual.moment import parse_moment  # noqa: F401  (调用方从这里取)
 from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
-from config.constants import REPLY_BOOKING
-from config.host_labels import join_host_type_labels
+from config.speakers import REPLY_BOOKING
+from config.host_types import join_host_type_labels
 from config.time_config import time_config
 
 

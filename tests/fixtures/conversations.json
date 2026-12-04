@@ -22,16 +22,28 @@
       "given": {
         "_age_minutes": 45,
         "draft": {
-          "game": "血染钟楼", "player_count": 6,
-          "start_time": "2026-12-04 13:00", "duration": "90分钟"
+          "game": "血染钟楼",
+          "player_count": 6,
+          "start_time": "2026-12-04 13:00",
+          "duration": "90分钟"
         }
       },
-      "said": ["随便说点什么", "放弃"],
+      "said": [
+        "随便说点什么",
+        "放弃"
+      ],
       "expect": {
         "draft_empty": true,
         "pending_empty": true,
-        "max_asks": {"还要接着这单吗": 1},
-        "replies_any": [[], ["重新开一单"]]
+        "max_asks": {
+          "还要接着这单吗": 1
+        },
+        "replies_any": [
+          [],
+          [
+            "重新开一单"
+          ]
+        ]
       }
     },
     {
@@ -39,14 +51,22 @@
       "given": {
         "_age_minutes": 45,
         "draft": {
-          "game": "血染钟楼", "player_count": 6,
-          "start_time": "2026-12-04 13:00", "duration": "90分钟"
+          "game": "血染钟楼",
+          "player_count": 6,
+          "start_time": "2026-12-04 13:00",
+          "duration": "90分钟"
         }
       },
-      "said": ["你们几点开门"],
+      "said": [
+        "你们几点开门"
+      ],
       "expect": {
-        "max_asks": {"还要接着这单吗": 1},
-        "draft_has": {"game": "血染钟楼"}
+        "max_asks": {
+          "还要接着这单吗": 1
+        },
+        "draft_has": {
+          "game": "血染钟楼"
+        }
       }
     },
     {
@@ -54,185 +74,356 @@
       "given": {
         "_age_minutes": 45,
         "draft": {
-          "game": "血染钟楼", "player_count": 6,
-          "start_time": "2026-12-04 13:00", "duration": "90分钟"
+          "game": "血染钟楼",
+          "player_count": 6,
+          "start_time": "2026-12-04 13:00",
+          "duration": "90分钟"
         }
       },
-      "said": ["随便说点什么", "继续"],
+      "said": [
+        "随便说点什么",
+        "继续"
+      ],
       "expect": {
-        "draft_has": {"game": "血染钟楼", "player_count": 6},
+        "draft_has": {
+          "game": "血染钟楼",
+          "player_count": 6
+        },
         "pending_empty": true,
-        "max_asks": {"还要接着这单吗": 1},
-        "replies_any": [[], []]
+        "max_asks": {
+          "还要接着这单吗": 1
+        },
+        "replies_any": [
+          [],
+          []
+        ]
       }
     },
     {
       "name": "含糊时间不写进草稿",
-      "said": ["预约血染钟楼，6个人，今天明天都行"],
+      "said": [
+        "预约血染钟楼，6个人，今天明天都行"
+      ],
       "expect": {
-        "draft_lacks": ["start_time"],
-        "replies_any": [["哪一天", "大概几点开局"]]
+        "draft_lacks": [
+          "start_time"
+        ],
+        "replies_any": [
+          [
+            "哪一天",
+            "大概几点开局"
+          ]
+        ]
       }
     },
     {
       "name": "首轮含糊时间不写脏数据",
-      "said": ["今天、明天都行"],
+      "said": [
+        "今天、明天都行"
+      ],
       "expect": {
-        "draft_lacks": ["start_time"]
+        "draft_lacks": [
+          "start_time"
+        ]
       }
     },
     {
       "name": "有血染吗",
-      "said": ["有血染吗"],
+      "said": [
+        "有血染吗"
+      ],
       "expect": {
-        "replies_all": ["《血染钟楼》"],
-        "replies_none": ["没有找到", "请问要查哪一天"]
+        "replies_all": [
+          "《血染钟楼》"
+        ],
+        "replies_none": [
+          "没有找到",
+          "请问要查哪一天"
+        ]
       }
     },
     {
       "name": "阿瓦隆怎么玩",
-      "said": ["阿瓦隆怎么玩"],
+      "said": [
+        "阿瓦隆怎么玩"
+      ],
       "expect": {
-        "replies_any": [["阿瓦隆", "阵营", "梅林", "身份", "队长"]],
-        "replies_none": ["没有相关资料", "请问要查哪一天"]
+        "replies_any": [
+          [
+            "阿瓦隆",
+            "阵营",
+            "梅林",
+            "身份",
+            "队长"
+          ]
+        ],
+        "replies_none": [
+          "没有相关资料",
+          "请问要查哪一天"
+        ]
       }
     },
     {
       "name": "适合新手吗不是存在性",
-      "said": ["璀璨宝石适合新手吗"],
+      "said": [
+        "璀璨宝石适合新手吗"
+      ],
       "expect": {
-        "replies_none": ["有，《璀璨宝石》", "请问要查哪一天"]
+        "replies_none": [
+          "有，《璀璨宝石》",
+          "请问要查哪一天"
+        ]
       }
     },
     {
       "name": "有攻略吗不是存在性",
-      "said": ["血染钟楼有攻略吗"],
+      "said": [
+        "血染钟楼有攻略吗"
+      ],
       "expect": {
-        "replies_none": ["有，《血染钟楼》", "请问要查哪一天"]
+        "replies_none": [
+          "有，《血染钟楼》",
+          "请问要查哪一天"
+        ]
       }
     },
     {
       "name": "谁有空缺时间要追问",
-      "said": ["谁有空"],
+      "said": [
+        "谁有空"
+      ],
       "expect": {
-        "replies_all": ["哪一天"],
-        "replies_none": ["2026-"]
+        "replies_all": [
+          "哪一天"
+        ],
+        "replies_none": [
+          "2026-"
+        ]
       }
     },
     {
       "name": "具体查询不吐机器时间",
-      "said": ["陈屿明天下午3点有空吗"],
+      "said": [
+        "陈屿明天下午3点有空吗"
+      ],
       "expect": {
-        "replies_any": [["陈屿", "哪一天"]],
-        "replies_none": ["2026-"]
+        "replies_any": [
+          [
+            "陈屿",
+            "哪一天"
+          ]
+        ],
+        "replies_none": [
+          "2026-"
+        ]
       }
     },
     {
       "name": "换游戏保留点名主持",
-      "given": {"draft": {"game": "卡卡颂", "host_name": "陈屿", "player_count": 4}},
-      "said": ["换成血染钟楼"],
+      "given": {
+        "draft": {
+          "game": "卡卡颂",
+          "host_name": "陈屿",
+          "player_count": 4
+        }
+      },
+      "said": [
+        "换成血染钟楼"
+      ],
       "expect": {
-        "draft_has": {"game": "血染钟楼"},
-        "replies_none": ["陈屿明天没空"]
+        "draft_has": {
+          "game": "血染钟楼"
+        },
+        "replies_none": [
+          "陈屿明天没空"
+        ]
       }
     },
     {
       "name": "人数超限不落单",
-      "said": ["预约卡卡颂，8个人，90分钟，明天下午3点"],
+      "said": [
+        "预约卡卡颂，8个人，90分钟，明天下午3点"
+      ],
       "expect": {
-        "replies_none": ["预约成功", "已为您预约"]
+        "replies_none": [
+          "预约成功",
+          "已为您预约"
+        ]
       }
     },
     {
       "name": "听不清有兜底",
-      "said": ["嗯……那个"],
+      "said": [
+        "嗯……那个"
+      ],
       "expect": {
-        "replies_any": [["没太听清", "请问", "没听懂", "哪一天", "几点"]]
+        "replies_any": [
+          [
+            "没太听清",
+            "请问",
+            "没听懂",
+            "哪一天",
+            "几点"
+          ]
+        ]
       }
     },
     {
       "name": "口语时长归一",
-      "said": ["预约卡卡颂，4个人，明天下午3点，一个半小时"],
+      "said": [
+        "预约卡卡颂，4个人，明天下午3点，一个半小时"
+      ],
       "expect": {
-        "draft_has": {"duration": "90分钟"}
+        "draft_has": {
+          "duration": "90分钟"
+        }
       }
     },
     {
       "name": "口语时长-三个半小时",
-      "said": ["预约卡卡颂，4个人，明天下午3点，三个半小时"],
+      "said": [
+        "预约卡卡颂，4个人，明天下午3点，三个半小时"
+      ],
       "expect": {
-        "draft_has": {"duration": "210分钟"}
+        "draft_has": {
+          "duration": "210分钟"
+        }
       }
     },
     {
       "name": "主持类型-全称被抽到",
-      "said": ["预约血染钟楼，8个人，明天下午3点，专业主持人"],
+      "said": [
+        "预约血染钟楼，8个人，明天下午3点，专业主持人"
+      ],
       "expect": {
-        "draft_has": {"host_type": "pro_host"}
+        "draft_has": {
+          "host_type": "pro_host"
+        }
       }
     },
     {
       "name": "主持类型-自助",
-      "said": ["预约卡卡颂，4个人，明天下午3点，自助"],
+      "said": [
+        "预约卡卡颂，4个人，明天下午3点，自助"
+      ],
       "expect": {
-        "draft_has": {"host_type": "self_play"}
+        "draft_has": {
+          "host_type": "self_play"
+        }
       }
     },
     {
       "name": "主持类型-店员带玩",
-      "said": ["预约卡卡颂，4个人，明天下午3点，店员带玩"],
+      "said": [
+        "预约卡卡颂，4个人，明天下午3点，店员带玩"
+      ],
       "expect": {
-        "draft_has": {"host_type": "staff_guide"}
+        "draft_has": {
+          "host_type": "staff_guide"
+        }
       }
     },
     {
       "name": "人数-口头五个人",
-      "said": ["预约卡卡颂", "五个人"],
+      "said": [
+        "预约卡卡颂",
+        "五个人"
+      ],
       "expect": {
-        "draft_has": {"player_count": 5}
+        "draft_has": {
+          "player_count": 5
+        }
       }
     },
     {
       "name": "人数-十一个人不能读成1",
-      "said": ["预约卡卡颂", "我们十一个人"],
+      "said": [
+        "预约卡卡颂",
+        "我们十一个人"
+      ],
       "expect": {
-        "draft_has": {"player_count": 11}
+        "draft_has": {
+          "player_count": 11
+        }
       }
     },
     {
       "name": "咨询之后还能回到预约",
-      "said": ["阿瓦隆怎么玩", "预约阿瓦隆，5个人，明天下午4点，60分钟"],
+      "said": [
+        "阿瓦隆怎么玩",
+        "预约阿瓦隆，5个人，明天下午4点，60分钟"
+      ],
       "expect": {
-        "draft_has": {"game": "阿瓦隆", "player_count": 5}
+        "draft_has": {
+          "game": "阿瓦隆",
+          "player_count": 5
+        }
       }
     },
     {
       "name": "两个游戏一起问",
-      "said": ["有血染、阿瓦隆吗"],
+      "said": [
+        "有血染、阿瓦隆吗"
+      ],
       "expect": {
-        "replies_all": ["血染", "阿瓦隆"]
+        "replies_all": [
+          "血染",
+          "阿瓦隆"
+        ]
       }
     },
     {
       "name": "存在性问后半句那款",
-      "said": ["血染钟楼有阿瓦隆吗"],
+      "said": [
+        "血染钟楼有阿瓦隆吗"
+      ],
       "expect": {
-        "replies_all": ["阿瓦隆"],
-        "replies_none": ["《血染钟楼》"]
+        "replies_all": [
+          "阿瓦隆"
+        ],
+        "replies_none": [
+          "《血染钟楼》"
+        ]
       }
     },
     {
       "name": "两款一起问都答",
-      "said": ["有阿瓦隆和血染吗"],
+      "said": [
+        "有阿瓦隆和血染吗"
+      ],
       "expect": {
-        "replies_all": ["阿瓦隆", "血染"]
+        "replies_all": [
+          "阿瓦隆",
+          "血染"
+        ]
       }
     },
     {
       "name": "否定语境",
-      "said": ["不要血染"],
+      "said": [
+        "不要血染"
+      ],
       "expect": {
-        "replies_none": ["《血染钟楼》"]
+        "replies_none": [
+          "《血染钟楼》"
+        ]
+      }
+    },
+    {
+      "name": "查自己的预约（没有单时如实说）",
+      "said": [
+        "我的预约到哪了"
+      ],
+      "expect": {
+        "replies_any": [
+          [
+            "没有进行中的预约",
+            "没有预约"
+          ]
+        ],
+        "replies_none": [
+          "《"
+        ]
       }
     }
   ]

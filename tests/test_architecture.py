@@ -56,57 +56,51 @@ def test_status_question_is_shared_not_owned():
 def test_config_holds_configuration_not_understanding():
     """`config` 只放"定一次就不动"的东西；"用户这么说算什么"住在 `agents/common/`。
 
-    以前 `normalize_host_type` / `parse_player_count` 都在 `config/constants.py`，
+    以前 `normalize_host_type` / `parse_player_count` / `is_known` 都在 `config/constants.py`，
     而 config 被所有层 import（web、db、tests 都在读）—— 改一次词表，diff 落在
     所有人都在看的那个文件里。现在按职责分：
 
-        config/constants.py            枚举、标签、发言人、`is_known`（数据契约）
-        agents/common/text_rules.py    这是不是某类问题
-        agents/common/values.py        一句话里的值是什么
+        config/host_types.py       枚举、中文、两者的转换（一个家族一个文件）
+        config/speakers.py         发言人名字与 [REPLY][谁] 前缀
+        agents/common/text_rules.py 这是不是某类问题
+        agents/common/values.py    一句话里的值是什么 + 值有没有效
+        agents/common/wording.py   成句的文案
     """
-    import config.constants as config
+    import config.host_types as host_types
 
-    assert not hasattr(config, "normalize_host_type"), "主持类型归一该在 agents/common/values.py"
-    assert not hasattr(config, "parse_player_count"), "人数解析该在 agents/common/values.py"
-    assert not hasattr(config, "is_known"), "is_known 是判断，该在 agents/common/values.py"
+    for moved in ("normalize_host_type", "parse_player_count", "is_known", "reply_tag"):
+        assert not hasattr(host_types, moved), f"{moved} 不该在 config/host_types.py"
 
     from agents.common.values import is_known, normalize_host_type, parse_player_count
 
     assert normalize_host_type("专业主持人") == "pro_host"
     assert parse_player_count("6") == 6
     assert parse_player_count("五个人") is None   # 中文交给 NLU，这层不猜
+    assert is_known("陈屿") is True
 
 
-def test_constants_is_pure_data():
-    """`config/constants.py` 里**一个 def 都不许有**。
+def test_config_has_no_catch_all_module():
+    """`config/constants.py` 不许再出现 —— 那是个吸杂物的名字。
 
-    文件名就叫 constants。它曾经同时装着 `host_type_label` / `reply_tag` / `is_known`，
-    于是每次都要解释"为什么这几个 def 能留" —— 白名单永远维护不完。
-    现在是一条不需要解释的规则：要行为就去 host_labels.py / speakers.py。
-
-    （`REPLY_BOOKING = reply_tag(...)` 是赋值调用，不是 def，允许。）
+    它曾经同时装着：`normalize_host_type`、`parse_player_count`、`is_known`、
+    `reply_tag`、`host_type_label` —— 每一次都是"不知道放哪，就放 constants 吧"。
+    现在按家族分文件：host_types / speakers / time_config / fingerprint / model_provider。
     """
-    import ast
-
-    source = (ROOT / "config" / "constants.py").read_text(encoding="utf-8")
-    defined = [
-        node.name
-        for node in ast.parse(source).body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-    ]
-    assert not defined, (
-        f"config/constants.py 出现了 {defined}："
-        "值到中文去 config/host_labels.py，发言前缀去 config/speakers.py，"
-        "判断去 agents/common/values.py，成句文案去 agents/common/wording.py"
+    assert not (ROOT / "config" / "constants.py").exists(), (
+        "config/ 按家族分文件；别再建 constants.py 这类通用名"
     )
 
 
-def test_config_accessors_live_in_their_own_files():
-    """访问器各有各的家，别又塞回 constants。"""
-    from config.host_labels import host_type_label, join_host_type_labels
-    from config.speakers import reply_tag, thought_tag
+def test_config_families_are_self_contained():
+    """一个家族一个文件：主持类型（枚举+中文+转换）、发言协议（名字+前缀）。"""
+    from config.host_types import HostType, host_type_label, join_host_type_labels
+    from config.speakers import REPLY_BOOKING, SPEAKER_BOOKING, reply_tag, thought_tag
 
     assert host_type_label("pro_host") == "专业主持人"
     assert join_host_type_labels(["pro_host", "kids_host"]) == "专业主持人、少儿向主持"
+    assert list(HostType) and HostType.PRO_HOST.value == "pro_host"
+
     assert reply_tag("预约助手") == "[REPLY][预约助手]"
     assert thought_tag("咨询助手") == "[THOUGHT][咨询助手]"
+    assert REPLY_BOOKING == "[REPLY][预约助手]"
+    assert SPEAKER_BOOKING == "预约助手"

@@ -8,7 +8,7 @@ from typing import AsyncGenerator, Dict, Any
 from .knowledge_retriever import KnowledgeRetriever
 from .consultation_classifier import ConsultationClassifier
 from .response_generator import ResponseGenerator
-from config.constants import REPLY_CONSULT
+from config.speakers import REPLY_CONSULT
 
 # 检索一条都没过阈值时的回答。宁可说没有，也不让模型就着空上下文编。
 EMPTY_ANSWER = "抱歉，这个问题店里暂时没有相关资料，建议直接致电门店确认。"

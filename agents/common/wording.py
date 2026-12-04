@@ -4,14 +4,13 @@
   · 本文件只放**两个以上领域都要用**的句子（目前是主持类型的可选清单）；
   · 单个领域自己的话术，仍然留在那个领域的 `wording.py` 里。
 
-为什么这些不放 `config/constants.py`：句子里有顿号、「，或」的语序、
-给模型看的括号格式 —— 它们会随着"我们想怎么说话"变，
-而 config 里的东西应该是改一次就不动的映射。
+为什么这些不放 `config/`：句子里有顿号、「，或」的语序、给模型看的括号格式 ——
+它们会随着"我们想怎么说话"变，而 `config/host_types.py` 里只该有改一次就不动的映射。
 """
 
 from __future__ import annotations
 
-from config.constants import HOST_TYPE_LABELS, HostType
+from config.host_types import HOST_TYPE_LABELS, HostType
 
 
 def host_type_choices(style: str = "or") -> str:

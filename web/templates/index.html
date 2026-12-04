@@ -546,8 +546,8 @@
 
     function updateLastBotMessage(text) {
         if (lastBotBubble) {
-            // 用正则分割所有 [THOUGHT]、[REPLY]、[STATE] 标签及其内容
-            const pattern = /(\[THOUGHT[^\]]*\][\s\S]*?)(?=\[THOUGHT|\[REPLY|\[STATE|$)|(\[REPLY[^\]]*\][\s\S]*?)(?=\[THOUGHT|\[REPLY|\[STATE|$)/g;
+            // 用正则分割 [THOUGHT]、[REPLY] 标签及其内容（后端不发 [STATE]，别再加回来）
+            const pattern = /(\[THOUGHT[^\]]*\][\s\S]*?)(?=\[THOUGHT|\[REPLY|$)|(\[REPLY[^\]]*\][\s\S]*?)(?=\[THOUGHT|\[REPLY|$)/g;
             let result = [];
             let match;
             while ((match = pattern.exec(text)) !== null) {

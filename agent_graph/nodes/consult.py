@@ -12,8 +12,8 @@ from typing import Any, Dict, List, Optional
 from agent_graph.nlu import build_query
 from agent_graph.pending import new_pending
 from agent_graph.state import State
-from config.constants import SPEAKER_CONSULT
-from config.host_labels import host_type_label
+from config.speakers import SPEAKER_CONSULT
+from config.host_types import host_type_label
 from agent_graph.text import ensure_line, line, push
 from agents.common.values import is_known
 

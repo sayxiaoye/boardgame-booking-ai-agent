@@ -7,8 +7,8 @@
 from typing import Dict, Any, List
 from agents.common.values import is_known
 from agents.common.wording import host_type_choices
-from config.constants import REPLY_BOOKING
-from config.host_labels import host_type_label
+from config.speakers import REPLY_BOOKING
+from config.host_types import host_type_label
 from config.time_config import time_config
 
 

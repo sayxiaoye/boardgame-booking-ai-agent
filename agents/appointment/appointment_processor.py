@@ -15,8 +15,8 @@ from .appointment_database import AppointmentDatabase
 from langchain.tools import BaseTool
 from agents.common.values import is_known, normalize_host_type, parse_player_count
 from agents.common.wording import host_type_choices
-from config.constants import HostType, REPLY_BOOKING, THOUGHT_BOOKING
-from config.host_labels import host_type_label, join_host_type_labels
+from config.host_types import HostType, host_type_label, join_host_type_labels
+from config.speakers import REPLY_BOOKING, THOUGHT_BOOKING
 
 
 class WeatherMCPTool(BaseTool):

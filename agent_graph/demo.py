@@ -14,7 +14,7 @@ from agent_graph import Deps, build_app, conv_thread_id
 from agents.appointment.host_finder import HostFinder
 from agents.appointment.message_builder import MessageBuilder
 from tests.scripted_chat import ScriptedChatModel
-from config.constants import REPLY_ASSISTANT, REPLY_CONSULT
+from config.speakers import REPLY_CONSULT
 from config.time_config import time_config
 
 # 用未来时刻，别写死 2026-11-28 —— 那会变成"上一单"，草稿守卫会把它清掉

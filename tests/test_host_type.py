@@ -14,7 +14,7 @@ import pytest
 
 from agents.common.values import normalize_host_type
 from agents.common.wording import host_type_choices
-from config.host_labels import join_host_type_labels
+from config.host_types import HOST_TYPE_LABELS, HostType, join_host_type_labels
 
 
 @pytest.mark.parametrize(
@@ -73,8 +73,6 @@ def test_choices_are_built_from_one_place():
 
 def test_choices_follow_the_enum_order():
     """断言"和枚举一致"，而不是把顺序抄一遍 —— 改 HostType 时这里会自动跟着过。"""
-    from config.constants import HOST_TYPE_LABELS, HostType
-
     labels = [HOST_TYPE_LABELS[item.value] for item in HostType]
     for style in ("or", "plain", "enum"):
         got = host_type_choices(style)

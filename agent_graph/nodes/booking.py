@@ -15,7 +15,7 @@ from agent_graph.parse.time import candidate_days
 from agent_graph.parse.duration import normalize_duration
 from agent_graph.pending import new_pending, upsert
 from agent_graph.state import State
-from config.constants import SPEAKER_BOOKING
+from config.speakers import SPEAKER_BOOKING
 from agent_graph.text import known_slots_note, line, push
 from agents.common.values import is_known
 

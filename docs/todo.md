@@ -9,7 +9,7 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **37 项** · 最后刷新 2026-12-03
+**状态**：未完成 **1 项** · 已完成 **41 项** · 最后刷新 2026-12-03
 
 ---
 
@@ -48,6 +48,41 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **import 收尾检查** —— 抽查"同一文件是否重复 import `config.speakers` / `config.host_types`"，
+  找到 5 处（都是上一轮 AST 重写留下的：一行只有枚举、一行只有函数），合并成一行：
+  `appointment_processor`、`agent_graph/text.py`、`chat_handler_graph`、`game_catalog_service`、
+  `test_host_type`（后者把函数内的局部 import 提到文件头）。
+  顺带删掉 `agent_graph/demo.py` 里从没用过的 `REPLY_ASSISTANT`（它只是跟着那行一起搬过来的）。
+  全仓再扫一遍：**顶层重复 import 0 处**；另有 34 处是同模块的函数内 lazy import，
+  一个函数一份、互不影响，不动。
+
+- [x] **config 按"家族"重组，`constants.py` 删除** ——
+  · `config/host_types.py` = `HostType` + `HOST_TYPE_LABELS` + `host_type_label` + `join_host_type_labels`
+  · `config/speakers.py` = `SPEAKER_*` + `reply_tag`/`thought_tag` + `REPLY_*`/`THOUGHT_*` + `has_reply_tag`
+  · 删掉 `config/constants.py` 和 `config/host_labels.py`
+  理由不是"文件更短"，而是**那个名字本身在吸杂物**：它先后装过 `normalize_host_type`、
+  `parse_player_count`、`is_known`、`reply_tag`、`host_type_label` —— 每次都是"不知道放哪就放 constants"。
+  24 个文件的 import 用**AST 定位重写**（不字符串替换），每行按名字归类到 speakers / host_types。
+  守卫：`test_config_has_no_catch_all_module`（不许重建 constants.py）+ `test_config_families_are_self_contained`。
+  347 passed；真机接口/页面/两轮预约对话/主持人档期查询都正常；评估 27 条 × 2 遍见下。
+
+- [x] **NLU 给 `status` 一个定义（修真 bug）** —— 提示词里 `status` 只是列在允许值里、
+  从没说明它是什么，于是「陈屿明天下午3点有空吗」有时被判成 `status`（查我的预约），
+  回一句「当前没有进行中的预约」。失败日志 + 打点抓到原话后定案：**1/4 判错**。
+  修法是给**判据**不给例子：`status` 的对象永远是「我的单」（我的预约/我约的/预约进度/约上了吗），
+  问「某人某时有没有空」是 `question` —— 哪怕句子里有人名和时间。顺带给 `question` / `slot` 也各一句话。
+  同时补一条评估用例（`我的预约到哪了`）—— 原来 26 条里**没有一条**覆盖 status，
+  收紧定义却没有守卫，等于闭着眼改。27 条 × 2 遍全过，单条 8 遍 8/8。
+
+- [x] **协议字面量收口 + 前端删死分支** ——
+  ① `config/speakers.py` 新增 `REPLY_PREFIX` / `THOUGHT_PREFIX` / `has_reply_tag()`；
+  `agent_graph/text.py:ensure_line` 不再手写 `startswith("[REPLY]")`（改格式时会静默失效，
+  前端表现为空气泡）。守卫：`tests/test_speakers.py`，谁在 agents/agent_graph/api/services 里
+  手写 `"[REPLY]"` 就失败。
+  ② 前端 `index.html` 的正则里删掉 `[STATE]` —— **后端从来不发这个标签**（`grep "STATE]" --include=*.py`
+  为 0），是迁移前流式协议的遗留。node 跑新旧正则对 5 组样本分段结果完全一致；真机打开首页注入
+  `[THOUGHT]+[REPLY]` 消息，`bot-thought` 与 `bot-speaker` 节点都在、气泡正常。
 
 - [x] **`config/constants.py` 变成纯数据（零 def）** —— 之前它同时装着访问器和常量，
   "为什么这几个 def 能留"要靠白名单解释；现在一条不需要解释的规则：

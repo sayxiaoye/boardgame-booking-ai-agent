@@ -9,9 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 from agents.common.values import is_known
-from config.constants import SPEAKER_ASSISTANT
-from config.host_labels import host_type_label
-from config.speakers import reply_tag
+from config.host_types import host_type_label
+from config.speakers import SPEAKER_ASSISTANT, has_reply_tag, reply_tag
 from config.time_config import time_config
 
 
@@ -53,7 +52,7 @@ def ensure_line(tag: str, text: str) -> str:
     body = (text or "").strip()
     if not body:
         return ""
-    return body if body.startswith("[REPLY]") else line(tag, body)
+    return body if has_reply_tag(body) else line(tag, body)
 
 
 def join_replies(parts, thoughts) -> str:

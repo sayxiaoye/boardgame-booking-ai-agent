@@ -32,7 +32,7 @@ class ScheduleResponse(BaseModel):
 
 
 def _to_host_response(host: dict) -> HostResponse:
-    from config.host_labels import host_type_label
+    from config.host_types import host_type_label
     host_types = host.get("host_types") or []
     return HostResponse(
         id=host["id"],

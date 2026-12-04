@@ -29,10 +29,10 @@
 ## 二、目录对照
 
 ```
-config/constants.py        HostType、HOST_TYPE_LABELS、SPEAKER_*、REPLY_*、THOUGHT_*
-                           ← **零 def**，只有数据（守卫：test_constants_is_pure_data）
-config/host_labels.py      host_type_label、join_host_type_labels（值 ↔ 中文）
-config/speakers.py         reply_tag、thought_tag（[REPLY][谁] 的拼接）
+config/host_types.py       HostType、HOST_TYPE_LABELS、host_type_label、join_…（一个家族一个文件）
+config/speakers.py         SPEAKER_*、reply_tag/thought_tag、REPLY_*、has_reply_tag
+                           ← 名字 → 模板 → 派生前缀，读一个文件就懂整套发言协议
+（没有 config/constants.py：那是个吸杂物的名字，已删除；守卫 test_config_has_no_catch_all_module）
 
 config/time_config.py      时区、机器格式 / 展示格式
 config/fingerprint.py      启动指纹（git、知识篇数、pid）
@@ -80,8 +80,8 @@ services/*.py  →  0 处 import agents          ← 现在是这样，保持住
 
 | 规则 | 测试 |
 |---|---|
-| `config/constants.py` 一个 def 都不许有 | `test_constants_is_pure_data` |
+| 不许重建 `config/constants.py` 这类通用名 | `test_config_has_no_catch_all_module` |
 | 平级领域顶层不许互相 import | `test_factual_does_not_depend_on_appointment` 等两条 |
 | 可选清单只许在一处定义 | `test_the_choice_list_is_written_once` |
-| 访问器在各自文件里 | `test_config_accessors_live_in_their_own_files` |
+| 每个家族自包含（枚举+中文+转换；名字+前缀） | `test_config_families_are_self_contained` |
 | 文案里不许留没渲染的 `{}` | `test_prompts_are_rendered_not_left_as_placeholders` |
