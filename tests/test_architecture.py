@@ -153,3 +153,18 @@ def test_eval_fixtures_use_relative_times():
     raw = (ROOT / "tests" / "fixtures" / "conversations.json").read_text(encoding="utf-8")
     found = sorted(set(re.findall(r"\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", raw)))
     assert not found, f"语料里写死了绝对时间（会过期）：{found}"
+
+
+def test_services_never_import_agents():
+    """`services/` 在领域层**下面**，不许 import `agents/`。
+
+    这是 #32 否掉"把 `UserBehaviorAgent` 收进 services"的原因 ——
+    那会把当前的 `api → agents`（跳层，方向朝下）换成 `services → agents`（反向）。
+    """
+    offenders = []
+    for path in (ROOT / "services").rglob("*.py"):
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith(("from agents", "import agents")):
+                offenders.append(f"{path.relative_to(ROOT)}: {stripped}")
+    assert not offenders, f"服务层反向依赖了领域层：{offenders}"
