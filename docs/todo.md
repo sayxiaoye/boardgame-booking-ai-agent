@@ -9,18 +9,12 @@
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
 
-**状态**：未完成 **5 项** · 已完成 **44 项** · 最后刷新 2026-12-03
+**状态**：未完成 **4 项** · 已完成 **46 项** · 最后刷新 2026-12-04
 
 ---
 
 ## 待办（按建议顺序）
 
-
-- [ ] **#27 · 消掉 `agents → agent_graph` 的反向依赖** ——
-  `agents/factual/moment.py:16  from agent_graph.parse.time import has_clock_hint`。
-  `parse/` 是纯正则、零 DFS 的文本工具，不该被编排层独占。做法：挪到中性层
-  （候选：顶层 `common/parse/`），或让 `moment.py` 自己实现那 3 行判断。
-  **验收**：`grep -rn "from agent_graph" agents/` 为空；pytest 全绿。
 
 - [ ] **#28 · 给状态加 reducer，节点只返回增量** —— 现在 `State` 是普通 TypedDict，
   每处写 `pending` / `draft` / `replies` 都手写 `{**state[...], ...}`。串行执行下没炸，
@@ -70,6 +64,21 @@
 ## 已完成（最近在前）
 
 ### 2026-12-03
+
+- [x] **#27 · 消掉 `agents → agent_graph` 的反向依赖** ——
+  `has_clock_hint`（"这句话里有没有钟点"）从 `agent_graph/parse/time.py` 搬到
+  `agents/common/text_rules.py`：它是**判断**，和 `is_status_question` 同族；
+  而 `parse/` 在编排层，领域层不该往上依赖。
+  `parse/time.py` 只剩 `candidate_days` / `CLOCK`（graph 自己用），`__all__` 同步收窄。
+  新增守卫 `test_agents_never_import_the_orchestration_layer`：
+  `agents/` 下一行 `from agent_graph` 都不许有。350 passed。
+  **验证过守卫会红**：临时加一个 `agents/_probe.py` 反向 import → 测试失败 → 删除 → 通过。
+- [x] **评估夹具"保质期"（顺手修）** —— 跑 #27 的回归时发现两条用例 0/2：
+  夹具里写死 `"start_time": "2026-12-04 13:00"`，到 15:02 就成了**过去**，
+  草稿守卫把整单清掉，于是"放弃不能被无视""继续保留草稿"全挂 —— 看着像回归，其实是夹具老了。
+  修法：`build_given` 支持相对时间 `"+120m"`（`_age_minutes` 只解决 `updated_at`，`start_time` 也得跟着走）；
+  三条夹具改成相对值；新增守卫 `test_eval_fixtures_use_relative_times`（语料里出现绝对时间即失败，已验证会红）。
+  351 passed；全量评估 27 条 × 2 遍见下。
 
 - [x] **#31 · 从代码导出对话图** —— `tools/graph_mermaid.py` 用
   `compiled.get_graph().draw_mermaid()` 写 `docs/graph.mmd`（17 节点 / 31 条边），

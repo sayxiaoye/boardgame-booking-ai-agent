@@ -53,8 +53,9 @@ DB                     db/                     模型、连接、Repository
 | 判断与解析（"这句话算什么"） | `agents/common/` | 随"用户怎么说"变 |
 | 文本形状（时间、时长、中文数字） | `agent_graph/parse/` | 纯正则、无 IO、无模型 |
 
-已知例外：`agents/factual/moment.py` 复用了 `agent_graph/parse/time.py` 的 `has_clock_hint`，
-这是 domain → orchestration 的反向引用，属于待收拾项（见"后续规划"）。
+"这句话里有没有钟点"（`has_clock_hint`）这类**判断**住在 `agents/common/text_rules.py`，
+而不是 `agent_graph/parse/` —— 后者在编排层，领域层不该反向依赖它。
+`tests/test_architecture.py::test_agents_never_import_the_orchestration_layer` 钉住这条。
 
 ## 对话编排（agent_graph）
 

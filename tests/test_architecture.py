@@ -122,3 +122,34 @@ def test_graph_doc_matches_code():
 
     doc = mod.TARGET.read_text(encoding="utf-8").strip()
     assert doc == mod.render().strip(), "docs/graph.mmd 落后于代码：跑 python tools/graph_mermaid.py"
+
+
+def test_agents_never_import_the_orchestration_layer():
+    """领域层不许 import `agent_graph` —— 编排在上面，只会往下调。
+
+    曾经 `agents/factual/moment.py` 为了 `has_clock_hint` 反向 import 了
+    `agent_graph/parse/time.py`：一个纯正则判断被编排层独占，领域层只能往上依赖。
+    现在那个判断住在 `agents/common/text_rules.py`，两边都从那里取。
+    """
+    offenders = []
+    for path in (ROOT / "agents").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith(("from agent_graph", "import agent_graph")):
+                offenders.append(f"{path.relative_to(ROOT)}: {stripped}")
+    assert not offenders, f"领域层反向依赖了编排层：{offenders}"
+
+
+def test_eval_fixtures_use_relative_times():
+    """`tests/fixtures/conversations.json` 里不许写死日期。
+
+    2026-12-04 15:02 那天，两条用例突然从"通过"变成"失败" —— 因为夹具里的
+    `"start_time": "2026-12-04 13:00"` 变成了过去，草稿守卫直接把整单清掉了。
+    看着像回归，其实是夹具老了。现在用 `"+120m"`，由 `build_given` 换算成相对当前时刻。
+    """
+    import re
+
+    raw = (ROOT / "tests" / "fixtures" / "conversations.json").read_text(encoding="utf-8")
+    found = sorted(set(re.findall(r"\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}", raw)))
+    assert not found, f"语料里写死了绝对时间（会过期）：{found}"

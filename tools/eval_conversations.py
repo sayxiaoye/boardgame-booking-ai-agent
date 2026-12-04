@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -39,11 +40,31 @@ def load_cases() -> list[dict]:
     return json.loads(CORPUS.read_text(encoding="utf-8"))["cases"]
 
 
+_RELATIVE = re.compile(r"^([+-])(\d+)m$")
+
+
+def _resolve_relative(value):
+    """`"+120m"` → `now + 2 小时`（`YYYY-MM-DD HH:MM`）。
+
+    语料里写死的日期迟早会变成**过去**，而草稿守卫看到过去的时间会直接清掉整单 ——
+    于是用例一夜之间从"通过"变成"失败"，看起来像回归，其实是夹具老了。
+    `_age_minutes` 只解决 `updated_at`，`start_time` 也得跟着走。
+    """
+    matched = _RELATIVE.match(str(value or "").strip())
+    if not matched:
+        return value
+    sign = 1 if matched.group(1) == "+" else -1
+    when = datetime.now() + timedelta(minutes=sign * int(matched.group(2)))
+    return when.strftime("%Y-%m-%d %H:%M")
+
+
 def build_given(case: dict) -> dict:
     """把语料里的 given 变成可以直接 aupdate_state 的字典。"""
     given = dict(case.get("given") or {})
     age = given.pop("_age_minutes", None)
     draft = dict(given.get("draft") or {})
+    if "start_time" in draft:
+        draft["start_time"] = _resolve_relative(draft["start_time"])
     if age is not None:
         stamp = datetime.now() - timedelta(minutes=age)
         draft["updated_at"] = stamp.isoformat(timespec="seconds")

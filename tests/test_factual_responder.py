@@ -107,7 +107,7 @@ def test_profile_list_and_game_fields_use_records():
 
 # ---------------------------------------------------------------- P6
 def test_clock_hint_detection():
-    from agents.factual.moment import has_clock_hint
+    from agents.common.text_rules import has_clock_hint
 
     assert has_clock_hint("下午3点") is True
     assert has_clock_hint("15:00") is True
