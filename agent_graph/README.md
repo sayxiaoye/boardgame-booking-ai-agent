@@ -32,7 +32,8 @@ pytest tests/test_agent_graph.py -q
 | `ports.py` | 端口 + 工厂 | 旧世界与新图唯一的接触面 |
 | `text.py` | 回复文案 | `[REPLY][谁]` / `[THOUGHT][谁]` 统一收口 |
 | `nodes/` | 节点 | 按副作用拆分：entry / classify / booking / consult / commit / finish |
-| `graph.py` | 接线 | 条件边 + checkpointer |
+| `graph.py` | 主图接线 | 11 个节点 + 条件边 + checkpointer |
+| `commit_graph.py` | 提交子图 | check / ask / lookup / summary / write |
 | `demo.py` | 离线演示 | 五轮：咨询追问 → 预约追问 → 摘要 → 落单 |
 | `examples/live_chat.py` | 真机验证 | 证明能接上你现有的 FactualResponder / 知识库 |
 
@@ -103,7 +104,8 @@ Web 层已经切过来了：`api/chat_handler_graph.py`（`web/routes.py` 用它
 
 ---
 
-## 还没做完的部分
+## 现状
 
-- 旧编排实现已删除，本包是唯一的对话编排代码。
-- 用户行为分析测试已按真实 API 重写，全量 **62 passed / 0 failed**。
+- 本包是唯一的对话编排代码；旧编排实现已删除。
+- 主图与提交子图的 mermaid 由 `tools/graph_mermaid.py` 导出，`tests/test_architecture.py::test_graph_doc_matches_code` 钉住不许落后。
+- 回归以 `pytest`（单测 + 架构守卫）和 `pytest -m smoke`（真模型冒烟）为准；对话级评估见 `tools/eval_conversations.py`。

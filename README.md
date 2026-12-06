@@ -43,7 +43,7 @@ DB                     db/                     模型、连接、Repository
 ```
 
 `config/` 与 `agents/common/` 是**叶子层**：谁都能依赖它们，它们不依赖任何人。
-里面放什么有明确判据（见 [`docs/layering.md`](./docs/layering.md)）：
+里面放什么按「会不会随说话方式变」判断（守卫在 `tests/test_architecture.py`）：
 
 | 东西 | 位置 | 判据 |
 |---|---|---|
@@ -66,11 +66,15 @@ START → turn_entry → draft_guard ─┬─(取消 / 守卫已问过)──�
                                   ├─(接上待答问题)──────→ dispatch
                                   └─(否则) → split → understand → dispatch
 
-dispatch ─┬─ book ───────→ commit_check ─┬─ commit_ask ──────→ end_turn
-          ├─ consult ────→ dispatch      ├─ commit_lookup ───→ (再判) commit_*
-          ├─ chat ───────→ dispatch      ├─ commit_summary ──→ end_turn
-          ├─ ask_unclear → dispatch      ├─ commit_write ────→ end_turn
-          └─ end ────────→ end_turn      └─ end ─────────────→ end_turn
+dispatch ─┬─ book ───────→ commit ──→ end_turn
+          ├─ consult ────→ dispatch
+          ├─ chat ───────→ dispatch
+          ├─ ask_unclear → dispatch
+          └─ end ────────→ end_turn
+
+commit（子图）: check ─┬─ ask / summary / write → END
+                       ├─ lookup ──→（再判）check / ask / …
+                       └─ end ────→ END
 ```
 
 一共 11 个节点、一次 `invoke` 跑到 `END`；同一片段循环由 `dispatch` 回到自己完成。
@@ -81,14 +85,14 @@ dispatch ─┬─ book ───────→ commit_check ─┬─ commit_a
 
 - **先接答案，再分类。** 每次追问都会记成一条"待答问题"（`source` / `original_question` / `known` / `missing` / `expected`）。下一句进来先尝试归位，接上了就直接回到原业务节点，不再过分类。
 - **两层澄清。** 语义层（听不懂你想干嘛）由 `ask_unclear` 负责；执行层（知道你要干嘛但缺人数/时间）由 `consult` / `commit_ask` 自己负责 —— 归类拿不到各业务的必填项，这一层必须业务自己判。
-- **跨回合不用 interrupt。** 一次调用跑到 `END` 就结束，下次从 `START` 进，状态由 checkpointer 按 `thread_id` 恢复。
+- **跨回合不用 interrupt。** 一次调用跑到 `END` 就结束，下次从 `START` 进，状态由 checkpointer 按 `thread_id` 恢复。 
 - **只有一个写库点。** `commit_write`，其余节点都不写数据库。
 
 上图对应的机器可读版本是 [`docs/graph.mmd`](./docs/graph.mmd)（主图）和
 [`docs/graph_commit.mmd`](./docs/graph_commit.mmd)（提交子图内部），由 `tools/graph_mermaid.py`
-从 `graph.py` 直接导出（`--check` 比对；测试 `test_graph_doc_matches_code` 钉住它不许落后于代码）。
+从代码直接导出（`--check` 比对；测试 `test_graph_doc_matches_code` 钉住它不许落后于代码）。
 
-更细的设计见 [`agent_graph/README.md`](./agent_graph/README.md) 与 [`docs/agent-graph-migration.md`](./docs/agent-graph-migration.md)。
+更细的设计见 [`agent_graph/README.md`](./agent_graph/README.md)。
 
 ## 领域能力
 
@@ -181,7 +185,7 @@ dispatch ─┬─ book ───────→ commit_check ─┬─ commit_a
 ### 4. 分层不是口号，是有守卫的
 
 每层只依赖下一层；`config/` 与 `agents/common/` 是叶子层，谁都能用、它们不用别人。
-"什么放哪"有判据表（[`docs/layering.md`](./docs/layering.md)），并且**写成测试**：
+"什么放哪"的判据写在上面那张表里，并且**写成测试**（`tests/test_architecture.py`）：
 
 - 平级领域不许顶层互相 import
 - 不许重建 `config/constants.py` 这种"什么都能放"的模块
@@ -215,7 +219,8 @@ dispatch ─┬─ book ───────→ commit_check ─┬─ commit_a
 
 ```text
 ├── agent_graph/                     # 对话编排（LangGraph StateGraph）
-│   ├── graph.py                      # 17 个节点接线 + checkpointer（AsyncSqliteSaver）
+│   ├── graph.py                      # 主图 11 个节点接线 + checkpointer（AsyncSqliteSaver）
+│   ├── commit_graph.py               # 提交子图（check / ask / lookup / summary / write）
 │   ├── state.py                      # 三层状态契约：session / draft / turn
 │   ├── pending.py                    # 待答问题：创建、归位、过期
 │   ├── nlu.py                        # 拆句 / 意图理解 / JSON 容错（含 host_type 枚举约束）
@@ -272,11 +277,12 @@ dispatch ─┬─ book ───────→ commit_check ─┬─ commit_a
 │   └── gen_factual_golden.py         # 事实问答快照生成
 ├── tests/                           # 单测 + 冒烟（tests/fixtures 存语料）
 ├── docs/                            # 设计文档
-│   ├── layering.md                   # 什么放哪（判据 + 守卫清单）
+│   ├── graph.mmd / graph_commit.mmd  # 主图与提交子图（从代码导出，测试钉住）
 │   ├── judgment-map.md               # 语义判断点盘点（哪些接模型、哪些永不接）
-│   ├── postmortem.md                 # 复盘：问题类型、根因、本轮教训
 │   ├── draft-lifecycle.md            # 草稿与 pending 的生命周期
-│   └── reply-style.md                # 文案规范
+│   ├── observability.md              # 每轮诊断落库
+│   ├── reply-style.md                # 文案规范
+│   └── postmortem.md                 # 复盘：问题类型、根因、本轮教训
 ├── app.py                           # 应用入口（lifespan 管理 ChatRuntime）
 ├── requirements.txt
 ├── .env.example
@@ -450,7 +456,6 @@ python tools/eval_pending_answers.py    # 语义判断：词表 / 纯 LLM / 混�
 - 增加更完整的异常处理和边界场景覆盖。
 - 优化向量检索性能、缓存策略和响应速度。
 - 支持 Docker 部署、云数据库和更标准的日志监控。
-- 消除 `agents/factual/moment.py` → `agent_graph/parse/` 的反向依赖（把纯文本工具挪到中性层）。
 
 ## 项目价值
 

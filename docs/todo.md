@@ -7,7 +7,8 @@
 > 2. **编号稳定**（聊天里会说"做 #21"），完成也不重排别人的号；
 > 3. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
-> 5. 拿不准某个东西该放哪个目录 → 查 `docs/layering.md`（config / common / parse / 领域）。
+> 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
+>    （config / common / parse / 领域）。
 
 **状态**：未完成 **0 项** · 已完成 **50 项** · 最后刷新 2026-12-04
 

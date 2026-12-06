@@ -4,7 +4,8 @@
 只需要打开这一处 —— 不用再去翻 `constants.py` 和 `host_labels.py` 两个地方。
 
 放在 `config/` 包里的原因：`services/` 和 `api/` 也在用，
-搬进 `agents/common/` 会让服务层反向依赖 agent 层（见 `docs/layering.md`）。
+搬进 `agents/common/` 会让服务层反向依赖 agent 层
+（守卫：`tests/test_architecture.py::test_services_never_import_agents`）。
 
 `host_type_label` 与 `join_host_type_labels` 只差一个 `s`，所以后者名字带 `join_`，
 且传进单个字符串时直接 `TypeError` —— 否则会静默吐出「p、r、o、_、h、o、s、t」。
