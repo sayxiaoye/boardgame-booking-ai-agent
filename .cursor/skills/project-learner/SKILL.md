@@ -45,7 +45,7 @@ High-priority real topics:
 - Project introduction and project positioning.
 - RAG chunking, storage, and evaluation.
 - LangChain vs Semantic Kernel.
-- Why multi-Agent and how dependencies are orchestrated.
+- Why the project uses a single LangGraph (and how to answer multi-Agent interview questions honestly).
 - End-to-end / first-token latency.
 - Agent quality evaluation, reflection, and learning.
 

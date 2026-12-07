@@ -4,64 +4,71 @@
 
 ## 总体架构
 
-五层：Web/Application → API → Agents → Services → DB。
+六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`agent_graph/`）→ Domain（`agents/`）→ Services → DB。  
+`config/` 与 `agents/common/` 是叶子层。
 
 关键入口：
-- `app.py`: FastAPI 应用创建、路由注册、系统启动初始化。
-- `api/chat_handler.py`: 单用户 session、TaskClassificationAgent 入口、流式 token 输出。
-- `web/routes.py`: Web 页面和聊天接口。
+- `app.py`: FastAPI 应用、lifespan、`ChatRuntime` 预热/关闭 checkpointer。
+- `api/chat_handler_graph.py`: 按登录用户隔离的流式聊天；`ainvoke` 整轮后按块吐字。
+- `web/routes.py`: 页面与聊天接口（聊天需登录）。
 
-## 多 Agent 编排
+## 编排：一张 LangGraph，不是多套 Agent 进程
 
 关键代码：
-- `agents/task_classification_agent.py`: 总控，初始化 LLM、StateManager、TaskClassifier、AgentRouter、UnrelatedHandler、ClassificationProcessor。
-- `agents/task_classification/`: 分类、状态管理、路由、无关请求处理。
-- `agents/appointment_agent.py`: 预约流程控制。
-- `agents/consultant_agent.py`: 咨询/RAG 入口。
-- `agents/user_behavior_agent.py`: 用户行为分析。
+- `agent_graph/graph.py`: 主图（约 11 个节点）+ `AsyncSqliteSaver` checkpointer。
+- `agent_graph/commit_graph.py`: 提交子图（check / ask / lookup / summary / write）。
+- `agent_graph/state.py`: session / turn 状态契约；`pending` 跨回合续接。
+- `agent_graph/pending.py`: 待答问题 create / resolve / expire / read_answer。
+- `agent_graph/nlu.py`: 拆句 + 意图理解（JSON）。
+- `agent_graph/ports.py`: 外部依赖端口与生产工厂。
+- `agent_graph/nodes/`: entry / guard / classify / booking / consult / commit / finish。
+
+领域模块（被节点调用，自己不做编排）：
+- `agents/factual/`: 事实问答（档期、档案、游戏字段）。
+- `agents/consultant/`: RAG 咨询。
+- `agents/appointment/`: 预约规则、主持人匹配、落单文案。
+- `agents/user_behavior_agent.py`: 行为分析与回访（偏后台，不在主图热路径）。
 
 面试答题要点：
-- 中心化编排适合“预约 / 咨询 / 用户行为分析”这种可拆业务。
-- TaskClassificationAgent 负责意图识别和路由，专用 Agent 负责领域逻辑。
-- 无关请求可回流到分类器，避免单 Agent 锁死在错误状态。
+- **对外口径**：单图编排 + 领域模块。不要答成「多个 Agent 各自跑、互相 RPC」。
+- 若真题问「为什么多 Agent」：先澄清当前实现是职责拆分在模块、编排在一张图；再讲取舍——多 Agent 适合独立扩缩容/团队边界，本项目用单图是为了共享 `pending`/`draft`、单一写库点、轨迹可测。
+- 跨轮追问不用 `interrupt`：本轮 `END`，下轮 `START`，靠 checkpointer 恢复。
+- 唯一写库点：`commit_write`。
 
 ## 预约流程
 
 关键代码：
-- `agents/appointment_agent.py`: `run_stream`, `appointment_history`, reset 时机。
-- `agents/appointment/input_parser.py`: 用户输入结构化抽取。
-- `agents/appointment/appointment_processor.py`: 完整/不完整预约处理、推荐确认。
-- `agents/appointment/host_finder.py`: 主持人匹配。
-- `agents/appointment/appointment_database.py`: 预约数据操作。
+- `agent_graph/nodes/booking.py`: 改草稿、确认/拒绝推荐。
+- `agent_graph/nodes/commit.py`: 缺槽追问、查档、摘要、落单。
+- `agents/appointment/appointment_processor.py`: 组合校验、槽位更新规则。
+- `agents/appointment/host_finder.py`: 档期匹配与相似推荐。
+- `agents/appointment/appointment_database.py`: 落单。
+- `agents/appointment/message_builder.py`: 用户可见文案。
 
 要能解释：
-- 哪些字段决定预约是否完整：game、host_type、player_count、start_time、duration、host_name 等。
-- 为什么解析结构化数据后再更新历史，再判断 unrelated/finished。
-- 推荐主持人确认时为什么不能直接 reset。
+- 必填槽：game、player_count、start_time、duration；非自助还要 host_type / host_name。
+- 摘要确认（`yes_no`）只认词表，不接模型——判错会落单。
+- 推荐主持人确认时草稿保留，不能提前 reset。
 
 ## RAG 与知识问答
 
 关键代码：
-- `services/knowledge_service.py`: 知识加载、向量索引构建、检索。
-- `api/knowledge.py`: 知识接口。
-- `agents/consultant/`: 咨询分类、知识检索、Prompt 构建、回答生成。
+- `services/knowledge_service.py`: 知识加载、向量索引、检索（含 `search_with_meta` / best_score）。
+- `api/knowledge.py`: 知识接口（注意：管理面当前未强制登录）。
+- `agents/consultant/`: 检索、提示词、回答生成。
+- `agent_graph/nodes/consult.py`: 先事实库、再知识库；清单类问题直接读游戏目录。
 
 真实问题答题要点：
-- 强结构数据如主持人信息可不分块，保持完整实体画像。
-- 长文本如规则/介绍可用递归字符分块，并设置 overlap。
-- 小规模可用 SQLite + FAISS，本地轻量；大规模可迁移 Milvus/Pinecone/Weaviate。
-- RAG 评估可以覆盖 hit rate、MRR、context precision、faithfulness、业务回答满意度。
+- 强结构数据（档期、人数、主持人档案）走事实层/目录，不交给 RAG 编。
+- 叙述性内容（规则、收费、地址）走 FAISS + 生成。
+- 小规模 SQLite + FAISS；阈值与未命中分数可从 `turn_diagnostics` 回看。
 
 ## 主持人匹配与 Embedding
 
 关键代码：
-- `services/text_embedding.py`: `find_best_match_indices`, `embed_input`, FAISS IndexFlatL2。
-- `services/host_service.py`: 主持人数据初始化和管理。
+- `services/text_embedding.py`: embedding 与相似度排序。
+- `services/host_service.py`: 主持人数据与缓存。
 - `agents/appointment/host_finder.py`: 推荐入口。
-
-注意点：
-- 如果使用 L2 距离，需要说明 embedding 是否归一化；若归一化，L2 与余弦排序近似一致。
-- 候选主持人重复 embedding 会带来延迟成本，应说明缓存策略。
 
 ## 用户行为学习与推荐
 
@@ -69,25 +76,18 @@
 - `agents/user_behavior/behavior_recorder.py`
 - `agents/user_behavior/pattern_analyzer.py`
 - `agents/user_behavior/preference_manager.py`
-- `services/recommendation_service.py`
-
-真实问题答题要点：
-- “有没有学习/反思能力”不要只说理论；结合行为记录、偏好学习、定时推荐、反馈闭环。
-- 可扩展为 Reflection / Goal Monitoring，但要讲当前项目已有和可改进部分。
+- `services/recommendation_service.py`（调度框架在，生成逻辑仍待补全——面试要诚实）
 
 ## 模型与配置
 
 关键代码：
 - `config/model_provider.py`: `create_chat_model`, `create_embedding_model`。
-- `.env`: MODEL_PROVIDER 与 EMBEDDING_PROVIDER 分离。
-
-要点：
-- Chat LLM 与 embedding 是两种能力，DeepSeek 适合 chat 但通常要另配 Qwen/Zhipu/OpenAI embedding。
-- Qwen 可用 OpenAI-compatible base URL 同时支持 chat 与 embedding。
+- `.env.example`: MODEL_PROVIDER 与 EMBEDDING_PROVIDER 分离；`SESSION_SECRET` 必填。
 
 ## 性能与评估
 
 真实问题答题要点：
-- 端到端延迟至少分 first-token latency 和 full-response latency。
-- 流式路径：用户请求 → API/Web route → `ProcessUserInput_stream` → `TaskClassificationAgent.classify_task_stream` → 专用 Agent yield token。
-- Agent 好坏标准：任务成功率、信息抽取准确率、路由准确率、推荐满意度、RAG 命中/忠实性、异常兜底、轨迹正确性、首 token 延迟。
+- 当前流式是整轮生成后再切块（非节点级/token 级图事件流）。
+- 路径：用户请求 → `web/routes.py` → `ProcessUserInput_stream` → `agent_graph.ainvoke` → 按 `STREAM_CHUNK` 吐出。
+- 评估三层：`pytest`（单测+架构守卫）→ `pytest -m smoke`（真模型）→ `tools/eval_conversations.py`（多轮轨迹）。
+- Agent 好坏标准：任务成功率、槽位抽取、路由是否走对、pending 是否接上、RAG 命中/忠实性、落单正确性、首段可见延迟。

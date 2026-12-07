@@ -4,50 +4,47 @@
 
 遵循"背景 -> 目标 -> 过程 -> 结果"逻辑：
 
-- **背景**：项目所属业务场景、模型目标、使用需求。例：本项目旨在构建面向本地服务业的智能预约 Agent 系统，服务门店客户咨询、主持人排班和预约确认流程。
-- **目标**：技术目标或改进方向。例：通过多 Agent 编排、RAG 知识库和用户偏好记忆降低重复询问，提高预约推荐准确性。
-- **过程**：关键技术方案和工程实现细节，明确候选人负责部分、使用工具、面临挑战。例：设计 TaskClassificationAgent 统一入口，基于共享状态路由预约、咨询和用户行为分析流程。
-- **结果**：量化数据展示最终效果。例：意图路由准确率达到 90% 左右，知识库 Top-3 命中率达到 85% 以上，首 token 延迟控制在 1s 级别。
+- **背景**：业务场景与痛点。例：面向本地服务业门店前台的咨询、排班与预约确认。
+- **目标**：技术目标。例：通过 LangGraph 单图编排、RAG 知识库和用户偏好记忆降低重复询问，提高预约推荐准确性。
+- **过程**：关键实现。例：用 `agent_graph` 统一跨回合状态与路由，领域模块承接预约规则、事实查询与知识检索。
+- **结果**：量化效果。例：对话评估用例通过率、槽位抽取完整率、知识库 Top-K 命中、首段可见延迟。
 
 ## 2. 技术标签维度
 
-简历需显式体现与岗位匹配度较高的技术要素：
-
 | 维度 | 关键词示例 |
 |------|-----------|
-| Agent 架构 | Multi-Agent, Task Routing, Agent Orchestration, State Manager, Tool Calling, MCP |
+| Agent 架构 | LangGraph, StateGraph, Checkpointer, Pending Clarification, Domain Modules, Tool Calling |
 | LLM 应用 | LangChain, Prompt Engineering, LLM Provider, OpenAI-compatible API, Streaming Response |
-| RAG 检索 | RAG, FAISS, Embedding, Vector Search, Knowledge Base, Citation, Retrieval Quality |
+| RAG 检索 | RAG, FAISS, Embedding, Vector Search, Knowledge Base, Retrieval Quality |
 | 预约业务 | Scheduling, Host Matching, Preference Learning, Dialogue State, Recommendation |
 | 数据与工程 | FastAPI, AsyncGenerator, SQLAlchemy, SQLite, Repository Pattern, Layered Architecture |
-| 测试评估 | Scenario Test, Agent Trajectory, Intent Accuracy, Hit Rate@K, Latency, Regression Test |
+| 测试评估 | Scenario Test, Conversation Eval, Smoke Test, Architecture Guard, Latency |
 
-这些关键词既可出现在项目描述中，也可在"技术栈"部分单独列出，便于 ATS 和面试官识别。
+说明：真题里可能出现 "Multi-Agent" 问法；标签与话术优先写 **LangGraph / 单图编排**。若岗位 JD 强依赖 Multi-Agent 关键词，可写"职责拆分的 Agent 化模块 + 单图编排"，面试时按 `packaging_reference.md` 澄清。
 
 ## 3. 亮点挖掘与差异化策略
 
-面试官关注候选人主导了什么、有哪些独到之处、是否体现技术判断力：
-
-1. **介绍决策过程**：说明为什么采用中心化多 Agent 编排，而不是把所有逻辑塞进单个 Chatbot。
-2. **展示问题解决能力**：描述如何处理信息缺失、主持人不可用、知识库无命中、模型调用失败等场景。
-3. **强调可复用性/通用性**：将按摩门店场景抽象为本地服务业预约自动化，可迁移到医美、理疗、维修、课程预约等场景。
-4. **突出结果与影响力**：用预约成功率、重复询问减少、RAG 命中率、延迟、测试数量等指标体现项目价值。
-5. **保持可解释边界**：包装可以体现设计规划，但每个 claim 都要能落到源码、数据结构或明确的增强方向。
+1. **介绍决策过程**：说明为什么用单张状态图而不是多套 Agent 进程，以及领域模块如何拆。
+2. **展示问题解决能力**：信息缺失追问、主持人不可用推荐、知识库未命中、模型超时兜底。
+3. **强调可复用性**：门店预约抽象为本地服务业自动化。
+4. **突出结果**：预约完成率、重复询问、RAG 命中、延迟、测试与评估数量。
+5. **保持可解释边界**：规划可以说，但不能冒充已落地。
 
 ## 4. 常见误区
 
 | 误区 | 说明 |
 |------|------|
-| 大而空 | 不要只写"负责大模型 Agent 系统"，要说明路由、状态、检索、偏好记忆怎么做 |
-| 工具堆砌 | 仅列 LangChain/FAISS/FastAPI 而不解释业务价值 |
-| 缺乏结果 | 没有量化指标或建议指标，项目难以评估 |
-| 逻辑混乱 | 过程描述堆很多模块，但看不出用户请求如何流转 |
-| 过度包装 | 把规划中的记忆、反思、MCP 接入说成完全生产化落地 |
+| 大而空 | 不要只写"负责大模型 Agent"，要说明图节点、pending、检索怎么做 |
+| 工具堆砌 | 只列 LangChain/FAISS 不解释业务价值 |
+| 缺乏结果 | 没有量化或建议指标 |
+| 逻辑混乱 | 模块很多但讲不清一句话如何进图、出回复 |
+| 过度包装 | 把多 Agent 集群、MCP 生产接入、完整自学习说成已落地 |
+| 口径过期 | 仍写 `TaskClassificationAgent` / `chat_handler.py` 等已删除路径 |
 
 ## 5. 改进建议
 
-- 多用"设计"、"实现"、"构建"、"优化"、"集成"等主动表达，少用"参与"、"协助"。
-- 每条 bullet 按"动作 + 技术方案 + 业务/指标结果"写。
-- 背景段必须讲清楚按摩门店前台痛点，否则项目容易显得像玩具 demo。
-- 技术栈顺序要跟目标岗位一致：Agent 岗先写 Multi-Agent/MCP，RAG 岗先写 RAG/FAISS/Embedding，后端岗先写 FastAPI/SQLAlchemy/分层架构。
-- 如果使用建议指标，必须提醒用户根据真实测试、压测或日志确认。
+- 多用"设计/实现/构建/优化"，少用"参与/协助"。
+- 每条 bullet：动作 + 技术方案 + 业务/指标结果。
+- 背景段要有门店前台痛点。
+- 技术栈顺序跟岗位：Agent 岗先写 LangGraph/编排；RAG 岗先写 FAISS/Embedding；后端岗先写 FastAPI/SQLAlchemy。
+- 建议指标必须提醒用户按实测确认。

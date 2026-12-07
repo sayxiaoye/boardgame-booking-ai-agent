@@ -1,6 +1,6 @@
 ---
 name: interview-prep
-description: "针对 Smart Appointment AI Agent（按摩房智能预约系统）的模拟技术面试官。融合本地真实面试题库，围绕项目介绍、多 Agent、RAG 存储/评估、LangChain 选型、延迟、Agent 评价与学习反思进行模拟面试、追问和报告生成。Use when user says '模拟面试', '面试练习', '考我项目', '按摩房项目面试', '预约系统面试', 'mock interview', or wants interview practice for this project."
+description: "针对 Smart Appointment AI Agent（按摩房智能预约系统）的模拟技术面试官。融合本地真实面试题库，围绕项目介绍、LangGraph 单图编排、RAG 存储/评估、LangChain 选型、延迟、Agent 评价与学习反思进行模拟面试、追问和报告生成。面试被问多 Agent 时按「单图 + 领域模块」如实澄清。Use when user says '模拟面试', '面试练习', '考我项目', '按摩房项目面试', '预约系统面试', 'mock interview', or wants interview practice for this project."
 ---
 
 # Interview Prep — Smart Appointment AI Agent
@@ -56,18 +56,18 @@ Expected follow-up angles:
 
 Use at least two questions from `real_interview_questions.md`. Prioritize repeated high-value topics:
 - RQ04-RQ06: RAG chunking, storage, and quality evaluation.
-- RQ07-RQ10: LangChain vs Semantic Kernel, multi-Agent design, dependency orchestration, and latency.
+- RQ07-RQ10: LangChain vs Semantic Kernel, orchestration design (single graph vs multi-Agent framing), dependency edges, and latency.
 - RQ11-RQ13: Agent quality standard, learning/reflection, and knowledge QA.
 
-When the user mentions a claim from the resume, anchor the question in the claim. Example: if they say "I designed multi-Agent orchestration", ask which agent routes the request and where the state is held.
+When the user mentions a claim from the resume, anchor the question in the claim. Example: if they say "multi-Agent orchestration", ask them to map it to `agent_graph` nodes, `pending`/checkpointer, and domain modules — and challenge overclaims.
 
 ### Direction 3: Code and Design Pressure
 
 Convert real questions into code-level probes:
-- "为什么设计成多 Agent?" → ask about `TaskClassificationAgent`, `AgentRouter`, `AppointmentAgent`, `ConsultantAgent`, shared state, and fallback.
+- "为什么设计成多 Agent?" → first require the honest shape (`agent_graph` + domain modules); then ask trade-offs vs multi-Agent processes; probe `pending`, commit subgraph, single write point.
 - "RAG 怎么存?" → ask about `KnowledgeService`, SQLite, FAISS index, embedding model, and index refresh.
-- "端到端延迟是多少?" → ask where to measure first-token latency in the stream path.
-- "Agent 好坏怎么评价?" → ask for scenario tests, trajectory checks, booking success, extraction accuracy, RAG quality, and user satisfaction.
+- "端到端延迟是多少?" → ask where to measure first visible chunk latency given `ainvoke`-then-slice streaming.
+- "Agent 好坏怎么评价?" → ask for `pytest` / smoke / `eval_conversations`, trajectory checks, booking success, extraction accuracy, RAG quality.
 
 ## Real-Question Integration Rules
 

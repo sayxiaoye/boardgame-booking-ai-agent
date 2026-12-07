@@ -15,7 +15,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 
 1. [references/resume_principles.md](references/resume_principles.md) - 四段式结构、技术标签、亮点挖掘策略、常见误区
 2. [references/project_highlights.md](references/project_highlights.md) - 智能预约系统技术亮点、源码锚点、量化角度
-3. [references/packaging_reference.md](references/packaging_reference.md) - Agent 记忆、反思、父子 Agent、RAG/MCP 包装方向与边界
+3. [references/packaging_reference.md](references/packaging_reference.md) - Agent 记忆、反思、单图编排口径、RAG/MCP 包装方向与边界
 4. 按需读取 `project_packaging_report.md`、`README.md` 或对应源码文件补充实现细节
 
 如果用户明确要求突出"接入自研 Modular RAG MCP Server"，再读取同工作区 Modular RAG MCP Server 项目的 `README.md`、`DEV_SPEC.md` 或 `.cursor/skills/resume-writer/references/project_highlights.md` 中相关内容。
@@ -34,8 +34,8 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 - 默认场景：按摩/推拿门店前台需要同时处理客户咨询、主持人排班、项目选择、偏好记录、预约确认和回访推荐，人工处理容易漏信息、重复询问、推荐不稳定。
 
 **问题 3 - 技术侧重**（多选）：
-- Multi-Agent 编排 / 预约状态机与主持人匹配 / 用户记忆与偏好学习 / 自我沉淀与反思 / RAG 咨询与知识库 / MCP 知识层接入 / FastAPI 流式响应 / 分层架构与数据库 / 测试与工程化
-- 如果用户选择 Agent Engineer，建议默认勾选：Multi-Agent 编排、用户记忆与偏好学习、自我沉淀与反思、MCP 知识层接入。
+- LangGraph 单图编排 / 预约状态机与主持人匹配 / 用户记忆与偏好学习 / 自我沉淀与反思 / RAG 咨询与知识库 / MCP 知识层接入（规划） / FastAPI 流式响应 / 分层架构与数据库 / 测试与工程化
+- 如果用户选择 Agent Engineer，建议默认勾选：LangGraph 单图编排、用户记忆与偏好学习、自我沉淀与反思；MCP 仅在用户要求规划包装时勾选。
 
 **问题 4 - 特殊要求**（自由文本）：
 - 示例："往 Agent 方向靠"、"别写太虚"、"中英双版本"、"控制 5 条 bullet"、"帮我给量化指标建议"、"包装大胆一点但面试要能圆回来"。
@@ -48,11 +48,11 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 
 | 岗位方向 | 优先亮点 |
 |---------|---------|
-| Agent Engineer | 亮点1(Multi-Agent 编排) -> 5(用户记忆) -> 6(反思闭环) -> 9(RAG/MCP 知识层) -> 8(流式体验) |
-| LLM Application Engineer | 亮点1(Multi-Agent) -> 2(预约状态与匹配) -> 4(RAG 咨询) -> 7(模型 Provider/Embedding) -> 8(流式响应) |
-| RAG Engineer | 亮点4(FAISS 知识库) -> 9(Modular RAG MCP 接入) -> 7(Embedding/Provider) -> 10(测试与评估) -> 3(分层架构) |
+| Agent Engineer | 亮点1(LangGraph 单图编排) -> 5(用户记忆) -> 6(反思闭环) -> 9(RAG/MCP 规划) -> 8(流式体验) |
+| LLM Application Engineer | 亮点1(单图编排) -> 2(预约状态与匹配) -> 4(RAG 咨询) -> 7(模型 Provider/Embedding) -> 8(流式响应) |
+| RAG Engineer | 亮点4(FAISS 知识库) -> 9(RAG/MCP 规划) -> 7(Embedding/Provider) -> 10(测试与评估) -> 3(分层架构) |
 | Backend Engineer | 亮点3(分层架构) -> 2(预约业务流) -> 8(Async/Streaming) -> 10(工程化测试) -> 5(数据模型) |
-| 产品型 AI 工程 | 亮点2(预约自动化) -> 5(长期偏好) -> 6(回访推荐) -> 4(知识咨询) -> 1(统一入口 Agent) |
+| 产品型 AI 工程 | 亮点2(预约自动化) -> 5(长期偏好) -> 6(回访推荐) -> 4(知识咨询) -> 1(状态图编排) |
 
 用户的技术侧重优先覆盖默认排序。若用户要求"包装"，必须同时参考 `packaging_reference.md` 的允许/禁止边界。
 
@@ -72,7 +72,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 说明技术目标和改进方向，体现技术判断力。模式：`为解决[业务问题]，目标构建[系统定位]，实现[核心能力]，达成[预期效果]。`
 
 示例：
-- "目标构建一个面向本地服务业的多 Agent 智能预约系统，通过任务分类、预约状态管理、RAG 咨询和用户偏好记忆，降低前台重复沟通成本并提升预约推荐准确性。"
+- "目标构建一个面向本地服务业的智能预约系统，通过 LangGraph 单图编排、预约状态管理、RAG 咨询和用户偏好记忆，降低前台重复沟通成本并提升预约推荐准确性。"
 
 **段 3：过程（Bullet Points）**
 
@@ -80,7 +80,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 
 1. 动词开头：设计 / 实现 / 构建 / 优化 / 集成 / 抽象 / 主导
 2. 三段式：做了什么 -> 用了什么技术 -> 达成什么效果
-3. 夹带关键词：LangChain、Multi-Agent、RAG、FAISS、Embedding、MCP、FastAPI、SQLAlchemy、Streaming、Repository Pattern
+3. 夹带关键词：LangChain、LangGraph、StateGraph、RAG、FAISS、Embedding、FastAPI、SQLAlchemy、Streaming、Repository Pattern；MCP 仅在规划项出现
 4. 量化收尾：尽量附带指标；没有真实数字时标注"建议值，请按实际调整"
 
 **段 4：结果**
@@ -99,9 +99,9 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 | 知识检索延迟 | 300ms-1000ms | FAISS 本地索引检索，需本地验证 |
 | 首 token 延迟 | 500ms-1500ms | FastAPI + AsyncGenerator 流式响应 |
 | 重复询问减少 | 20%-40% | 依赖长期偏好记忆，需业务日志验证 |
-| 测试用例数 | 30 个测试函数 | 当前 `tests/` 下 4 个核心 Agent 测试文件 |
+| 测试用例数 | 以 `pytest` 实跑为准 | 含架构守卫、图跨回合、冒烟与对话评估 |
 | 知识库规模 | 10+ 默认知识条目 | 可根据实际业务扩展 |
-| 技术模块数 | 5 层架构 + 3 类核心 Agent | Web/API/Agents/Services/DB + 预约/咨询/行为分析 |
+| 技术模块数 | 编排层 + 领域模块 + 五层服务栈 | Web/API/`agent_graph`/`agents`/Services/DB |
 
 ### Phase 4: 输出格式
 
@@ -115,7 +115,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 **目标**：[1-2 句说明技术目标、核心能力、预期效果]
 
 **过程**：
-• [Bullet 1：Multi-Agent/架构/业务主线] - 动词开头 + 技术细节 + 效果
+• [Bullet 1：LangGraph 单图编排/业务主线] - 动词开头 + 技术细节 + 效果
 • [Bullet 2：预约状态机/主持人匹配/偏好记忆] - 动词开头 + 工具/方法 + 量化
 • [Bullet 3：RAG/知识库/MCP] - 动词开头 + 检索方案 + 可信知识上下文
 • [Bullet 4：工程化/流式/数据库] - 动词开头 + 实践 + 数据
@@ -139,18 +139,18 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 1. 展示初稿，询问用户是否调整岗位方向、包装强度、量化指标或篇幅。
 2. 根据反馈生成第二版、短版、英文版或 ATS 关键词版。
 3. 主动提供 3-5 条面试追问预测，例如：
-	- "TaskClassificationAgent 如何维护多轮状态？AgentRouter 如何避免状态混乱？"
-	- "预约 Agent 怎么从自然语言里提取时间、时长、主持人偏好？失败时怎么追问？"
+	- "`agent_graph` 如何用 pending + checkpointer 跨回合续接？为什么不用 interrupt？"
+	- "预约槽位怎么抽取？缺槽与摘要确认分别怎么追问？唯一写库点在哪？"
 	- "用户偏好记忆写在哪里？如何避免把一次偶然选择当成长期偏好？"
-	- "RAG 当前用 FAISS 怎么存、怎么更新、怎么评估命中质量？"
-	- "你说接入 Modular RAG MCP Server，当前项目已有基础是什么，增强规划是什么？"
+	- "RAG 当前用 FAISS 怎么存、怎么更新、怎么看未命中分数？"
+	- "简历若写 MCP 知识层，当前已有基础是什么，哪些还是规划？"
 
 ## 放大策略
 
 | 维度 | 允许 | 禁止 |
 |------|------|------|
 | 业务场景 | 包装为真实按摩/本地服务业智能预约落地 | 编造公司名、真实营收或不存在客户 |
-| Agent 架构 | 强调中心化多 Agent 编排、任务拆解、统一入口 | 声称已有复杂 P2P 子 Agent 通信 |
+| Agent 架构 | 强调 LangGraph 单图编排、领域模块拆分、统一入口 | 声称多 Agent 进程互调或 P2P 子 Agent 通信；沿用已删除的 TaskClassificationAgent 路径 |
 | 记忆功能 | 说已有会话状态和用户偏好数据基础，并按分层记忆方向设计 | 声称完整实现成熟商用级长期记忆系统 |
 | 自我沉淀 | 说基于用户行为分析做复盘和推荐闭环设计 | 空泛写"Agent 会自主学习"且无法解释数据来源 |
 | RAG/MCP | 说当前有 FAISS 知识库基础，可接入自研 Modular RAG MCP Server 作为知识层 | 把 RAG 说成 Agent 框架本身，或声称已完整生产集成 |
