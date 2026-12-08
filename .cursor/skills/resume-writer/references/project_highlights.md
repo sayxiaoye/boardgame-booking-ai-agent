@@ -104,7 +104,7 @@
 **源码锚点**：
 - `services/recommendation_service.py`
 - `domain/user_behavior/pattern_analyzer.py`
-- `domain/user_behavior_agent.py`
+- `domain/user_behavior/facade.py`
 
 **技术要点**：
 - 已有行为分析、偏好模型与定时调度框架。
@@ -172,7 +172,7 @@
 - `tests/test_graph.py`
 - `tests/test_architecture.py`
 - `tests/test_smoke.py`
-- `tests/test_user_behavior_agent.py`
+- `tests/test_user_behavior.py`
 - `tools/eval_conversations.py`
 - `.cursor/skills/setup-environment/`
 

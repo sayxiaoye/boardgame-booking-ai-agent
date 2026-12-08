@@ -1,23 +1,30 @@
-"""
-简化版用户行为分析代理
+"""用户行为的门面（facade）：把三个组件和一个 LLM 组合成对外的入口。
 
-核心功能：
-1. 分析用户偏好
-2. 判断回访时机
-3. 生成回访消息
+它自己**不含规则**：
+  · 记录 / 读记录 → `BehaviorRecorder`
+  · 模式与回访时机 → `PatternAnalyzer`
+  · 偏好 → `PreferenceManager`
+  · 文案 → LLM（一次 `ainvoke`，没有工具循环）
+
+对外：`record_behavior` / `get_user_analysis` / `get_reminder_with_schedule`。
+
+**不叫 agent**：模型在这里只负责"把模板写顺"，不决定下一步做什么 ——
+按本项目的判据，那不是 agent。
 """
 
 import logging
 from typing import Dict, Any, Optional
 from dotenv import load_dotenv
 from config.model_provider import create_chat_model
-from .user_behavior import PatternAnalyzer, BehaviorRecorder, PreferenceManager
+from .behavior_recorder import BehaviorRecorder
+from .pattern_analyzer import PatternAnalyzer
+from .preference_manager import PreferenceManager
 
 load_dotenv()
 
 
-class UserBehaviorAgent:
-    """简化版用户行为分析代理"""
+class UserBehaviorFacade:
+    """用户行为门面：记录、分析、回访文案。"""
     
     def __init__(self):
         self.logger = logging.getLogger(__name__)

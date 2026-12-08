@@ -79,7 +79,7 @@ def test_consultation_record_uses_current_user(monkeypatch):
             return True
 
     monkeypatch.setattr(
-        "domain.user_behavior_agent.UserBehaviorAgent",
+        "domain.user_behavior.facade.UserBehaviorFacade",
         lambda: StubAgent(),
     )
     processor = ConsultationProcessor(None, None, None, user_id="42")
@@ -214,7 +214,7 @@ def test_reminder_for_user_without_preferences_uses_display_name(client):
         assert "星河" in message
         assert "Tom" not in message
         for path in (
-            Path("domain/user_behavior_agent.py"),
+            Path("domain/user_behavior/facade.py"),
             Path("api/user_behavior_analysis.py"),
         ):
             assert "尊敬的Tom" not in path.read_text(encoding="utf-8")

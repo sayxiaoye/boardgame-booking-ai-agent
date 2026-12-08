@@ -74,8 +74,8 @@ class ConsultationProcessor:
         if not self.user_id:
             return
         try:
-            from domain.user_behavior_agent import UserBehaviorAgent
-            behavior_agent = UserBehaviorAgent()
+            from domain.user_behavior.facade import UserBehaviorFacade
+            behavior = UserBehaviorFacade()
             
             action_data = {
                 'question': user_input,
@@ -83,7 +83,7 @@ class ConsultationProcessor:
                 'categories': list(set(doc.get('category', 'unknown') for doc in knowledge_docs)) if knowledge_docs else []
             }
             
-            behavior_agent.record_behavior(
+            behavior.record_behavior(
                 action_type='consultation',
                 action_data=action_data,
                 session_id=session_id,

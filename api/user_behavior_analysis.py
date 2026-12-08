@@ -9,7 +9,7 @@
 
 **为什么不能收进 `services/`**（#32 讨论过的方案，否掉了）：
 
-    `services/` 在领域层**下面**。把 `UserBehaviorAgent` 的调用挪进服务层，
+    `services/` 在领域层**下面**。把 `UserBehaviorFacade` 的调用挪进服务层，
     就变成 `services → domain` —— 那是真正的反向依赖，比现在这个跳层更糟。
     `tests/test_architecture.py::test_services_never_import_agents` 钉住这条。
 
@@ -37,11 +37,11 @@ class UserAnalysisResponse(BaseModel):
     should_send_reminder: bool = False
 
 
-def _agent():
-    """领域 agent 只在这里构造一次，几个接口共用。"""
-    from domain.user_behavior_agent import UserBehaviorAgent
+def _facade():
+    """门面只在这里构造一次，几个接口共用。"""
+    from domain.user_behavior.facade import UserBehaviorFacade
 
-    return UserBehaviorAgent()
+    return UserBehaviorFacade()
 
 
 def _host_name(host_id) -> Optional[str]:
@@ -55,7 +55,7 @@ def _host_name(host_id) -> Optional[str]:
 async def get_user_analysis(user_id: str) -> UserAnalysisResponse:
     """获取指定用户的行为分析数据。"""
     try:
-        analysis = _agent().get_user_analysis(user_id)
+        analysis = _facade().get_user_analysis(user_id)
 
         if not analysis:
             return UserAnalysisResponse()
@@ -107,7 +107,7 @@ class ReminderResponse(BaseModel):
 async def send_reminder(request: Request, body: Optional[ReminderRequest] = None):
     user = require_login(request)
     try:
-        result = await _agent().get_reminder_with_schedule(
+        result = await _facade().get_reminder_with_schedule(
             str(user["id"]), display_name=user["display_name"]
         )
         return ReminderResponse(

@@ -161,7 +161,7 @@ def test_eval_fixtures_use_relative_times():
 def test_services_never_import_agents():
     """`services/` 在领域层**下面**，不许 import `domain/`。
 
-    这是 #32 否掉"把 `UserBehaviorAgent` 收进 services"的原因 ——
+    这是 #32 否掉"把 `UserBehaviorFacade` 收进 services"的原因 ——
     那会把当前的 `api → domain`（跳层，方向朝下）换成 `services → domain`（反向）。
     """
     offenders = []

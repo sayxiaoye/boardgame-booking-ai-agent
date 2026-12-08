@@ -43,7 +43,7 @@
 
 **已有基础**：
 - `graph` 主图 + commit 子图负责意图理解、路由、追问与落单。
-- `domain/factual|consultant|appointment` 负责领域能力；`UserBehaviorAgent` 偏后台。
+- `domain/factual|consultant|appointment` 负责领域能力；`UserBehaviorFacade` 偏后台。
 
 **简历推荐表达**：
 - "采用单图编排：图负责状态与副作用边界，领域模块负责预约规则、档期匹配与知识检索。"

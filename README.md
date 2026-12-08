@@ -237,7 +237,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── consultant/                   # 知识检索、提示词、回答生成
 │   ├── appointment/                  # 预约解析、主持人匹配、消息构建
 │   ├── user_behavior/                # 行为记录、偏好管理、模式分析
-│   └── user_behavior_agent.py        # 回访与偏好分析的入口
+│   └── user_behavior/facade.py       # 门面：记录 / 分析 / 回访文案
 ├── api/                             # API 编排层（按登录用户隔离）
 │   ├── auth.py                       # 注册 / 登录 / 退出
 │   ├── chat_handler_graph.py         # 流式聊天（走 graph，SSE）

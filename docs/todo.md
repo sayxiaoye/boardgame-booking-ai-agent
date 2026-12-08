@@ -10,7 +10,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **53 项** · 最后刷新 2026-12-08
+**状态**：未完成 **1 项** · 已完成 **54 项** · 最后刷新 2026-12-08
 
 ---
 
@@ -65,9 +65,24 @@
 
 ## 已完成（最近在前）
 
+- [x] **P3b · `UserBehaviorAgent` → `UserBehaviorFacade`**（2026-12-08）——
+  `domain/user_behavior_agent.py` → `domain/user_behavior/facade.py`（收进已有的 `user_behavior/` 包），
+  类 `UserBehaviorAgent` → `UserBehaviorFacade`；专项测试 `test_user_behavior_agent.py` → `test_user_behavior.py`。
+  **为什么叫 facade 不叫 service**：`services/` 是本仓库的一层，且已有
+  `services/user_behavior_service.py::UserBehaviorService`；再叫 service 会出现三个相似名。
+  facade 描述的是它真正在做的事 —— 把 `BehaviorRecorder` / `PatternAnalyzer` / `PreferenceManager`
+  和一个 LLM 组合成对外入口，自己不含规则。
+  包内 import 从 `from .user_behavior import ...` 改成三个子模块的绝对名；
+  `domain/__init__.py` 去掉无人使用的重导出（顺带删掉 `__all__`）。
+  调用点 4 处：`consultation_processor`（记录咨询）、`api/user_behavior_analysis`（`_agent()` → `_facade()`）
+  + 两个测试（monkeypatch 目标、文件路径断言）。
+  **367 passed（同数）**；AST 无重复 import / 无语法错；domain 27 个模块逐个 import 通过；
+  真机：咨询一轮 → `user_behaviors` 真的多了一行（证明 facade 被实例化并写入）、
+  `/api/user-behavior/dashboard_data` 返回真实分析、预约 + 落单 + 天气正常；两图 `--check` 一致。
+
 - [x] **P3a · `agents/` → `domain/`**（2026-12-08）—— 名字改成它的实际身份：领域实现层。
   原来的 `agents/` 会让人以为"多个 Agent 各自跑"，而项目恰恰是"单图编排 + 领域模块"；
-  连 `agents/user_behavior_agent.py` 里的 `UserBehaviorAgent` 都不是 agent（一次 `llm.ainvoke`、无工具循环）。
+  连 `UserBehaviorAgent`（现 `domain/user_behavior/facade.py::UserBehaviorFacade`）都不是 agent（一次 `llm.ainvoke`、无工具循环）。
   56 个文件、6 条**锚定**替换规则（`from agents.` / `agents/` / `` `agents` `` / `"agents"` / 箭头）；
   **裸 `agents` 不动** —— 它是英文常用词，全局替换会改坏散文（如 "user-behavior agents to understand…"）。
   漏网的 4 处全部靠 `grep` 复查抓到，并且都是"非路径形态"：
@@ -102,7 +117,7 @@
 - [x] **#32 · `api` 直接 import `domain`：判断为"跳层合法"，并收口** ——
   查完代码后不改架构：这是**跳层**（API → 领域，方向仍朝下），不是反向；
   而收进 `services/` 会变成 `services → domain` —— 真正的反向依赖。理由写进模块 docstring。
-  实际改动：① `UserBehaviorAgent` 的构造收成一个 `_agent()`；② `favorite_host_name`
+  实际改动：① `UserBehaviorAgent`（现 `UserBehaviorFacade`）的构造收成一个 `_agent()`（现 `_facade()`）；② `favorite_host_name`
   不再 `from db import HostDBRouter`，改走 `HostService().get_host_by_id()`（API 隔层摸 db 是更深的越界）。
   新增守卫 `test_services_never_import_agents`。352 passed；真机：401 / `favorite_host_name: 周宁` / 个性化问候。
 

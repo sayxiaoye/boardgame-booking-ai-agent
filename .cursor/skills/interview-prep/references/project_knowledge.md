@@ -27,7 +27,7 @@
 - `domain/factual/`: 事实问答（档期、档案、游戏字段）。
 - `domain/consultant/`: RAG 咨询。
 - `domain/appointment/`: 预约规则、主持人匹配、落单文案。
-- `domain/user_behavior_agent.py`: 行为分析与回访（偏后台，不在主图热路径）。
+- `domain/user_behavior/facade.py`: 用户行为门面（记录 / 分析 / 回访文案，偏后台，不在主图热路径）。
 
 面试答题要点：
 - **对外口径**：单图编排 + 领域模块。不要答成「多个 Agent 各自跑、互相 RPC」。
