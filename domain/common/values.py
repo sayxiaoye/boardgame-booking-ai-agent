@@ -3,8 +3,8 @@
 和另外两个家分清楚：
 
     config/host_types.py    枚举、中文、两者的转换 —— **配置**，定一次就不动
-    agents/common/text_rules.py   这是不是某类问题 —— **判断**，会随用户说法长
-    agents/common/values.py（本文件）   一句话里的值是什么 —— **转换**
+    domain/common/text_rules.py   这是不是某类问题 —— **判断**，会随用户说法长
+    domain/common/values.py（本文件）   一句话里的值是什么 —— **转换**
 
 为什么从 `config` 搬出来：`config` 被所有层 import（含 web、db、tests），
 把"用户怎么说会被认成什么"放进去，等于让最底层的基础模块承载会演进的业务词表 ——

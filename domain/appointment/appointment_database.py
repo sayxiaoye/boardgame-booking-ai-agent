@@ -82,7 +82,7 @@ class AppointmentDatabase:
                 host_id=stored_host_id,
                 session_id=session_id,
             )
-            from agents.user_behavior.preference_manager import PreferenceManager
+            from domain.user_behavior.preference_manager import PreferenceManager
             PreferenceManager(self.user_behavior_service).update_preferences_from_appointment(
                 self.user_id, action_data, stored_host_id
             )

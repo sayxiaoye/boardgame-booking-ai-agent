@@ -5,7 +5,7 @@
   · 本文件                        这句话指的是哪个时刻 —— 要模型
   · `graph/clock.py`        时刻怎么存、怎么读、怎么归一 —— 要时区
 
-`has_clock_hint` 来自 `agents/common/text_rules.py`（"这句话里有没有钟点"是判断，
+`has_clock_hint` 来自 `domain/common/text_rules.py`（"这句话里有没有钟点"是判断，
 不是编排层的形状解析）—— 这个文件只负责"要模型的那一步"。
 """
 
@@ -13,7 +13,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
-from agents.common.text_rules import has_clock_hint
+from domain.common.text_rules import has_clock_hint
 from config.time_config import time_config
 
 

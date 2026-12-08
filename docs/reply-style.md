@@ -128,8 +128,8 @@
 | 追问缺什么 | `MessageBuilder.create_missing_info_questions` | 三（一次一件） |
 | 预约摘要 | `MessageBuilder.create_booking_summary` | 一（清单） |
 | 成功 / 推荐替换 | `MessageBuilder.create_appointment_success_message` | 四（结果+为什么+出路） |
-| 谁有空 / 某时刻 | `agents/factual/copy.py: moment_free / who_free` | 二（结论先行） |
-| 游戏档案 | `agents/factual/copy.py: game_fields` | 二 |
+| 谁有空 / 某时刻 | `domain/factual/copy.py: moment_free / who_free` | 二（结论先行） |
+| 游戏档案 | `domain/factual/copy.py: game_fields` | 二 |
 | 组合冲突 | `AppointmentProcessor` / `check_combination` | 四 |
 | 回显已填槽 | `graph/text.py: known_slots_note` | 一（只念关键的，不全念） |
 
@@ -145,7 +145,7 @@
 | "有停车位吗" → 答游戏字段 | 答非所问 | 认不出就说不确定，别硬套最近的模板 |
 | 冲突只说"不合适" | 缺原因和出路 | 不行 + 为什么 + 出路 |
 
-> 文案层的所有句子都在 `agents/factual/copy.py` —— 改措辞只改那一个文件。
+> 文案层的所有句子都在 `domain/factual/copy.py` —— 改措辞只改那一个文件。
 
 ---
 

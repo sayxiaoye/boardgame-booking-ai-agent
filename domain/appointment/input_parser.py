@@ -11,7 +11,7 @@ from langchain_core.chat_history import InMemoryChatMessageHistory
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, AIMessage
 
-from agents.common.wording import host_type_choices
+from domain.common.wording import host_type_choices
 
 
 class InputParser:

@@ -1,6 +1,6 @@
 """NLU：拆句 + 逐片段理解 + 检索查询拼装。
 
-最初这三个纯函数放在 `agents/task_classification/sentence_flow.py` 里，
+最初这三个纯函数放在 `domain/task_classification/sentence_flow.py` 里，
 迁移时直接 import 复用。现在旧模块已删除，它们归这里 —— 只有一份实现。
 """
 
@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from langchain_core.prompts import ChatPromptTemplate
 
-from agents.common.wording import host_type_choices
+from domain.common.wording import host_type_choices
 
 SLOT_FIELDS = ("game", "player_count", "start_time", "duration", "host_type", "host_name")
 

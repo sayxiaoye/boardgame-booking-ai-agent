@@ -68,7 +68,7 @@ def test_the_two_callers_share_one_source(monkeypatch):
     calls = _warm_then_count(monkeypatch)
 
     from graph.nodes.consult import _host_names
-    from agents.factual.responder import FactualResponder
+    from domain.factual.responder import FactualResponder
 
     names = _host_names()
     hosts = FactualResponder()._load_hosts()

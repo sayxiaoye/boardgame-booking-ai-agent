@@ -9,8 +9,8 @@ from .input_parser import InputParser
 from .host_finder import HostFinder
 from .message_builder import MessageBuilder
 from .appointment_database import AppointmentDatabase
-from agents.common.values import is_known, normalize_host_type, parse_player_count
-from agents.common.wording import host_type_choices
+from domain.common.values import is_known, normalize_host_type, parse_player_count
+from domain.common.wording import host_type_choices
 from config.host_types import HostType, host_type_label, join_host_type_labels
 from config.speakers import REPLY_BOOKING, THOUGHT_BOOKING
 

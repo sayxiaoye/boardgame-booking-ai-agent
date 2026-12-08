@@ -3,9 +3,9 @@
 import asyncio
 from pathlib import Path
 
-from agents.appointment.appointment_processor import AppointmentProcessor
-from agents.appointment.host_finder import HostFinder
-from agents.appointment.message_builder import MessageBuilder
+from domain.appointment.appointment_processor import AppointmentProcessor
+from domain.appointment.host_finder import HostFinder
+from domain.appointment.message_builder import MessageBuilder
 from services.game_catalog_service import GameCatalogService
 from services.host_service import HostService
 

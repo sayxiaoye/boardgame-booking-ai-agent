@@ -4,7 +4,7 @@
 
     分派      `reply()` 按 `classify_utterance` 的 kind 决定走哪条
     取数      `_load_hosts` / `_schedules` / `_resolve_game` …（只碰服务，不造句子）
-    文案      `agents/factual/wording.py`（只造句子，不碰服务）
+    文案      `domain/factual/wording.py`（只造句子，不碰服务）
 
 算出来的值（时刻、名单、重叠区间）交给文案层拼成句子 —— 顺序规则在
 `docs/reply-style.md`，改措辞不用翻查询函数，改查询也不用看措辞。
@@ -13,12 +13,12 @@
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional
 
-from agents.common.text_rules import is_status_question
-from agents.factual import wording as replies
-from agents.factual.wording import ASK_HOST, ASK_TIME, UNKNOWN_GAME, UNKNOWN_HOST  # noqa: F401
-from agents.factual.intent import classify_utterance, existence_focus
-from agents.factual.moment import parse_moment  # noqa: F401  (调用方从这里取)
-from agents.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
+from domain.common.text_rules import is_status_question
+from domain.factual import wording as replies
+from domain.factual.wording import ASK_HOST, ASK_TIME, UNKNOWN_GAME, UNKNOWN_HOST  # noqa: F401
+from domain.factual.intent import classify_utterance, existence_focus
+from domain.factual.moment import parse_moment  # noqa: F401  (调用方从这里取)
+from domain.factual.schedule import assess_moment, free_windows, hosts_free_at, outside_business_hours
 from dataclasses import dataclass
 
 from config.speakers import REPLY_BOOKING
@@ -171,7 +171,7 @@ class FactualResponder:
             async for token in appointment_agent.stream_status():
                 chunks.append(token)
             return "".join(chunks)
-        from agents.appointment.message_builder import MessageBuilder
+        from domain.appointment.message_builder import MessageBuilder
 
         history = {}
         if appointment_agent is not None:

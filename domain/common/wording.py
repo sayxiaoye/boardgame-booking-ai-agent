@@ -1,6 +1,6 @@
 """共享文案：把枚举写成**给用户的一句话**。
 
-和 `agents/factual/wording.py` 的区别：
+和 `domain/factual/wording.py` 的区别：
   · 本文件只放**两个以上领域都要用**的句子（目前是主持类型的可选清单）；
   · 单个领域自己的话术，仍然留在那个领域的 `wording.py` 里。
 

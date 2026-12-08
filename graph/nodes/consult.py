@@ -15,7 +15,7 @@ from graph.state import State
 from config.speakers import SPEAKER_CONSULT
 from config.host_types import host_type_label
 from graph.text import ensure_line, line, push
-from agents.common.values import is_known
+from domain.common.values import is_known
 
 FAIL = "抱歉，暂时无法查询相关信息。"
 

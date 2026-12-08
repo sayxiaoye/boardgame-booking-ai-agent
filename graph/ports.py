@@ -39,13 +39,13 @@ def build_live_deps(
     """
     from config.model_provider import create_chat_model
 
-    from agents.appointment.appointment_database import AppointmentDatabase
-    from agents.appointment.appointment_processor import AppointmentProcessor
-    from agents.appointment.host_finder import HostFinder
-    from agents.appointment.input_parser import InputParser
-    from agents.appointment.message_builder import MessageBuilder
+    from domain.appointment.appointment_database import AppointmentDatabase
+    from domain.appointment.appointment_processor import AppointmentProcessor
+    from domain.appointment.host_finder import HostFinder
+    from domain.appointment.input_parser import InputParser
+    from domain.appointment.message_builder import MessageBuilder
     from adapters.mcp.weather_client import WeatherMcpClient
-    from agents.factual.responder import FactualResponder
+    from domain.factual.responder import FactualResponder
     from services.game_catalog_service import GameCatalogService
 
     llm = llm or create_chat_model(temperature=0)
@@ -68,10 +68,10 @@ def build_live_deps(
 
     consultant = None
     if knowledge:
-        from agents.consultant.consultation_classifier import ConsultationClassifier
-        from agents.consultant.consultation_processor import ConsultationProcessor
-        from agents.consultant.knowledge_retriever import KnowledgeRetriever
-        from agents.consultant.response_generator import ResponseGenerator
+        from domain.consultant.consultation_classifier import ConsultationClassifier
+        from domain.consultant.consultation_processor import ConsultationProcessor
+        from domain.consultant.knowledge_retriever import KnowledgeRetriever
+        from domain.consultant.response_generator import ResponseGenerator
 
         consultant = ConsultationProcessor(
             KnowledgeRetriever(),
@@ -82,7 +82,7 @@ def build_live_deps(
 
     def _time_parser(text: str):
         """复用 factual 层已有的时间解析（内部只有一次 LLM 调用）。"""
-        from agents.factual.moment import parse_moment
+        from domain.factual.moment import parse_moment
         from config.time_config import time_config
 
         try:
@@ -97,7 +97,7 @@ def build_live_deps(
         Deps.time_parser 返回的是格式化字符串（图里写槽位用），两者契约不同，
         不能直接复用同一个函数。
         """
-        from agents.factual.moment import parse_moment
+        from domain.factual.moment import parse_moment
 
         try:
             return parse_moment(text, llm, now)

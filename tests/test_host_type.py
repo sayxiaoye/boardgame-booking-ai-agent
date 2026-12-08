@@ -12,8 +12,8 @@ import pathlib
 
 import pytest
 
-from agents.common.values import normalize_host_type
-from agents.common.wording import host_type_choices
+from domain.common.values import normalize_host_type
+from domain.common.wording import host_type_choices
 from config.host_types import HOST_TYPE_LABELS, HostType, join_host_type_labels
 
 
@@ -81,10 +81,10 @@ def test_choices_follow_the_enum_order():
 
 
 def test_the_choice_list_is_written_once():
-    """只允许 `agents/common/wording.py` 里出现这串 —— 别处再写一版就说明又分叉了。"""
+    """只允许 `domain/common/wording.py` 里出现这串 —— 别处再写一版就说明又分叉了。"""
     root = pathlib.Path(__file__).resolve().parents[1]
-    allowed = root / "agents" / "common" / "wording.py"
-    for package in ("agents", "graph"):
+    allowed = root / "domain" / "common" / "wording.py"
+    for package in ("domain", "graph"):
         for path in (root / package).rglob("*.py"):
             if path == allowed:
                 continue
@@ -97,7 +97,7 @@ def test_prompts_are_rendered_not_left_as_placeholders():
 
     这类错误语法检查抓不到（普通字符串里的花括号完全合法），只有真机或断言能发现。
     """
-    from agents.appointment.message_builder import MessageBuilder
+    from domain.appointment.message_builder import MessageBuilder
 
     prompts = MessageBuilder().missing_info_prompts
     assert "专业主持人" in prompts["host_type"], "可选清单没渲染进去"

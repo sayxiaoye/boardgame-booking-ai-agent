@@ -5,16 +5,16 @@
 """
 
 from typing import Dict, Any, List
-from agents.common.values import is_known
-from agents.common.wording import host_type_choices
+from domain.common.values import is_known
+from domain.common.wording import host_type_choices
 from config.speakers import REPLY_BOOKING
 from config.host_types import host_type_label
 from config.time_config import time_config
 
 
 # 这个判断两边都要用（预约域判"是不是新单"，咨询域判"是不是查进度"），
-# 实现放在 `agents/common/text_rules.py` —— 平级的领域不该互相 import。
-from agents.common.text_rules import is_status_question  # noqa: F401
+# 实现放在 `domain/common/text_rules.py` —— 平级的领域不该互相 import。
+from domain.common.text_rules import is_status_question  # noqa: F401
 
 
 class MessageBuilder:

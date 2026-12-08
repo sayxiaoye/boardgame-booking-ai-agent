@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from agents.common.values import is_known
+from domain.common.values import is_known
 from config.host_types import host_type_label
 from config.speakers import SPEAKER_ASSISTANT, has_reply_tag, reply_tag
 from config.time_config import time_config

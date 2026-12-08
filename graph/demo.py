@@ -11,10 +11,10 @@ import asyncio
 import json
 
 from graph import Deps, build_app, conv_thread_id
-from agents.appointment.host_finder import HostFinder
-from agents.appointment.message_builder import MessageBuilder
+from domain.appointment.host_finder import HostFinder
+from domain.appointment.message_builder import MessageBuilder
 from tests.scripted_chat import ScriptedChatModel
-from agents.factual.responder import Answer
+from domain.factual.responder import Answer
 from config.speakers import REPLY_CONSULT
 from config.time_config import time_config
 

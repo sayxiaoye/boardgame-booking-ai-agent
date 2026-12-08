@@ -1,7 +1,7 @@
 # 智能预约系统简历包装参考
 
 > 原则：可以说"已有基础能力，并按成熟 Agent 项目的设计思路做了增强/规划"；不要把尚未完整生产化的能力说成已经全部落地。  
-> **现行架构口径**：LangGraph **单图编排** + `agents/` **领域模块**；不是多套 Agent 进程互调。
+> **现行架构口径**：LangGraph **单图编排** + `domain/` **领域模块**；不是多套 Agent 进程互调。
 
 ## 总体叙事
 
@@ -43,7 +43,7 @@
 
 **已有基础**：
 - `graph` 主图 + commit 子图负责意图理解、路由、追问与落单。
-- `agents/factual|consultant|appointment` 负责领域能力；`UserBehaviorAgent` 偏后台。
+- `domain/factual|consultant|appointment` 负责领域能力；`UserBehaviorAgent` 偏后台。
 
 **简历推荐表达**：
 - "采用单图编排：图负责状态与副作用边界，领域模块负责预约规则、档期匹配与知识检索。"

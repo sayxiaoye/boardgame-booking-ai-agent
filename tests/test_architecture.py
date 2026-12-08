@@ -1,9 +1,9 @@
 """分层守卫：平级的领域不该互相 import。
 
-真实来源：`agents/factual` 为了判"这句话是不是在查进度"，`import agents.appointment.message_builder`
+真实来源：`domain/factual` 为了判"这句话是不是在查进度"，`import domain.appointment.message_builder`
 —— 咨询域依赖预约域，于是改预约域之前得先读咨询域有没有在用。
 
-正确的形状是：**共用的小判断放 `agents/common/`**，领域能力留在各自域里。
+正确的形状是：**共用的小判断放 `domain/common/`**，领域能力留在各自域里。
 只看**模块顶层** import：函数里的 lazy import（比如真要生成进度文案）不算越界，
 那是"用到时才取"，不会形成静态耦合。
 """
@@ -28,25 +28,25 @@ def _top_level_imports(path: Path) -> list[str]:
 
 
 def _modules(package: str) -> list[Path]:
-    base = ROOT / "agents" / package
+    base = ROOT / "domain" / package
     return sorted(p for p in base.glob("*.py") if p.name != "__init__.py")
 
 
 def test_factual_does_not_depend_on_appointment():
     for path in _modules("factual"):
-        offenders = [m for m in _top_level_imports(path) if m.startswith("agents.appointment")]
+        offenders = [m for m in _top_level_imports(path) if m.startswith("domain.appointment")]
         assert not offenders, f"{path.name} 顶层 import 了 {offenders}"
 
 
 def test_appointment_does_not_depend_on_factual():
     for path in _modules("appointment"):
-        offenders = [m for m in _top_level_imports(path) if m.startswith("agents.factual")]
+        offenders = [m for m in _top_level_imports(path) if m.startswith("domain.factual")]
         assert not offenders, f"{path.name} 顶层 import 了 {offenders}"
 
 
 def test_status_question_is_shared_not_owned():
     """那句话的判断住在 common，两个域都从那里取。"""
-    from agents.common.text_rules import is_status_question
+    from domain.common.text_rules import is_status_question
 
     assert is_status_question("我的预约到哪了") is True
     assert is_status_question("我要预约血染钟楼") is False
@@ -54,7 +54,7 @@ def test_status_question_is_shared_not_owned():
 
 
 def test_config_holds_configuration_not_understanding():
-    """`config` 只放"定一次就不动"的东西；"用户这么说算什么"住在 `agents/common/`。
+    """`config` 只放"定一次就不动"的东西；"用户这么说算什么"住在 `domain/common/`。
 
     以前 `normalize_host_type` / `parse_player_count` / `is_known` 都在 `config/constants.py`，
     而 config 被所有层 import（web、db、tests 都在读）—— 改一次词表，diff 落在
@@ -62,16 +62,16 @@ def test_config_holds_configuration_not_understanding():
 
         config/host_types.py       枚举、中文、两者的转换（一个家族一个文件）
         config/speakers.py         发言人名字与 [REPLY][谁] 前缀
-        agents/common/text_rules.py 这是不是某类问题
-        agents/common/values.py    一句话里的值是什么 + 值有没有效
-        agents/common/wording.py   成句的文案
+        domain/common/text_rules.py 这是不是某类问题
+        domain/common/values.py    一句话里的值是什么 + 值有没有效
+        domain/common/wording.py   成句的文案
     """
     import config.host_types as host_types
 
     for moved in ("normalize_host_type", "parse_player_count", "is_known", "reply_tag"):
         assert not hasattr(host_types, moved), f"{moved} 不该在 config/host_types.py"
 
-    from agents.common.values import is_known, normalize_host_type, parse_player_count
+    from domain.common.values import is_known, normalize_host_type, parse_player_count
 
     assert normalize_host_type("专业主持人") == "pro_host"
     assert parse_player_count("6") == 6
@@ -130,12 +130,12 @@ def test_graph_doc_matches_code():
 def test_agents_never_import_the_orchestration_layer():
     """领域层不许 import `graph` —— 编排在上面，只会往下调。
 
-    曾经 `agents/factual/moment.py` 为了 `has_clock_hint` 反向 import 了
+    曾经 `domain/factual/moment.py` 为了 `has_clock_hint` 反向 import 了
     `graph/parse/time.py`：一个纯正则判断被编排层独占，领域层只能往上依赖。
-    现在那个判断住在 `agents/common/text_rules.py`，两边都从那里取。
+    现在那个判断住在 `domain/common/text_rules.py`，两边都从那里取。
     """
     offenders = []
-    for path in (ROOT / "agents").rglob("*.py"):
+    for path in (ROOT / "domain").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         for line in text.splitlines():
             stripped = line.strip()
@@ -159,15 +159,15 @@ def test_eval_fixtures_use_relative_times():
 
 
 def test_services_never_import_agents():
-    """`services/` 在领域层**下面**，不许 import `agents/`。
+    """`services/` 在领域层**下面**，不许 import `domain/`。
 
     这是 #32 否掉"把 `UserBehaviorAgent` 收进 services"的原因 ——
-    那会把当前的 `api → agents`（跳层，方向朝下）换成 `services → agents`（反向）。
+    那会把当前的 `api → domain`（跳层，方向朝下）换成 `services → domain`（反向）。
     """
     offenders = []
     for path in (ROOT / "services").rglob("*.py"):
         for line in path.read_text(encoding="utf-8").splitlines():
             stripped = line.strip()
-            if stripped.startswith(("from agents", "import agents")):
+            if stripped.startswith(("from domain", "import domain")):
                 offenders.append(f"{path.relative_to(ROOT)}: {stripped}")
     assert not offenders, f"服务层反向依赖了领域层：{offenders}"

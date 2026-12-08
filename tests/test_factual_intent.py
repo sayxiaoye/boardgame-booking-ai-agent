@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from agents.factual.intent import RULES, Context, classify_utterance, first_rule, match
-from agents.factual.responder import ASK_TIME, FactualResponder
-from agents.factual.moment import build_time_prompt
+from domain.factual.intent import RULES, Context, classify_utterance, first_rule, match
+from domain.factual.responder import ASK_TIME, FactualResponder
+from domain.factual.moment import build_time_prompt
 from services.game_catalog_service import GameCatalogService
 
 
@@ -55,9 +55,9 @@ def test_time_prompt_includes_beijing_now_and_skips_booking_parser():
     source = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (
-            Path("agents/factual/moment.py"),
-            Path("agents/factual/responder.py"),
-            Path("agents/factual/intent.py"),
+            Path("domain/factual/moment.py"),
+            Path("domain/factual/responder.py"),
+            Path("domain/factual/intent.py"),
         )
     )
     assert "parse_stream" not in source
@@ -145,7 +145,7 @@ def test_existence_asks_about_the_game_after_you(ctx):
 
 
 def test_existence_with_two_games_keeps_them_all(ctx):
-    from agents.factual.intent import existence_focus
+    from domain.factual.intent import existence_focus
 
     decision = classify_utterance("有阿瓦隆和血染吗", ctx.host_names, ctx.resolve_game)
     assert decision["kind"] == "game_exists"

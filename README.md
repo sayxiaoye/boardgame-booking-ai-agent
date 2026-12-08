@@ -35,25 +35,25 @@ API                    api/                    外部接口、按用户隔离、
       ↓
 Orchestration          graph/            状态、路由、跨回合追问续接
       ↓
-Domain                 agents/<子模块>/         意图理解、事实问答、预约规则、检索
+Domain                 domain/<子模块>/         意图理解、事实问答、预约规则、检索
       ↓
 Services               services/               业务逻辑、向量库、推荐
       ↓
 DB                     db/                     模型、连接、Repository
 ```
 
-`config/` 与 `agents/common/` 是**叶子层**：谁都能依赖它们，它们不依赖任何人。
+`config/` 与 `domain/common/` 是**叶子层**：谁都能依赖它们，它们不依赖任何人。
 里面放什么按「会不会随说话方式变」判断（守卫在 `tests/test_architecture.py`）：
 
 | 东西 | 位置 | 判据 |
 |---|---|---|
 | 枚举 / 中文 / 一对一转换 | `config/host_types.py` | 改一次就不动 |
 | 发言协议（`[REPLY][谁]`） | `config/speakers.py` | 同上 |
-| 成句话（顿号、「，或」） | `agents/common/wording.py` | 随"我们想怎么说"变 |
-| 判断与解析（"这句话算什么"） | `agents/common/` | 随"用户怎么说"变 |
+| 成句话（顿号、「，或」） | `domain/common/wording.py` | 随"我们想怎么说"变 |
+| 判断与解析（"这句话算什么"） | `domain/common/` | 随"用户怎么说"变 |
 | 文本形状（时间、时长、中文数字） | `graph/parse/` | 纯正则、无 IO、无模型 |
 
-"这句话里有没有钟点"（`has_clock_hint`）这类**判断**住在 `agents/common/text_rules.py`，
+"这句话里有没有钟点"（`has_clock_hint`）这类**判断**住在 `domain/common/text_rules.py`，
 而不是 `graph/parse/` —— 后者在编排层，领域层不该反向依赖它。
 `tests/test_architecture.py::test_agents_never_import_the_orchestration_layer` 钉住这条。
 
@@ -96,7 +96,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ## 领域能力
 
-图里的节点只做编排，具体能力都在 `agents/` 的子模块里。
+图里的节点只做编排，具体能力都在 `domain/` 的子模块里。
 
 ### 咨询与知识问答
 
@@ -184,7 +184,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ### 4. 分层不是口号，是有守卫的
 
-每层只依赖下一层；`config/` 与 `agents/common/` 是叶子层，谁都能用、它们不用别人。
+每层只依赖下一层；`config/` 与 `domain/common/` 是叶子层，谁都能用、它们不用别人。
 "什么放哪"的判据写在上面那张表里，并且**写成测试**（`tests/test_architecture.py`）：
 
 - 平级领域不许顶层互相 import
@@ -231,7 +231,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── parse/                        # 纯正则：中文数字、时长、时间形状
 │   ├── nodes/                        # entry / guard / classify / booking / consult / commit / finish
 │   └── examples/live_chat.py         # 真依赖验证脚本
-├── agents/                          # 领域实现（不含编排）
+├── domain/                          # 领域实现（不含编排）
 │   ├── common/                       # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
 │   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻解析
 │   ├── consultant/                   # 知识检索、提示词、回答生成
@@ -407,7 +407,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **348 passed / 19 deselected** | 含分层、协议、文案、单复数等守卫 |
+| `pytest` | **367 passed / 19 deselected** | 含分层、协议、文案、单复数等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **27 条 × 2 遍全过** | 断言最终状态 + 轨迹（同一问题最多问几次） |
 

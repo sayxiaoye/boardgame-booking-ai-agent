@@ -74,7 +74,7 @@ class ConsultationProcessor:
         if not self.user_id:
             return
         try:
-            from agents.user_behavior_agent import UserBehaviorAgent
+            from domain.user_behavior_agent import UserBehaviorAgent
             behavior_agent = UserBehaviorAgent()
             
             action_data = {

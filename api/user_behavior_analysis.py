@@ -1,6 +1,6 @@
 """用户行为分析接口：只返回当前登录用户的数据。
 
-**这里为什么直接 import `agents`**（全仓唯一一处 API → 领域）：
+**这里为什么直接 import `domain`**（全仓唯一一处 API → 领域）：
 
     对话入口走 `web/routes.py` → `api/chat_handler_graph.py` → `graph`：
     API → 编排 → 领域，一层层往下。
@@ -10,7 +10,7 @@
 **为什么不能收进 `services/`**（#32 讨论过的方案，否掉了）：
 
     `services/` 在领域层**下面**。把 `UserBehaviorAgent` 的调用挪进服务层，
-    就变成 `services → agents` —— 那是真正的反向依赖，比现在这个跳层更糟。
+    就变成 `services → domain` —— 那是真正的反向依赖，比现在这个跳层更糟。
     `tests/test_architecture.py::test_services_never_import_agents` 钉住这条。
 
 什么时候该改：哪天这几个接口也要多轮/追问，它们就该和聊天一样走 `graph`，
@@ -39,7 +39,7 @@ class UserAnalysisResponse(BaseModel):
 
 def _agent():
     """领域 agent 只在这里构造一次，几个接口共用。"""
-    from agents.user_behavior_agent import UserBehaviorAgent
+    from domain.user_behavior_agent import UserBehaviorAgent
 
     return UserBehaviorAgent()
 

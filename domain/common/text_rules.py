@@ -2,11 +2,11 @@
 
 规则：**同一句话的判断，不要放在谁的领域里。**
 
-`is_status_question`（"我的预约到哪一步了"）本来住在 `agents/appointment/message_builder.py`，
-于是 `agents/factual`（咨询）为了判断"这是不是在查进度"，必须 import 预约域 ——
+`is_status_question`（"我的预约到哪一步了"）本来住在 `domain/appointment/message_builder.py`，
+于是 `domain/factual`（咨询）为了判断"这是不是在查进度"，必须 import 预约域 ——
 两个平级的领域互相引用，谁先改谁就得先读对方。
 
-搬到 `agents/common/` 之后：两边都依赖公共件，没有谁依赖谁。
+搬到 `domain/common/` 之后：两边都依赖公共件，没有谁依赖谁。
 真正的领域能力（比如生成进度文案）仍然留在各自域里。
 """
 

@@ -19,9 +19,9 @@ from graph import (
     open_sqlite_checkpointer,
 )
 from graph.pending import expire, new_pending
-from agents.appointment.host_finder import HostFinder
-from agents.appointment.message_builder import MessageBuilder
-from agents.factual.responder import Answer
+from domain.appointment.host_finder import HostFinder
+from domain.appointment.message_builder import MessageBuilder
+from domain.factual.responder import Answer
 from tests.scripted_chat import ScriptedChatModel
 
 
@@ -753,9 +753,9 @@ def test_impossible_combination_is_reported_instead_of_asking_host_type():
 def test_check_combination_on_real_catalog_data():
     """真库数据：恐龙小镇只收少儿向主持，周宁只做店员/专业。"""
     from services.host_service import HostService
-    from agents.appointment.appointment_database import AppointmentDatabase
-    from agents.appointment.appointment_processor import AppointmentProcessor
-    from agents.appointment.input_parser import InputParser
+    from domain.appointment.appointment_database import AppointmentDatabase
+    from domain.appointment.appointment_processor import AppointmentProcessor
+    from domain.appointment.input_parser import InputParser
 
     if HostService().get_host_by_name("周宁") is None:
         pytest.skip("演示数据里没有周宁")
@@ -889,7 +889,7 @@ def test_search_drops_documents_below_threshold(monkeypatch):
 # ------------------------------------------------------------------ 27
 def test_consult_says_no_source_instead_of_inventing():
     """一条都没过阈值时，不许带着空上下文去问模型。"""
-    from agents.consultant.consultation_processor import EMPTY_ANSWER, ConsultationProcessor
+    from domain.consultant.consultation_processor import EMPTY_ANSWER, ConsultationProcessor
 
     class Retriever:
         async def search_knowledge(self, query, top_k=3):
@@ -1408,9 +1408,9 @@ def test_past_start_time_is_wiped_without_asking():
 
 # ------------------------------------------------------------------ 44
 def _processor():
-    from agents.appointment.appointment_database import AppointmentDatabase
-    from agents.appointment.appointment_processor import AppointmentProcessor
-    from agents.appointment.input_parser import InputParser
+    from domain.appointment.appointment_database import AppointmentDatabase
+    from domain.appointment.appointment_processor import AppointmentProcessor
+    from domain.appointment.input_parser import InputParser
 
     return AppointmentProcessor(
         InputParser(ScriptedChatModel(script={"*": "{}"})),

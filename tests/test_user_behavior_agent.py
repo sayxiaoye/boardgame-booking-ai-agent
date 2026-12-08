@@ -13,7 +13,7 @@ import uuid
 
 import pytest
 
-from agents.user_behavior_agent import UserBehaviorAgent
+from domain.user_behavior_agent import UserBehaviorAgent
 from db.base.session_manager import SessionManager
 from db.models import UserBehavior, UserPreference
 

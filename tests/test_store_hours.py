@@ -49,7 +49,7 @@ def test_schedule_stops_hardcoding_the_hours(monkeypatch):
     """把营业时间改成 9–21，11:00 就该算"不在营业时间"。"""
     from datetime import datetime
 
-    from agents.factual.schedule import outside_business_hours
+    from domain.factual.schedule import outside_business_hours
 
     eleven = datetime(2026, 11, 24, 11, 0)
     assert outside_business_hours(eleven) is True      # 12 点才开门

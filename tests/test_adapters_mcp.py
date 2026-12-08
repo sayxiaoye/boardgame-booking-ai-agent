@@ -1,7 +1,7 @@
 """适配器层的边界守卫。
 
 `adapters/` 是**叶子**：它只懂"怎么连外部系统"，不懂任何业务。
-所以它不许 import 应用里的其它层 —— 一旦它开始 import `agents`，
+所以它不许 import 应用里的其它层 —— 一旦它开始 import `domain`，
 "换掉 MCP、业务不受影响"这句话就不成立了。
 
 另外两条防的是**搬家事故**：路径和超时曾经写在客户端里（`parents[2]`），
@@ -17,7 +17,7 @@ from pathlib import Path
 from config.mcp_servers import SERVERS, server
 
 ROOT = Path(__file__).resolve().parents[1]
-FORBIDDEN = ("graph", "agents", "api", "db", "services", "web")
+FORBIDDEN = ("graph", "domain", "api", "db", "services", "web")
 
 
 def _imported_roots(path: Path) -> set[str]:

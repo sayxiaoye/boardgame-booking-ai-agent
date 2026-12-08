@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 
-from agents.factual.responder import FactualResponder
+from domain.factual.responder import FactualResponder
 from services.game_catalog_service import GameCatalogService
 
 GAME = {
@@ -107,7 +107,7 @@ def test_profile_list_and_game_fields_use_records():
 
 # ---------------------------------------------------------------- P6
 def test_clock_hint_detection():
-    from agents.common.text_rules import has_clock_hint
+    from domain.common.text_rules import has_clock_hint
 
     assert has_clock_hint("下午3点") is True
     assert has_clock_hint("15:00") is True
@@ -122,7 +122,7 @@ def test_clock_hint_detection():
 
 def test_parse_moment_skips_model_when_no_clock():
     """只有日期没有钟点时，不该调用模型，也不该编出 00:00。"""
-    from agents.factual.moment import parse_moment
+    from domain.factual.moment import parse_moment
 
     class Boom:
         def invoke(self, *args, **kwargs):
@@ -133,7 +133,7 @@ def test_parse_moment_skips_model_when_no_clock():
 
 
 def test_parse_moment_accepts_real_clock():
-    from agents.factual.moment import parse_moment
+    from domain.factual.moment import parse_moment
     from tests.scripted_chat import ScriptedChatModel
 
     llm = ScriptedChatModel(replies=["2026-11-30 17:00"])
@@ -145,7 +145,7 @@ def test_parse_moment_accepts_real_clock():
 # ------------------------------------------------------------------ 新增
 def test_exists_question_hits_the_game_catalog():
     """「有血染吗」问的是游戏，不该当成主持人问题、也不该回"暂时无法查询"。"""
-    from agents.factual.intent import classify_utterance
+    from domain.factual.intent import classify_utterance
 
     catalog = GameCatalogService()
     hosts = ["周宁", "陈屿"]
@@ -174,7 +174,7 @@ def test_exists_answer_says_yes_then_the_facts():
 
 def test_elliptical_existence_question_still_counts():
     """动词只留在第一段时，「阿瓦隆吗」这种省略式也要认。"""
-    from agents.factual.intent import classify_utterance
+    from domain.factual.intent import classify_utterance
 
     catalog = GameCatalogService()
     for text in ("阿瓦隆吗", "血染吗", "有血染"):

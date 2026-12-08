@@ -16,7 +16,7 @@
 **技术要点**：
 - 一张 `StateGraph` 负责入口、草稿守卫、拆句理解、预约/咨询分发与提交子图。
 - `pending` 结构化记录「问过什么、缺什么、答案回哪」；checkpointer 按 `thread_id` 跨进程恢复。
-- 领域能力在 `agents/factual|consultant|appointment`，节点只做编排；写库集中在 `commit_write`。
+- 领域能力在 `domain/factual|consultant|appointment`，节点只做编排；写库集中在 `commit_write`。
 
 **简历话术方向**：
 - "基于 LangGraph 构建单图对话编排：跨回合追问用 checkpointer + pending 续接，预约/咨询/事实问答由领域模块承接，避免多套 Agent 状态分叉。"
@@ -27,10 +27,10 @@
 ## 亮点 2：预约状态管理与智能主持人匹配
 
 **源码锚点**：
-- `agents/appointment/appointment_processor.py`
-- `agents/appointment/input_parser.py`
-- `agents/appointment/host_finder.py`
-- `agents/appointment/appointment_database.py`
+- `domain/appointment/appointment_processor.py`
+- `domain/appointment/input_parser.py`
+- `domain/appointment/host_finder.py`
+- `domain/appointment/appointment_database.py`
 - `graph/nodes/booking.py`
 - `graph/nodes/commit.py`
 
@@ -50,14 +50,14 @@
 - `README.md`
 - `api/`
 - `graph/`
-- `agents/`
+- `domain/`
 - `services/`
 - `db/`
 - `tests/test_architecture.py`
 
 **技术要点**：
-- Web → API → Orchestration → Domain → Services → DB；叶子层 `config/`、`agents/common/`。
-- 架构测试钉住：平级领域不互相顶层 import、services 不 import agents、图文档与代码一致。
+- Web → API → Orchestration → Domain → Services → DB；叶子层 `config/`、`domain/common/`。
+- 架构测试钉住：平级领域不互相顶层 import、services 不 import domain、图文档与代码一致。
 
 **简历话术方向**：
 - "设计可测试的分层边界，用架构守卫防止领域耦合与编排层反向依赖，支撑后续扩展到其他本地服务预约场景。"
@@ -68,7 +68,7 @@
 
 **源码锚点**：
 - `services/knowledge_service.py`
-- `agents/consultant/knowledge_retriever.py`
+- `domain/consultant/knowledge_retriever.py`
 - `graph/nodes/consult.py`
 - `api/knowledge.py`
 
@@ -84,9 +84,9 @@
 ## 亮点 5：用户行为记录与长期偏好记忆
 
 **源码锚点**：
-- `agents/user_behavior/behavior_recorder.py`
-- `agents/user_behavior/pattern_analyzer.py`
-- `agents/user_behavior/preference_manager.py`
+- `domain/user_behavior/behavior_recorder.py`
+- `domain/user_behavior/pattern_analyzer.py`
+- `domain/user_behavior/preference_manager.py`
 - `services/user_behavior_service.py`
 - `db/models.py`
 
@@ -103,8 +103,8 @@
 
 **源码锚点**：
 - `services/recommendation_service.py`
-- `agents/user_behavior/pattern_analyzer.py`
-- `agents/user_behavior_agent.py`
+- `domain/user_behavior/pattern_analyzer.py`
+- `domain/user_behavior_agent.py`
 
 **技术要点**：
 - 已有行为分析、偏好模型与定时调度框架。
@@ -138,7 +138,7 @@
 - `api/chat_handler_graph.py`
 - `config/speakers.py`
 - `graph/text.py`
-- `agents/consultant/response_generator.py`
+- `domain/consultant/response_generator.py`
 
 **技术要点**：
 - FastAPI + AsyncGenerator；整轮图跑完后按块吐字（打字机效果）。
@@ -153,7 +153,7 @@
 
 **源码锚点**：
 - MCP：`adapters/mcp/weather_client.py`、`mcp_servers/weather/server.py`、`config/mcp_servers.py`
-- RAG：`services/knowledge_service.py`、`agents/consultant/`、`graph/nodes/consult.py`
+- RAG：`services/knowledge_service.py`、`domain/consultant/`、`graph/nodes/consult.py`
 
 **技术要点**：
 - 天气走本机 stdio MCP：客户端管 session 生命周期与调用超时，失败返回空串，落单文案照常输出。

@@ -1,7 +1,7 @@
 """重新生成规则表的行为快照。
 
 什么时候用：
-  你**有意**改了 `agents/factual/intent.py` 的判定或顺序，并且已经想清楚哪几句该变。
+  你**有意**改了 `domain/factual/intent.py` 的判定或顺序，并且已经想清楚哪几句该变。
 
 怎么用：
     .venv/Scripts/python.exe tools/gen_factual_golden.py
@@ -18,10 +18,10 @@ import sys
 from pathlib import Path
 
 # 直接 `python tools/gen_factual_golden.py` 时，sys.path[0] 是 tools/，
-# 不补仓库根就 import 不到 agents。
+# 不补仓库根就 import 不到 domain。
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agents.factual.intent import classify_utterance
+from domain.factual.intent import classify_utterance
 from services.game_catalog_service import GameCatalogService
 
 GAMES = [

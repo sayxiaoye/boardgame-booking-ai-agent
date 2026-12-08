@@ -10,7 +10,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **52 项** · 最后刷新 2026-12-08
+**状态**：未完成 **1 项** · 已完成 **53 项** · 最后刷新 2026-12-08
 
 ---
 
@@ -65,6 +65,18 @@
 
 ## 已完成（最近在前）
 
+- [x] **P3a · `agents/` → `domain/`**（2026-12-08）—— 名字改成它的实际身份：领域实现层。
+  原来的 `agents/` 会让人以为"多个 Agent 各自跑"，而项目恰恰是"单图编排 + 领域模块"；
+  连 `agents/user_behavior_agent.py` 里的 `UserBehaviorAgent` 都不是 agent（一次 `llm.ainvoke`、无工具循环）。
+  56 个文件、6 条**锚定**替换规则（`from agents.` / `agents/` / `` `agents` `` / `"agents"` / 箭头）；
+  **裸 `agents` 不动** —— 它是英文常用词，全局替换会改坏散文（如 "user-behavior agents to understand…"）。
+  漏网的 4 处全部靠 `grep` 复查抓到，并且都是"非路径形态"：
+  `tests/test_architecture.py` 的字符串前缀 `"agents.appointment"` / `"agents.factual"`、
+  一个混血元组 `("from agents", "import domain")`、`tools/gen_factual_golden.py` 的注释、
+  `.cursor` 里一句英文散文。**教训：锚定规则只能覆盖"路径形态"，剩下的必须人工过。**
+  顺带修 README 里过期的 `348 passed`（实际 367）。
+  **367 passed（同数）**；评估 27 × 2 全过；两图 `--check` 一致；真机四轮（营业时间 / 档期 / 预约 / 确认+天气）全对。
+
 - [x] **P2 · `agent_graph/` → `graph/`**（2026-12-08）—— 目录名是迁移期的化石（当初为区别旧
   `AgentExecutor`），现在它就是"图"。同批：`graph/commit_graph.py` → `graph/subgraphs/commit.py`
   （子图一族归目录）、`tests/test_agent_graph.py` → `tests/test_graph.py`。
@@ -73,12 +85,12 @@
   `agent_graph` → `graph` 之前，否则前者已经被后者拆坏。
   漏掉的两处靠复查抓到：README 目录树里的 `commit_graph.py`（没有反引号，规则匹配不到）、
   README 的"天气：LangChain 工具调用"（接 MCP 后就没改过）。
-  **`agents/` 保持不动**：名字不算错，33 个 import 的纯改名收益低于改动面。
+  **`domain/` 保持不动**：名字不算错，33 个 import 的纯改名收益低于改动面。
   **367 passed（与改前同数）**；评估 27 条 × 2 遍全过；两张图 `--check` 一致；
   真机四轮（营业时间 / 档期 / 预约 / 确认）全对，天气行正常追加。
 
 - [x] **P1 · MCP 归位**（2026-12-04 结构标准化第 1 步）——
-  `agents/appointment/weather_client.py` → `adapters/mcp/weather_client.py`；
+  `domain/appointment/weather_client.py` → `adapters/mcp/weather_client.py`；
   `mcp-server/weather_server.py` → `mcp_servers/weather/server.py`；
   新增 `config/mcp_servers.py`（`ServerSpec`：脚本路径、调用超时、env 白名单），
   客户端不再自己拼 `parents[2]` 路径 —— 那正是"一搬家就指错、还被业务层吞掉"的根源。
@@ -87,9 +99,9 @@
   顺手收尾：`mcp-server/` 目录删除（只剩一个 `.gitkeep`）；`.cursor/` 里"MCP 知识层（规划）/ `mcp-server/` 尚未落地业务" 的旧口径全部改成"MCP 已落地（stdio 天气）+ RAG 仍应用内"（4 份文档）。
   **367 passed**；两张图 `--check` 一致；真机（无 key 路径）约成一单，天气行正常追加。
 
-- [x] **#32 · `api` 直接 import `agents`：判断为"跳层合法"，并收口** ——
+- [x] **#32 · `api` 直接 import `domain`：判断为"跳层合法"，并收口** ——
   查完代码后不改架构：这是**跳层**（API → 领域，方向仍朝下），不是反向；
-  而收进 `services/` 会变成 `services → agents` —— 真正的反向依赖。理由写进模块 docstring。
+  而收进 `services/` 会变成 `services → domain` —— 真正的反向依赖。理由写进模块 docstring。
   实际改动：① `UserBehaviorAgent` 的构造收成一个 `_agent()`；② `favorite_host_name`
   不再 `from db import HostDBRouter`，改走 `HostService().get_host_by_id()`（API 隔层摸 db 是更深的越界）。
   新增守卫 `test_services_never_import_agents`。352 passed；真机：401 / `favorite_host_name: 周宁` / 个性化问候。
@@ -122,14 +134,14 @@
 
 ### 2026-12-03
 
-- [x] **#27 · 消掉 `agents → graph` 的反向依赖** ——
+- [x] **#27 · 消掉 `domain → graph` 的反向依赖** ——
   `has_clock_hint`（"这句话里有没有钟点"）从 `graph/parse/time.py` 搬到
-  `agents/common/text_rules.py`：它是**判断**，和 `is_status_question` 同族；
+  `domain/common/text_rules.py`：它是**判断**，和 `is_status_question` 同族；
   而 `parse/` 在编排层，领域层不该往上依赖。
   `parse/time.py` 只剩 `candidate_days` / `CLOCK`（graph 自己用），`__all__` 同步收窄。
   新增守卫 `test_agents_never_import_the_orchestration_layer`：
-  `agents/` 下一行 `from graph` 都不许有。350 passed。
-  **验证过守卫会红**：临时加一个 `agents/_probe.py` 反向 import → 测试失败 → 删除 → 通过。
+  `domain/` 下一行 `from graph` 都不许有。350 passed。
+  **验证过守卫会红**：临时加一个 `domain/_probe.py` 反向 import → 测试失败 → 删除 → 通过。
 - [x] **评估夹具"保质期"（顺手修）** —— 跑 #27 的回归时发现两条用例 0/2：
   夹具里写死 `"start_time": "2026-12-04 13:00"`，到 15:02 就成了**过去**，
   草稿守卫把整单清掉，于是"放弃不能被无视""继续保留草稿"全挂 —— 看着像回归，其实是夹具老了。
@@ -193,7 +205,7 @@
 - [x] **协议字面量收口 + 前端删死分支** ——
   ① `config/speakers.py` 新增 `REPLY_PREFIX` / `THOUGHT_PREFIX` / `has_reply_tag()`；
   `graph/text.py:ensure_line` 不再手写 `startswith("[REPLY]")`（改格式时会静默失效，
-  前端表现为空气泡）。守卫：`tests/test_speakers.py`，谁在 agents/graph/api/services 里
+  前端表现为空气泡）。守卫：`tests/test_speakers.py`，谁在 domain/graph/api/services 里
   手写 `"[REPLY]"` 就失败。
   ② 前端 `index.html` 的正则里删掉 `[STATE]` —— **后端从来不发这个标签**（`grep "STATE]" --include=*.py`
   为 0），是迁移前流式协议的遗留。node 跑新旧正则对 5 组样本分段结果完全一致；真机打开首页注入
@@ -227,10 +239,10 @@
   341 passed，真机三条回复逐条验过。
 
 - [x] **#26 · `config/constants.py` 只留一对一映射** —— 按"会不会随说话方式变"切，不是按"有没有 def"：
-  · `is_known`（判断）→ `agents/common/values.py`；
-  · `host_type_choices`（成句，含顿号与「，或」语序）→ 新建 `agents/common/wording.py`；
+  · `is_known`（判断）→ `domain/common/values.py`；
+  · `host_type_choices`（成句，含顿号与「，或」语序）→ 新建 `domain/common/wording.py`；
   · `host_type_label` / `reply_tag` / `thought_tag` 留在 config —— 前者被 `services` 和 `api` 用，
-    搬进 `agents/common` 会让服务层反向依赖 agent 层。
+    搬进 `domain/common` 会让服务层反向依赖 agent 层。
   新增 `docs/layering.md`（判据 + 目录对照 + 两条硬边界 + 加东西前的三问）
   和守卫 `test_constants_only_holds_one_to_one_mappings`（白名单 3 个 def，多一个就红）。
   341 passed，真机「预约卡卡颂…」追问文案与「自助」确认链路正常。
@@ -239,7 +251,7 @@
   三种形状（`or` 追问 / `plain` 说明规则 / `enum` 给模型），顺序跟着 `HostType` 走。
   四处硬写改成调用：`message_builder` 追问、`appointment_processor` 规则说明、
   `input_parser` 解析提示、`nlu.SYSTEM_PROMPT`。
-  守护：`agents/` 与 `graph/` 里出现「专业主持人、店员带玩」即失败。
+  守护：`domain/` 与 `graph/` 里出现「专业主持人、店员带玩」即失败。
   **真机抓到一个 bug**：`f` 前缀加在了 dict 的 key 上（`f"host_type": "…{host_type_choices()}…"`），
   用户会看到字面的 `{host_type_choices()}`。已修 + 加断言「文案里不许有没渲染的 `{`」。
 
@@ -255,7 +267,7 @@
   删完 336 passed，`/health` 200、首页 200、静态 200。
 
 - [x] **改名 + 删死状态 + 修一处漏接** ——
-  ① `agents/common/parsing.py` → `values.py`（`parsing` 和 `graph/parse/` 撞名，
+  ① `domain/common/parsing.py` → `values.py`（`parsing` 和 `graph/parse/` 撞名，
   一个是"认槽值"一个是"认时间形状"，同名会让人以为是同一套）；
   ② 删 `busy_periods_dict` + `AppointmentDatabase.update_memory_schedule()`（**只写不读**：
   往全局 dict 里 append 不带日期的 `"15:00"`，跨天就错，且没有任何读方）——
@@ -264,15 +276,15 @@
   ③ **修自己的漏接**：上一轮加了 `wording.game_fields_many()`，但 `responder.py` 还在手写
   `prefix + game_fields(game)` 循环 —— 现在真接上了，真机复验「有阿瓦隆和血染吗」两行都对。
 
-- [x] **`config` 只放配置，理解用户的话搬进 `agents/common/`** ——
+- [x] **`config` 只放配置，理解用户的话搬进 `domain/common/`** ——
   `normalize_host_type` / `parse_player_count` 从 `config/constants.py` 搬到
-  `agents/common/parsing.py`；`is_status_question` 在 `common/text_rules.py`。
+  `domain/common/parsing.py`；`is_status_question` 在 `common/text_rules.py`。
   分界：**config = 定一次就不动的配置契约**（枚举、标签、发言人、`is_known`）；
   **common = 会随用户说法演进的判断与转换**。新增守卫
   `test_config_holds_configuration_not_understanding`（config 不许再长出这两个函数）。
 
 - [x] **#4 · 拆掉 `factual` → `appointment` 的跨域依赖** —— `is_status_question` 搬到
-  `agents/common/text_rules.py`（实现原样搬，行为不变）；`message_builder` 改成转出，
+  `domain/common/text_rules.py`（实现原样搬，行为不变）；`message_builder` 改成转出，
   老 import 路径仍可用。新增 `tests/test_architecture.py`：两个领域**顶层**都不许 import 对方
   （函数里的 lazy import 不算 —— 那是"用到时才取"）。
 
@@ -288,7 +300,7 @@
   正则解析 `12:00 到 22:00`，缓存；`schedule.py` 与文案都改用它，解析失败回落 12–22 并 warning；
   知识库增删改后调用 `invalidate()`（真机验过：改知识 → 重新读 → 改回）。
 
-- [x] **#5 · `responder.py` 拆文案层** —— 新增 `agents/factual/copy.py`（128 行，纯字符串：
+- [x] **#5 · `responder.py` 拆文案层** —— 新增 `domain/factual/copy.py`（128 行，纯字符串：
   固定话术、`moment_free/busy/closed`、`who_*`、`day_*`、`profile_*`、`host_list`、`game_fields`）。
   `responder.py` 225 → 207 行，只剩分派 / 取数 / "算完交给文案层"。
   顺带按 `docs/reply-style.md` 把"某天的空档"也改成时间前置：「明天，陈屿的空档是 …」。
@@ -309,7 +321,7 @@
 - [x] **#16 · 解析器合并成 `graph/parse/`** —— `numbers.py`（中文数字，只换紧挨单位的）/
   `duration.py` / `time.py`（钟点线索、候选日、格式正则）；`clock.py` 只剩业务时刻。
   改边界只改一个文件。纯搬家：318 passed、评估 26 条全过。
-  同一轮把 `agents/factual/time_parse.py` 改名 `moment.py` —— 原来三个文件都叫 time，选哪个靠猜。
+  同一轮把 `domain/factual/time_parse.py` 改名 `moment.py` —— 原来三个文件都叫 time，选哪个靠猜。
 - [x] **#18 · 多实体与否定** —— `_negated()` 只看匹配前 3 字（不要/不玩/除了/不选），
   `不要血染`→None；**「没有血染吗」不算否定**（那是在问有没有）。
   `existence_focus()` 让「血染钟楼有阿瓦隆吗」只答阿瓦隆。目录层 2 + 事实层 3 条测试。

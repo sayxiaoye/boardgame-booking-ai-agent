@@ -7,7 +7,7 @@
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
 | D1.1 | 项目解决的业务问题与用户流程 | `README.md`, `app.py` | RQ01, RQ02, RQ03 |
-| D1.2 | 分层职责与依赖方向（含编排层） | `README.md`, `api/`, `graph/`, `agents/`, `services/`, `db/` | RQ01 |
+| D1.2 | 分层职责与依赖方向（含编排层） | `README.md`, `api/`, `graph/`, `domain/`, `services/`, `db/` | RQ01 |
 | D1.3 | FastAPI 启动与 ChatRuntime lifespan | `app.py`, `api/chat_handler_graph.py` | RQ01 |
 | D1.4 | Web/API/图/领域/Service/DB 端到端链路 | `app.py`, `api/chat_handler_graph.py`, `web/routes.py`, `graph/graph.py` | RQ01, RQ10 |
 
@@ -19,7 +19,7 @@
 | D2.2 | NLU 拆句与意图理解 | `graph/nlu.py`, `graph/nodes/classify.py` | RQ08 |
 | D2.3 | State / pending / checkpointer 跨回合续接 | `graph/state.py`, `graph/pending.py` | RQ09 |
 | D2.4 | 条件边路由与提交子图 | `graph/graph.py`, `graph/subgraphs/commit.py` | RQ08, RQ09 |
-| D2.5 | 单图编排 vs 多 Agent 进程的取舍 | `graph/`, `agents/` | RQ14, RQ15 |
+| D2.5 | 单图编排 vs 多 Agent 进程的取舍 | `graph/`, `domain/` | RQ14, RQ15 |
 
 ## D3 预约流程与状态管理
 
@@ -27,19 +27,19 @@
 |----|--------|----------|----------|
 | D3.1 | book / commit 节点主流程 | `graph/nodes/booking.py`, `graph/nodes/commit.py` | RQ01 |
 | D3.2 | draft / booking / agreed_summary 字段设计 | `graph/state.py`, `docs/draft-lifecycle.md` | RQ01 |
-| D3.3 | 槽位抽取与归一 | `graph/nlu.py`, `agents/appointment/input_parser.py`, `graph/clock.py` | RQ11 |
-| D3.4 | AppointmentProcessor 组合校验 | `agents/appointment/appointment_processor.py` | RQ11 |
+| D3.3 | 槽位抽取与归一 | `graph/nlu.py`, `domain/appointment/input_parser.py`, `graph/clock.py` | RQ11 |
+| D3.4 | AppointmentProcessor 组合校验 | `domain/appointment/appointment_processor.py` | RQ11 |
 | D3.5 | 推荐确认、取消与草稿守卫 | `graph/nodes/guard.py`, `graph/draft_policy.py` | RQ09, RQ11 |
 
 ## D4 RAG 知识库与分块策略
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D4.1 | 强结构数据不分块 / 走事实层 | `agents/factual/`, `services/host_service.py` | RQ04 |
+| D4.1 | 强结构数据不分块 / 走事实层 | `domain/factual/`, `services/host_service.py` | RQ04 |
 | D4.2 | 长文本分块与知识写入 | `services/knowledge_service.py` | RQ04 |
 | D4.3 | 知识加载、embedding 与 FAISS 索引 | `services/knowledge_service.py` | RQ05 |
 | D4.4 | RAG 质量观测（best_score / 诊断表） | `graph/diagnostics.py`, `tools/turn_stats.py` | RQ06 |
-| D4.5 | 咨询节点：事实库 + 知识库 | `graph/nodes/consult.py`, `agents/consultant/` | RQ13 |
+| D4.5 | 咨询节点：事实库 + 知识库 | `graph/nodes/consult.py`, `domain/consultant/` | RQ13 |
 
 ## D5 主持人推荐与 Embedding/FAISS
 
@@ -47,16 +47,16 @@
 |----|--------|----------|----------|
 | D5.1 | create_embedding_model 配置 | `config/model_provider.py` | RQ05 |
 | D5.2 | 相似度匹配流程 | `services/text_embedding.py` | RQ05 |
-| D5.3 | 主持人档案与档期推荐 | `services/host_service.py`, `agents/appointment/host_finder.py` | RQ04 |
+| D5.3 | 主持人档案与档期推荐 | `services/host_service.py`, `domain/appointment/host_finder.py` | RQ04 |
 | D5.4 | embedding 缓存与性能成本 | `services/text_embedding.py`, `services/host_service.py` | RQ10 |
 
 ## D6 用户行为学习与主动推荐
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D6.1 | 行为记录 | `agents/user_behavior/behavior_recorder.py` | RQ12 |
-| D6.2 | 偏好管理 | `agents/user_behavior/preference_manager.py` | RQ12 |
-| D6.3 | 模式分析 | `agents/user_behavior/pattern_analyzer.py` | RQ12 |
+| D6.1 | 行为记录 | `domain/user_behavior/behavior_recorder.py` | RQ12 |
+| D6.2 | 偏好管理 | `domain/user_behavior/preference_manager.py` | RQ12 |
+| D6.3 | 模式分析 | `domain/user_behavior/pattern_analyzer.py` | RQ12 |
 | D6.4 | RecommendationService 调度（生成逻辑待补） | `services/recommendation_service.py` | RQ12 |
 
 ## D7 API/Web/流式响应与延迟
@@ -83,6 +83,6 @@
 |----|--------|----------|----------|
 | D9.1 | Chat LLM 与 Embedding provider 分离 | `config/model_provider.py`, `.env.example` | RQ05 |
 | D9.2 | Qwen/OpenAI-compatible/Azure 配置 | `config/model_provider.py`, `.env.example` | RQ05 |
-| D9.3 | LangChain + LangGraph 选型 | `requirements.txt`, `graph/`, `agents/` | RQ07 |
+| D9.3 | LangChain + LangGraph 选型 | `requirements.txt`, `graph/`, `domain/` | RQ07 |
 | D9.4 | 评估体系（单测 / 冒烟 / 对话评估） | `tests/`, `tools/eval_conversations.py` | RQ11 |
 | D9.5 | 分层守卫与环境配置 | `tests/test_architecture.py`, `.cursor/skills/setup-environment/` | RQ11 |

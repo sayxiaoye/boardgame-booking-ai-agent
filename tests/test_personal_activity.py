@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 
 os.environ["SKIP_SYSTEM_INIT"] = "1"
 
-from agents.appointment.appointment_database import AppointmentDatabase
-from agents.consultant.consultation_processor import ConsultationProcessor
+from domain.appointment.appointment_database import AppointmentDatabase
+from domain.consultant.consultation_processor import ConsultationProcessor
 from db.base.session_manager import SessionManager
 from db.models import User, UserBehavior, UserPreference
 from services.user_behavior_service import UserBehaviorService
@@ -79,7 +79,7 @@ def test_consultation_record_uses_current_user(monkeypatch):
             return True
 
     monkeypatch.setattr(
-        "agents.user_behavior_agent.UserBehaviorAgent",
+        "domain.user_behavior_agent.UserBehaviorAgent",
         lambda: StubAgent(),
     )
     processor = ConsultationProcessor(None, None, None, user_id="42")
@@ -214,7 +214,7 @@ def test_reminder_for_user_without_preferences_uses_display_name(client):
         assert "星河" in message
         assert "Tom" not in message
         for path in (
-            Path("agents/user_behavior_agent.py"),
+            Path("domain/user_behavior_agent.py"),
             Path("api/user_behavior_analysis.py"),
         ):
             assert "尊敬的Tom" not in path.read_text(encoding="utf-8")

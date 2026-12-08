@@ -4,8 +4,8 @@
 
 ## 总体架构
 
-六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`graph/`）→ Domain（`agents/`）→ Services → DB。  
-`config/`、`agents/common/`、`adapters/` 是叶子层：`adapters/` 只讲传输、超时与错误翻译，不许 import 业务层（守卫在 `tests/test_adapters_mcp.py`）。
+六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`graph/`）→ Domain（`domain/`）→ Services → DB。  
+`config/`、`domain/common/`、`adapters/` 是叶子层：`adapters/` 只讲传输、超时与错误翻译，不许 import 业务层（守卫在 `tests/test_adapters_mcp.py`）。
 
 关键入口：
 - `app.py`: FastAPI 应用、lifespan、`ChatRuntime` 预热/关闭 checkpointer。
@@ -24,10 +24,10 @@
 - `graph/nodes/`: entry / guard / classify / booking / consult / commit / finish。
 
 领域模块（被节点调用，自己不做编排）：
-- `agents/factual/`: 事实问答（档期、档案、游戏字段）。
-- `agents/consultant/`: RAG 咨询。
-- `agents/appointment/`: 预约规则、主持人匹配、落单文案。
-- `agents/user_behavior_agent.py`: 行为分析与回访（偏后台，不在主图热路径）。
+- `domain/factual/`: 事实问答（档期、档案、游戏字段）。
+- `domain/consultant/`: RAG 咨询。
+- `domain/appointment/`: 预约规则、主持人匹配、落单文案。
+- `domain/user_behavior_agent.py`: 行为分析与回访（偏后台，不在主图热路径）。
 
 面试答题要点：
 - **对外口径**：单图编排 + 领域模块。不要答成「多个 Agent 各自跑、互相 RPC」。
@@ -41,7 +41,7 @@
 - `adapters/mcp/weather_client.py`: stdio MCP 客户端；session 在 lifespan 建，单次调用超时，失败返回空串。
 - `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_current_weather`，返回文本 content。
 - `config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有这一份。
-- `agents/appointment/appointment_processor.py::_attach_weather`: 落单成功后追加天气行；失败不影响预约结果。
+- `domain/appointment/appointment_processor.py::_attach_weather`: 落单成功后追加天气行；失败不影响预约结果。
 
 面试答题要点：
 - 只有一个 server、一个 tool，接入点是"落单成功后的附加文案"，不是模型的自主工具调用（没有 ToolNode 循环）。
@@ -53,10 +53,10 @@
 关键代码：
 - `graph/nodes/booking.py`: 改草稿、确认/拒绝推荐。
 - `graph/nodes/commit.py`: 缺槽追问、查档、摘要、落单。
-- `agents/appointment/appointment_processor.py`: 组合校验、槽位更新规则。
-- `agents/appointment/host_finder.py`: 档期匹配与相似推荐。
-- `agents/appointment/appointment_database.py`: 落单。
-- `agents/appointment/message_builder.py`: 用户可见文案。
+- `domain/appointment/appointment_processor.py`: 组合校验、槽位更新规则。
+- `domain/appointment/host_finder.py`: 档期匹配与相似推荐。
+- `domain/appointment/appointment_database.py`: 落单。
+- `domain/appointment/message_builder.py`: 用户可见文案。
 
 要能解释：
 - 必填槽：game、player_count、start_time、duration；非自助还要 host_type / host_name。
@@ -68,7 +68,7 @@
 关键代码：
 - `services/knowledge_service.py`: 知识加载、向量索引、检索（含 `search_with_meta` / best_score）。
 - `api/knowledge.py`: 知识接口（注意：管理面当前未强制登录）。
-- `agents/consultant/`: 检索、提示词、回答生成。
+- `domain/consultant/`: 检索、提示词、回答生成。
 - `graph/nodes/consult.py`: 先事实库、再知识库；清单类问题直接读游戏目录。
 
 真实问题答题要点：
@@ -81,14 +81,14 @@
 关键代码：
 - `services/text_embedding.py`: embedding 与相似度排序。
 - `services/host_service.py`: 主持人数据与缓存。
-- `agents/appointment/host_finder.py`: 推荐入口。
+- `domain/appointment/host_finder.py`: 推荐入口。
 
 ## 用户行为学习与推荐
 
 关键代码：
-- `agents/user_behavior/behavior_recorder.py`
-- `agents/user_behavior/pattern_analyzer.py`
-- `agents/user_behavior/preference_manager.py`
+- `domain/user_behavior/behavior_recorder.py`
+- `domain/user_behavior/pattern_analyzer.py`
+- `domain/user_behavior/preference_manager.py`
 - `services/recommendation_service.py`（调度框架在，生成逻辑仍待补全——面试要诚实）
 
 ## 模型与配置

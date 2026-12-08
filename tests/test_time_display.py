@@ -62,7 +62,7 @@ def test_factual_answers_never_echo_machine_time():
     """事实层的「谁有空」也必须说人话 —— 曾经吐过 2026-12-03 15:00。"""
     from datetime import datetime, timedelta
 
-    from agents.factual.responder import FactualResponder
+    from domain.factual.responder import FactualResponder
 
     moment = (datetime.now() + timedelta(days=1)).replace(
         hour=15, minute=0, second=0, microsecond=0
@@ -81,7 +81,7 @@ def test_factual_moment_leads_with_time():
     """
     from datetime import datetime, timedelta
 
-    from agents.factual.responder import FactualResponder
+    from domain.factual.responder import FactualResponder
 
     moment = (datetime.now() + timedelta(days=1)).replace(
         hour=15, minute=0, second=0, microsecond=0

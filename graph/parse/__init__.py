@@ -4,7 +4,7 @@
 
     graph/duration.py           时长
     graph/clock.py              日/时刻（`CLOCK` `candidate_days`）
-    agents/common/text_rules.py  钟点线索（`has_clock_hint`，判断不在编排层）
+    domain/common/text_rules.py  钟点线索（`has_clock_hint`，判断不在编排层）
 
 改一处漏一处（"1.5" 当子串、11.5 小时被判 90 分钟、"一个半小时" 被吞成 30 分钟），
 根因都是**没有统一的"边界"概念**。现在它们住在这里，共用 `numbers` 这一份中文数字工具。

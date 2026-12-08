@@ -101,7 +101,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 | 重复询问减少 | 20%-40% | 依赖长期偏好记忆，需业务日志验证 |
 | 测试用例数 | 以 `pytest` 实跑为准 | 含架构守卫、图跨回合、冒烟与对话评估 |
 | 知识库规模 | 10+ 默认知识条目 | 可根据实际业务扩展 |
-| 技术模块数 | 编排层 + 领域模块 + 五层服务栈 | Web/API/`graph`/`agents`/Services/DB |
+| 技术模块数 | 编排层 + 领域模块 + 五层服务栈 | Web/API/`graph`/`domain`/Services/DB |
 
 ### Phase 4: 输出格式
 

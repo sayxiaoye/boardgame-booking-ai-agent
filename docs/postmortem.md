@@ -336,8 +336,8 @@ LLM 拿不准 / 调用失败    → 安全分支：不猜、不重复，改问�
 |---|---|---|---|
 | 数据 / 一对一映射 | `HostType`、`HOST_TYPE_LABELS`、`host_type_label` | `config/host_types.py` | 改一次就不动 |
 | 发言协议 | `SPEAKER_*`、`reply_tag`、`REPLY_*` | `config/speakers.py` | 同上 |
-| 成句话 | `host_type_choices`（顿号、「，或」） | `agents/common/wording.py` | 随"我们想怎么说"变 |
-| 判断 / 解析 | `is_status_question`、`normalize_host_type`、`is_known` | `agents/common/` | 随"用户怎么说"变 |
+| 成句话 | `host_type_choices`（顿号、「，或」） | `domain/common/wording.py` | 随"我们想怎么说"变 |
+| 判断 / 解析 | `is_status_question`、`normalize_host_type`、`is_known` | `domain/common/` | 随"用户怎么说"变 |
 | 认文本形状 | 时间、时长、中文数字 | `graph/parse/` | 同上（纯正则、无 IO） |
 
 `config/constants.py` 已删除 —— 那个名字天生吸杂物，它先后装过 5 个互不相干的东西。

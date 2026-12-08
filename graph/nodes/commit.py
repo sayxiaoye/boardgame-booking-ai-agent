@@ -18,7 +18,7 @@ from graph.pending import new_pending, upsert
 from graph.state import State
 from config.speakers import SPEAKER_BOOKING
 from graph.text import known_slots_note, line, push, push_thought
-from agents.common.values import is_known
+from domain.common.values import is_known
 
 REQUIRED = ("game", "player_count", "start_time", "duration")
 

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from agents.factual.schedule import assess_moment, free_windows, hosts_free_at
+from domain.factual.schedule import assess_moment, free_windows, hosts_free_at
 
 
 DAY = datetime(2026, 11, 24)
