@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from agent_graph.parse.numbers import replace_cn_numbers
+from graph.parse.numbers import replace_cn_numbers
 
 _UNIT_HOUR = r"(?:小时|钟头|h|hr|hours?)"
 

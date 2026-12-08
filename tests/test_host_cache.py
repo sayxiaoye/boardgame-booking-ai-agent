@@ -67,7 +67,7 @@ def test_the_two_callers_share_one_source(monkeypatch):
     """consult 与 responder 拿的是同一份名单，不再是两份缓存。"""
     calls = _warm_then_count(monkeypatch)
 
-    from agent_graph.nodes.consult import _host_names
+    from graph.nodes.consult import _host_names
     from agents.factual.responder import FactualResponder
 
     names = _host_names()

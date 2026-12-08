@@ -23,7 +23,7 @@ from typing import Any, Dict, Tuple
 
 import pytest
 
-from agent_graph import build_app, build_live_deps, conv_thread_id
+from graph import build_app, build_live_deps, conv_thread_id
 
 pytestmark = pytest.mark.smoke
 
@@ -185,7 +185,7 @@ def test_volunteered_time_reaches_host_lookup(deps):
 
     以前只有「回答 pending」那条路会调归一，NLU 直接抽到 `start_time` 时
     草稿里存的是原文"周六下午3点"，检索主持人就报"预约时间或时长不完整"。
-    修法：归一函数搬到 `agent_graph/clock.py`，`booking` 写槽位时也过一遍。
+    修法：归一函数搬到 `graph/clock.py`，`booking` 写槽位时也过一遍。
     """
     app = build_app(deps)
     config = {

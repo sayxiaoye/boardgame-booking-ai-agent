@@ -33,7 +33,7 @@ Web & Application      app.py、web/            页面、启动、lifespan
       ↓
 API                    api/                    外部接口、按用户隔离、流式输出
       ↓
-Orchestration          agent_graph/            状态、路由、跨回合追问续接
+Orchestration          graph/            状态、路由、跨回合追问续接
       ↓
 Domain                 agents/<子模块>/         意图理解、事实问答、预约规则、检索
       ↓
@@ -51,13 +51,13 @@ DB                     db/                     模型、连接、Repository
 | 发言协议（`[REPLY][谁]`） | `config/speakers.py` | 同上 |
 | 成句话（顿号、「，或」） | `agents/common/wording.py` | 随"我们想怎么说"变 |
 | 判断与解析（"这句话算什么"） | `agents/common/` | 随"用户怎么说"变 |
-| 文本形状（时间、时长、中文数字） | `agent_graph/parse/` | 纯正则、无 IO、无模型 |
+| 文本形状（时间、时长、中文数字） | `graph/parse/` | 纯正则、无 IO、无模型 |
 
 "这句话里有没有钟点"（`has_clock_hint`）这类**判断**住在 `agents/common/text_rules.py`，
-而不是 `agent_graph/parse/` —— 后者在编排层，领域层不该反向依赖它。
+而不是 `graph/parse/` —— 后者在编排层，领域层不该反向依赖它。
 `tests/test_architecture.py::test_agents_never_import_the_orchestration_layer` 钉住这条。
 
-## 对话编排（agent_graph）
+## 对话编排（graph）
 
 对话由一张 LangGraph 状态图驱动，节点按**副作用**拆分：纯状态 / 一次 LLM / 读库 / 写库 / 产生追问。
 
@@ -92,7 +92,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 [`docs/graph_commit.mmd`](./docs/graph_commit.mmd)（提交子图内部），由 `tools/graph_mermaid.py`
 从代码直接导出（`--check` 比对；测试 `test_graph_doc_matches_code` 钉住它不许落后于代码）。
 
-更细的设计见 [`agent_graph/README.md`](./agent_graph/README.md)。
+更细的设计见 [`graph/README.md`](./graph/README.md)。
 
 ## 领域能力
 
@@ -211,16 +211,16 @@ commit（子图）: check ─┬─ ask / summary / write → END
 - **流式响应**：Python AsyncGenerator
 - **前端页面**：Jinja2 模板、静态 CSS
 - **登录会话**：Starlette SessionMiddleware 签名 cookie
-- **天气**：LangChain 工具调用 OpenWeatherMap
+- **天气**：本机 stdio MCP（`adapters/mcp/` 客户端 + `mcp_servers/weather/` 服务端）
 - **配置管理**：python-dotenv
 - **后台任务**：schedule。启动时会挂上推荐调度，具体推荐生成仍待补全
 
 ## 项目结构
 
 ```text
-├── agent_graph/                     # 对话编排（LangGraph StateGraph）
+├── graph/                     # 对话编排（LangGraph StateGraph）
 │   ├── graph.py                      # 主图 11 个节点接线 + checkpointer（AsyncSqliteSaver）
-│   ├── commit_graph.py               # 提交子图（check / ask / lookup / summary / write）
+│   ├── subgraphs/commit.py           # 提交子图（check / ask / lookup / summary / write）
 │   ├── state.py                      # 三层状态契约：session / draft / turn
 │   ├── pending.py                    # 待答问题：创建、归位、过期
 │   ├── nlu.py                        # 拆句 / 意图理解 / JSON 容错（含 host_type 枚举约束）
@@ -240,7 +240,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   └── user_behavior_agent.py        # 回访与偏好分析的入口
 ├── api/                             # API 编排层（按登录用户隔离）
 │   ├── auth.py                       # 注册 / 登录 / 退出
-│   ├── chat_handler_graph.py         # 流式聊天（走 agent_graph，SSE）
+│   ├── chat_handler_graph.py         # 流式聊天（走 graph，SSE）
 │   ├── host.py                       # 主持人接口
 │   ├── knowledge.py                  # 知识库接口
 │   └── user_behavior_analysis.py     # 当前用户的行为分析与回访

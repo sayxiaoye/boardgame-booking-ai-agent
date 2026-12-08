@@ -131,7 +131,7 @@
 | 谁有空 / 某时刻 | `agents/factual/copy.py: moment_free / who_free` | 二（结论先行） |
 | 游戏档案 | `agents/factual/copy.py: game_fields` | 二 |
 | 组合冲突 | `AppointmentProcessor` / `check_combination` | 四 |
-| 回显已填槽 | `agent_graph/text.py: known_slots_note` | 一（只念关键的，不全念） |
+| 回显已填槽 | `graph/text.py: known_slots_note` | 一（只念关键的，不全念） |
 
 ---
 

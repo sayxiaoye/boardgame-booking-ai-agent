@@ -128,10 +128,10 @@ def test_graph_doc_matches_code():
 
 
 def test_agents_never_import_the_orchestration_layer():
-    """领域层不许 import `agent_graph` —— 编排在上面，只会往下调。
+    """领域层不许 import `graph` —— 编排在上面，只会往下调。
 
     曾经 `agents/factual/moment.py` 为了 `has_clock_hint` 反向 import 了
-    `agent_graph/parse/time.py`：一个纯正则判断被编排层独占，领域层只能往上依赖。
+    `graph/parse/time.py`：一个纯正则判断被编排层独占，领域层只能往上依赖。
     现在那个判断住在 `agents/common/text_rules.py`，两边都从那里取。
     """
     offenders = []
@@ -139,7 +139,7 @@ def test_agents_never_import_the_orchestration_layer():
         text = path.read_text(encoding="utf-8")
         for line in text.splitlines():
             stripped = line.strip()
-            if stripped.startswith(("from agent_graph", "import agent_graph")):
+            if stripped.startswith(("from graph", "import graph")):
                 offenders.append(f"{path.relative_to(ROOT)}: {stripped}")
     assert not offenders, f"领域层反向依赖了编排层：{offenders}"
 

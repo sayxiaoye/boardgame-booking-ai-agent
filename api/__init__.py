@@ -1,6 +1,6 @@
 """API 路由注册。
 
-对话入口在 `web/routes.py`（走 `api/chat_handler_graph.py` → `agent_graph`）。
+对话入口在 `web/routes.py`（走 `api/chat_handler_graph.py` → `graph`）。
 这里只留与对话无关的 REST 接口：认证、知识库、主持人、用户行为分析。
 """
 

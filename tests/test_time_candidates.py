@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from agent_graph.parse.time import candidate_days
+from graph.parse.time import candidate_days
 
 
 def test_two_days_are_candidates():

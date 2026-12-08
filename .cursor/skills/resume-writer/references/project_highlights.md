@@ -6,11 +6,11 @@
 ## 亮点 1：LangGraph 单图编排与跨回合续接
 
 **源码锚点**：
-- `agent_graph/graph.py`
-- `agent_graph/commit_graph.py`
-- `agent_graph/state.py`
-- `agent_graph/pending.py`
-- `agent_graph/nodes/`
+- `graph/graph.py`
+- `graph/subgraphs/commit.py`
+- `graph/state.py`
+- `graph/pending.py`
+- `graph/nodes/`
 - `api/chat_handler_graph.py`
 
 **技术要点**：
@@ -31,8 +31,8 @@
 - `agents/appointment/input_parser.py`
 - `agents/appointment/host_finder.py`
 - `agents/appointment/appointment_database.py`
-- `agent_graph/nodes/booking.py`
-- `agent_graph/nodes/commit.py`
+- `graph/nodes/booking.py`
+- `graph/nodes/commit.py`
 
 **技术要点**：
 - 草稿维护游戏、人数、时间、时长、主持类型与点名主持人。
@@ -49,7 +49,7 @@
 **源码锚点**：
 - `README.md`
 - `api/`
-- `agent_graph/`
+- `graph/`
 - `agents/`
 - `services/`
 - `db/`
@@ -69,7 +69,7 @@
 **源码锚点**：
 - `services/knowledge_service.py`
 - `agents/consultant/knowledge_retriever.py`
-- `agent_graph/nodes/consult.py`
+- `graph/nodes/consult.py`
 - `api/knowledge.py`
 
 **技术要点**：
@@ -137,7 +137,7 @@
 - `app.py`
 - `api/chat_handler_graph.py`
 - `config/speakers.py`
-- `agent_graph/text.py`
+- `graph/text.py`
 - `agents/consultant/response_generator.py`
 
 **技术要点**：
@@ -153,7 +153,7 @@
 
 **源码锚点**：
 - MCP：`adapters/mcp/weather_client.py`、`mcp_servers/weather/server.py`、`config/mcp_servers.py`
-- RAG：`services/knowledge_service.py`、`agents/consultant/`、`agent_graph/nodes/consult.py`
+- RAG：`services/knowledge_service.py`、`agents/consultant/`、`graph/nodes/consult.py`
 
 **技术要点**：
 - 天气走本机 stdio MCP：客户端管 session 生命周期与调用超时，失败返回空串，落单文案照常输出。
@@ -169,7 +169,7 @@
 ## 亮点 10：测试与工程化可信度
 
 **源码锚点**：
-- `tests/test_agent_graph.py`
+- `tests/test_graph.py`
 - `tests/test_architecture.py`
 - `tests/test_smoke.py`
 - `tests/test_user_behavior_agent.py`

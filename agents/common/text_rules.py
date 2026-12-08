@@ -47,7 +47,7 @@ def has_clock_hint(text: str | None) -> bool:
     只有日期（"今天""明天""周六"）不算 —— 这类说法应该先追问几点，
     而不是被模型补成 00:00，然后回答"不在营业时间内"。
 
-    住在 `text_rules` 而不是 `agent_graph/parse/`：它是"这句话里有没有某一类东西"，
+    住在 `text_rules` 而不是 `graph/parse/`：它是"这句话里有没有某一类东西"，
     和 `is_status_question` 同一族；而 `parse/` 在编排层，领域层不该反向依赖它。
     """
     return bool(_CLOCK_HINT.search(text or ""))

@@ -83,7 +83,7 @@ def test_app_is_wired_with_lifespan_not_on_event():
 def test_runtime_starts_and_releases_checkpointer(monkeypatch):
     """预热建立的连接，关闭时必须释放（否则进程退不掉）。"""
     import api.chat_handler_graph as chat
-    from agent_graph import memory_checkpointer
+    from graph import memory_checkpointer
 
     async def fake_open(*args, **kwargs):
         return memory_checkpointer()

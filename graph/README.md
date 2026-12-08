@@ -1,4 +1,4 @@
-# agent_graph —— LangGraph 编排层
+# graph —— LangGraph 编排层
 
 **职责边界**：这个包不实现任何业务规则，只负责
 **状态契约 / 路由 / 跨回合续接 / 副作用编排**。
@@ -11,13 +11,13 @@
 
 ```bash
 # 离线演示（脚本化模型，不需要 API Key）
-python -m agent_graph.demo
+python -m graph.demo
 
 # 真依赖跑一遍（真实模型 + 本地库，只读，不写预约）
-python -m agent_graph.examples.live_chat
+python -m graph.examples.live_chat
 
 # 跨回合回归测试
-pytest tests/test_agent_graph.py -q
+pytest tests/test_graph.py -q
 ```
 
 ---
@@ -33,7 +33,7 @@ pytest tests/test_agent_graph.py -q
 | `text.py` | 回复文案 | `[REPLY][谁]` / `[THOUGHT][谁]` 统一收口 |
 | `nodes/` | 节点 | 按副作用拆分：entry / classify / booking / consult / commit / finish |
 | `graph.py` | 主图接线 | 11 个节点 + 条件边 + checkpointer |
-| `commit_graph.py` | 提交子图 | check / ask / lookup / summary / write |
+| `subgraphs/commit.py` | 提交子图 | check / ask / lookup / summary / write |
 | `demo.py` | 离线演示 | 五轮：咨询追问 → 预约追问 → 摘要 → 落单 |
 | `examples/live_chat.py` | 真机验证 | 证明能接上你现有的 FactualResponder / 知识库 |
 
@@ -42,7 +42,7 @@ pytest tests/test_agent_graph.py -q
 ## 接进你的应用
 
 ```python
-from agent_graph import build_app, build_live_deps, conv_thread_id, open_sqlite_checkpointer
+from graph import build_app, build_live_deps, conv_thread_id, open_sqlite_checkpointer
 
 deps = build_live_deps(user_id="42", session_id="user-42")
 saver = await open_sqlite_checkpointer()          # 进程启动时建一次
@@ -86,7 +86,7 @@ Web 层已经切过来了：`api/chat_handler_graph.py`（`web/routes.py` 用它
 1. 在对应的 `nodes/*.py` 里加 async 函数，**只返回自己负责的字段**；
 2. 在 `nodes/__init__.py` 的工厂里注册；
 3. 在 `graph.py` 里 `add_node` + `add_edge` / `add_conditional_edges`；
-4. 在 `tests/test_agent_graph.py` 加一个跨回合用例。
+4. 在 `tests/test_graph.py` 加一个跨回合用例。
 
 ---
 

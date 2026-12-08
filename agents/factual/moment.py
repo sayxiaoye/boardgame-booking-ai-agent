@@ -1,9 +1,9 @@
 """把「明天13点」解析成**确定时刻**（要模型）。
 
 和另外两个时间文件的分工：
-  · `agent_graph/parse/time.py`  文本里有没有"钟点"线索 —— 纯正则
+  · `graph/parse/time.py`  文本里有没有"钟点"线索 —— 纯正则
   · 本文件                        这句话指的是哪个时刻 —— 要模型
-  · `agent_graph/clock.py`        时刻怎么存、怎么读、怎么归一 —— 要时区
+  · `graph/clock.py`        时刻怎么存、怎么读、怎么归一 —— 要时区
 
 `has_clock_hint` 来自 `agents/common/text_rules.py`（"这句话里有没有钟点"是判断，
 不是编排层的形状解析）—— 这个文件只负责"要模型的那一步"。

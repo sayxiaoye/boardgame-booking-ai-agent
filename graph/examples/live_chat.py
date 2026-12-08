@@ -1,6 +1,6 @@
 """真依赖跑一遍（会调用真实模型与本地数据库）。
 
-    python -m agent_graph.examples.live_chat
+    python -m graph.examples.live_chat
 
 只做只读的咨询轮次，不会写预约。
 目的：证明图能接上你现有的 FactualResponder / 知识库 / 时间解析，
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 
-from agent_graph import build_app, build_live_deps, conv_thread_id
+from graph import build_app, build_live_deps, conv_thread_id
 
 
 async def main() -> None:

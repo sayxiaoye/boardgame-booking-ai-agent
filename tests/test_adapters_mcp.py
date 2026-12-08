@@ -17,7 +17,7 @@ from pathlib import Path
 from config.mcp_servers import SERVERS, server
 
 ROOT = Path(__file__).resolve().parents[1]
-FORBIDDEN = ("agent_graph", "agents", "api", "db", "services", "web")
+FORBIDDEN = ("graph", "agents", "api", "db", "services", "web")
 
 
 def _imported_roots(path: Path) -> set[str]:

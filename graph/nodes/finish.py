@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from agent_graph import diagnostics
-from agent_graph.state import State
-from agent_graph.text import join_replies
+from graph import diagnostics
+from graph.state import State
+from graph.text import join_replies
 
 HISTORY_KEEP = 6
 

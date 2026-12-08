@@ -2,8 +2,8 @@
 
 > 状态：**部分实现**。§2 是代码事实；§4/§5/§6 的守卫与整单确认已落地（`draft_policy.py` +
 > `nodes/guard.py`），§10.1 的阈值仍是初定值，待真实数据标定。
-> 相关代码：`agent_graph/nodes/entry.py`、`agent_graph/nodes/guard.py`、
-> `agent_graph/draft_policy.py`、`agent_graph/pending.py`、`agent_graph/state.py`、
+> 相关代码：`graph/nodes/entry.py`、`graph/nodes/guard.py`、
+> `graph/draft_policy.py`、`graph/pending.py`、`graph/state.py`、
 > `web/templates/index.html`、`api/chat_handler_graph.py`。
 
 ## 一、要解决的问题
@@ -28,14 +28,14 @@
 `draft` 存在 checkpointer 的会话状态里，只在三种情况被清空：落单成功、用户说取消、
 显式重置。没有任何时间戳，隔一天再说话照样沿用。
 
-字段见 `agent_graph/state.py` 的 `State.draft`（`Dict[str, Any]`，自由结构），
+字段见 `graph/state.py` 的 `State.draft`（`Dict[str, Any]`，自由结构），
 常见键：`game / game_id / player_count / start_time / duration / duration_defaulted /
 host_name / host_id / host_type / host_carried`。
 
 ### 2.2 `pending` 只按回合数过期，没有时间维度
 
 ```python
-# agent_graph/pending.py
+# graph/pending.py
 DEFAULT_TTL_TURNS = 6
 def expire(pending, turn_no, ttl=DEFAULT_TTL_TURNS):
     return {k: v for k, v in pending.items() if turn_no - v.get("asked_turn", 0) <= ttl}
@@ -49,7 +49,7 @@ def expire(pending, turn_no, ttl=DEFAULT_TTL_TURNS):
 旧行为：`turn_entry` 无条件把任何 pending 的答案并进 `draft`，且按 `missing[0]`
 的字段名硬塞 —— 在咨询里回答「周六下午3点」会被写成 `host_name`。
 
-已改（`agent_graph/nodes/entry.py`）：`source == "consult"` 单独走一条路，答案只进
+已改（`graph/nodes/entry.py`）：`source == "consult"` 单独走一条路，答案只进
 `item["slots"]` 供这一问的查询使用，不碰 `draft`；`consult.py` 的 `q_host` 增加
 `slots.get("host_name")` 回填。
 
@@ -123,7 +123,7 @@ def expire(pending, turn_no, ttl=DEFAULT_TTL_TURNS):
 | `State`（session 层） | `last_seen_at`（ISO 字符串） | 每轮入口刷新，记录「用户刚才说话了」 |
 
 `state.py` 的 `PendingQuestion` 是 TypedDict，加字段记得同步 `new_pending()`。
-时间戳一律走 `agent_graph/clock.py: now_iso()`（北京时间、秒级 ISO），不要在节点里自己
+时间戳一律走 `graph/clock.py: now_iso()`（北京时间、秒级 ISO），不要在节点里自己
 `datetime.now()`。
 
 **标定阈值时注意**：沉默时长要取**相邻两次 `last_seen_at` 的差**，不要用
@@ -239,5 +239,5 @@ START → turn_entry → draft_guard ─┬─ 需要确认 → end_turn
 
 1. ✅ **「清空对话」接后端** —— `POST /chat/reset` + `ChatRuntime.reset_thread`
 2. ✅ **两个时间戳** —— `draft.updated_at`（改槽才刷新）、`pending.asked_at`、`last_seen_at`
-3. ✅ **`draft_guard` 节点 + 整单确认** —— 规则在 `agent_graph/draft_policy.py`，阈值是模块常量
+3. ✅ **`draft_guard` 节点 + 整单确认** —— 规则在 `graph/draft_policy.py`，阈值是模块常量
 4. ⏳ 拿到真实间隔分布后再回填 §10.1 的阈值

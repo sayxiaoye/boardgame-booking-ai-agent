@@ -66,7 +66,7 @@ def load_cases() -> list[dict]:
 
 def lex_answer(case: dict) -> str:
     """现状：纯词表。判不出（None）算 unrelated —— 系统会继续正常分类。"""
-    from agent_graph.pending import read_answer
+    from graph.pending import read_answer
 
     if case["kind"] == "resume":
         pq = {"id": "eval", "expected": "resume_or_new", "missing": []}

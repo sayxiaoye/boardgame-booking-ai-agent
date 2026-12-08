@@ -1,6 +1,6 @@
 """业务时刻：当前时间、时间戳解析、把用户说法归一成规范时刻。
 
-**文本形状**的解析（钟点线索、候选日、格式正则）在 `agent_graph/parse/time.py`；
+**文本形状**的解析（钟点线索、候选日、格式正则）在 `graph/parse/time.py`；
 这里只管"要时区、要模型"的那部分。
 """
 
@@ -10,7 +10,7 @@ import inspect
 from datetime import datetime
 from typing import Any, Optional
 
-from agent_graph.parse.time import CLOCK
+from graph.parse.time import CLOCK
 from config.time_config import time_config
 
 

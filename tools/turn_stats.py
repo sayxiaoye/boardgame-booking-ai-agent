@@ -21,7 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from agent_graph import diagnostics
+from graph import diagnostics
 
 
 def main() -> None:

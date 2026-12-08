@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent_graph.pending import read_answer
+from graph.pending import read_answer
 
 PQ = {"id": "p", "expected": "slot_value", "missing": ["player_count"]}
 

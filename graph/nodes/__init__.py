@@ -9,13 +9,13 @@
 这样每个节点要么纯，要么只有一种副作用，测试和观测都容易下手。
 """
 
-from agent_graph.nodes.entry import make_entry_nodes
-from agent_graph.nodes.classify import make_classify_nodes
-from agent_graph.nodes.booking import make_booking_nodes
-from agent_graph.nodes.consult import make_consult_nodes
-from agent_graph.nodes.commit import make_commit_nodes
-from agent_graph.nodes.finish import make_finish_nodes
-from agent_graph.nodes.guard import make_guard_nodes
+from graph.nodes.entry import make_entry_nodes
+from graph.nodes.classify import make_classify_nodes
+from graph.nodes.booking import make_booking_nodes
+from graph.nodes.consult import make_consult_nodes
+from graph.nodes.commit import make_commit_nodes
+from graph.nodes.finish import make_finish_nodes
+from graph.nodes.guard import make_guard_nodes
 
 
 def make_all_nodes(deps):

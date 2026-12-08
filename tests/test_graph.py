@@ -1,4 +1,4 @@
-"""agent_graph 的跨回合回归测试。
+"""graph 的跨回合回归测试。
 
 单句测试永远碰不到"回合之间那道缝"，所以这些场景旧套件覆盖不到。
 每个用例内部只跑一个事件循环（ainvoke + AsyncSqliteSaver 都要求如此）。
@@ -11,14 +11,14 @@ import json
 
 import pytest
 
-from agent_graph import (
+from graph import (
     Deps,
     build_app,
     close_checkpointer,
     conv_thread_id,
     open_sqlite_checkpointer,
 )
-from agent_graph.pending import expire, new_pending
+from graph.pending import expire, new_pending
 from agents.appointment.host_finder import HostFinder
 from agents.appointment.message_builder import MessageBuilder
 from agents.factual.responder import Answer
@@ -585,7 +585,7 @@ def test_duration_in_hours_is_normalized():
     ],
 )
 def test_normalize_duration(raw, expected):
-    from agent_graph.nodes.booking import normalize_duration
+    from graph.nodes.booking import normalize_duration
 
     assert normalize_duration(raw) == expected
 
@@ -652,7 +652,7 @@ def test_live_deps_wire_every_port():
     真实踩过：`_time_parser` 定义了却没传进 Deps，导致时间归一永远返回原文，
     而单测因为是手动注入 deps，完全看不出来。
     """
-    from agent_graph import build_live_deps
+    from graph import build_live_deps
 
     d = build_live_deps(user_id="wire", session_id="wire", knowledge=False)
     for name in (
@@ -675,7 +675,7 @@ def test_live_deps_wire_every_port():
 # ------------------------------------------------------------------ 19
 def test_switching_game_keeps_named_host_but_drops_recommendation():
     """换游戏不等于换人：用户点名的人保留，系统推荐的人作废。"""
-    from agent_graph.nodes.booking import make_booking_nodes
+    from graph.nodes.booking import make_booking_nodes
 
     async def case():
         nodes = make_booking_nodes(deps(ScriptedChatModel(script={"*": J()})))
@@ -698,8 +698,8 @@ def test_switching_game_keeps_named_host_but_drops_recommendation():
 # ------------------------------------------------------------------ 20
 def test_ask_echoes_slots_already_collected():
     """追问不能是哑重复：先说已记下什么，再问缺的。"""
-    from agent_graph.nodes.commit import make_commit_nodes
-    from agent_graph.text import known_slots_note
+    from graph.nodes.commit import make_commit_nodes
+    from graph.text import known_slots_note
 
     assert known_slots_note({}) == ""
     note = known_slots_note({"game": "恐龙小镇", "player_count": 6, "duration": "180分钟"})
@@ -804,8 +804,8 @@ def test_kb_answer_without_tag_gets_a_speaker():
 
     漏标的后果不是报错，是前端一个永远空着的白气泡 —— 用户看到的就是"卡住"。
     """
-    from agent_graph import Deps
-    from agent_graph.nodes.consult import make_consult_nodes
+    from graph import Deps
+    from graph.nodes.consult import make_consult_nodes
 
     class KB:
         async def process_consultation(self, q):
@@ -845,7 +845,7 @@ def test_kb_answer_without_tag_gets_a_speaker():
 
 # ------------------------------------------------------------------ 25
 def test_reply_text_helpers():
-    from agent_graph.text import ensure_line
+    from graph.text import ensure_line
     from api.chat_handler_graph import collect_reply_text
 
     assert ensure_line("咨询助手", "裸文本") == "[REPLY][咨询助手]裸文本"
@@ -910,8 +910,8 @@ def test_consult_says_no_source_instead_of_inventing():
 # ------------------------------------------------------------------ 28
 def test_consult_queries_with_raw_words_not_the_paraphrase():
     """检索用用户原话：模型转述会把排序拉平，把相关文档挤出前 3。"""
-    from agent_graph import Deps
-    from agent_graph.nodes.consult import make_consult_nodes
+    from graph import Deps
+    from graph.nodes.consult import make_consult_nodes
 
     seen = []
 
@@ -979,7 +979,7 @@ GAMES = [
 
 
 def test_game_list_detection():
-    from agent_graph.nodes.consult import asks_for_game_list
+    from graph.nodes.consult import asks_for_game_list
 
     catalog = FakeCatalog(GAMES)
     assert asks_for_game_list("游戏都有什么", catalog)
@@ -997,8 +997,8 @@ def test_game_list_detection():
 # ------------------------------------------------------------------ 30
 def test_consult_lists_games_from_catalog_without_llm():
     """列举类问题直接读目录：不调模型、不编，数据随库自动更新。"""
-    from agent_graph import Deps
-    from agent_graph.nodes.consult import make_consult_nodes
+    from graph import Deps
+    from graph.nodes.consult import make_consult_nodes
 
     calls = []
 
@@ -1050,7 +1050,7 @@ def test_consult_lists_games_from_catalog_without_llm():
 
 # ------------------------------------------------------------------ 31
 def test_format_game_list_handles_empty_catalog():
-    from agent_graph.nodes.consult import format_game_list
+    from graph.nodes.consult import format_game_list
 
     assert "还没有" in format_game_list([])
     text = format_game_list(GAMES)
@@ -1188,7 +1188,7 @@ def test_reset_thread_deletes_only_that_conversation():
 def test_pending_records_when_it_was_asked():
     """pending 现在同时记回合和时间；时间维度将来用于过期判断。"""
     from datetime import datetime
-    from agent_graph.pending import new_pending
+    from graph.pending import new_pending
 
     pq = new_pending(
         source="booking",
@@ -1206,7 +1206,7 @@ def test_pending_records_when_it_was_asked():
 # ------------------------------------------------------------------ 38
 def test_draft_updated_at_only_moves_when_slots_change():
     """闲聊或重复同一句不该延长草稿寿命，否则「过期」永远不会发生。"""
-    from agent_graph.nodes.booking import make_booking_nodes
+    from graph.nodes.booking import make_booking_nodes
 
     OLD = "2000-01-01T00:00:00+08:00"
 
@@ -1234,7 +1234,7 @@ def test_draft_updated_at_only_moves_when_slots_change():
 def test_turn_entry_records_when_the_user_last_spoke(monkeypatch):
     """last_seen_at 每轮都刷新 —— 它和 draft.updated_at 的差就是「沉默多久」。"""
     from datetime import datetime
-    from agent_graph.nodes import entry as entry_mod
+    from graph.nodes import entry as entry_mod
 
     marks = iter(["2026-01-01T10:00:00+08:00", "2026-01-01T10:30:00+08:00"])
     monkeypatch.setattr(entry_mod, "now_iso", lambda: next(marks))
@@ -1268,7 +1268,7 @@ def test_draft_policy_thresholds():
     """
     from datetime import datetime, timedelta
 
-    from agent_graph import draft_policy as policy
+    from graph import draft_policy as policy
     from config.time_config import time_config
 
     now = datetime(2026, 11, 27, 9, 0, tzinfo=time_config.BEIJING_TZ)
@@ -1486,7 +1486,7 @@ def test_resume_intent_asks_the_real_missing_slot():
 # ------------------------------------------------------------------ 46
 def test_unclear_missing_is_normalized():
     """归一化在 understand() 里，且覆盖"intent 不是 unclear 但 clear=false"那半边。"""
-    from agent_graph.nlu import understand
+    from graph.nlu import understand
 
     class Msg:
         def __init__(self, content):
@@ -1557,7 +1557,7 @@ def test_unclear_without_kind_falls_back_to_intent_template():
 
 def test_split_does_not_break_ontime_enumerations():
     """顿号不能当分隔符：切开会把「今天」变成孤立片段，被判成听不清。"""
-    from agent_graph.nlu import split_fragments
+    from graph.nlu import split_fragments
 
     assert split_fragments("今天、明天都行") == ["今天、明天都行"]
     assert split_fragments("有血染、阿瓦隆吗") == ["有血染、阿瓦隆吗"]
@@ -1632,7 +1632,7 @@ def test_end_turn_records_one_diagnostic_row(monkeypatch):
     """每轮只写一条诊断，字段来自本轮的 item 与 consult 的 diag。"""
     captured = []
 
-    import agent_graph.nodes.finish as finish_mod
+    import graph.nodes.finish as finish_mod
 
     monkeypatch.setattr(
         finish_mod.diagnostics, "record", lambda **kw: captured.append(kw) or True
@@ -1667,7 +1667,7 @@ def test_diagnostic_score_does_not_leak_from_the_previous_turn(monkeypatch):
     """
     captured = []
 
-    import agent_graph.nodes.finish as finish_mod
+    import graph.nodes.finish as finish_mod
 
     monkeypatch.setattr(
         finish_mod.diagnostics, "record", lambda **kw: captured.append(kw) or True
@@ -1783,7 +1783,7 @@ def test_give_up_closes_the_resume_question():
 
 
 def test_give_up_words_are_negative_answers():
-    from agent_graph.pending import read_answer
+    from graph.pending import read_answer
 
     pq = {"id": "p", "expected": "resume_or_new", "missing": []}
     for word in ("放弃", "不要了", "算了", "不了", "重新来", "取消"):
@@ -1792,7 +1792,7 @@ def test_give_up_words_are_negative_answers():
 
 # ------------------------------------------------------------------ #13 回答 pending 交给 NLU
 def _resume_pending():
-    from agent_graph.pending import new_pending
+    from graph.pending import new_pending
 
     return new_pending(
         source="guard",

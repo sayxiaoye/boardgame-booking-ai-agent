@@ -1,6 +1,6 @@
 # 观测落库：每轮对话的"判断依据"留痕
 
-> 状态：已落地。`agent_graph/diagnostics.py` + `tools/turn_stats.py` + 228 单测 / 19 冒烟。
+> 状态：已落地。`graph/diagnostics.py` + `tools/turn_stats.py` + 228 单测 / 19 冒烟。
 > 范围：只记"这一轮系统凭什么这么答"，不碰业务数据。
 
 ---
@@ -176,7 +176,7 @@ kb_meta = (...) if "kb" in used else {}
 | 层 | 内容 |
 |---|---|
 | 单元（`tests/test_diagnostics.py`，5 条） | 写入后能汇总；窗口外的不计入；库不可用返回 `False` 而不抛；原话截断；过期清理 |
-| 集成（`tests/test_agent_graph.py`，2 条） | `end_turn` 只写一条且字段来源正确；分数不跨轮泄漏 |
+| 集成（`tests/test_graph.py`，2 条） | `end_turn` 只写一条且字段来源正确；分数不跨轮泄漏 |
 | 隔离（`tests/conftest.py`） | autouse 夹具把 `diagnostics.DB_PATH` 指到 `tmp_path` —— 否则每跑一次测试就往开发库灌几十行 |
 
 那条隔离夹具很重要：观测代码是"每条路径都会执行"的副作用，**测试一旦漏隔离，污染的是别人手里的数据库**。

@@ -7,11 +7,11 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from agent_graph.nlu import BOOKING_INTENTS, build_chain, split_fragments, understand
-from agent_graph.pending import first, new_pending, resolve, upsert
-from agent_graph.state import State
+from graph.nlu import BOOKING_INTENTS, build_chain, split_fragments, understand
+from graph.pending import first, new_pending, resolve, upsert
+from graph.state import State
 from config.speakers import SPEAKER_ASSISTANT, SPEAKER_BOOKING
-from agent_graph.text import line, push
+from graph.text import line, push
 
 # 听不清时的固定话术：问什么由系统定，模型只负责指出"缺哪一类"。
 # 让模型自由写问句，它会问出"只有唯一答案的问题"，而且每次换个说法。

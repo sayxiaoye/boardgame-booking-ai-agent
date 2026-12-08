@@ -101,7 +101,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 | 重复询问减少 | 20%-40% | 依赖长期偏好记忆，需业务日志验证 |
 | 测试用例数 | 以 `pytest` 实跑为准 | 含架构守卫、图跨回合、冒烟与对话评估 |
 | 知识库规模 | 10+ 默认知识条目 | 可根据实际业务扩展 |
-| 技术模块数 | 编排层 + 领域模块 + 五层服务栈 | Web/API/`agent_graph`/`agents`/Services/DB |
+| 技术模块数 | 编排层 + 领域模块 + 五层服务栈 | Web/API/`graph`/`agents`/Services/DB |
 
 ### Phase 4: 输出格式
 
@@ -139,7 +139,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 1. 展示初稿，询问用户是否调整岗位方向、包装强度、量化指标或篇幅。
 2. 根据反馈生成第二版、短版、英文版或 ATS 关键词版。
 3. 主动提供 3-5 条面试追问预测，例如：
-	- "`agent_graph` 如何用 pending + checkpointer 跨回合续接？为什么不用 interrupt？"
+	- "`graph` 如何用 pending + checkpointer 跨回合续接？为什么不用 interrupt？"
 	- "预约槽位怎么抽取？缺槽与摘要确认分别怎么追问？唯一写库点在哪？"
 	- "用户偏好记忆写在哪里？如何避免把一次偶然选择当成长期偏好？"
 	- "RAG 当前用 FAISS 怎么存、怎么更新、怎么看未命中分数？"

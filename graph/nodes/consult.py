@@ -9,12 +9,12 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Optional
 
-from agent_graph.nlu import build_query
-from agent_graph.pending import new_pending
-from agent_graph.state import State
+from graph.nlu import build_query
+from graph.pending import new_pending
+from graph.state import State
 from config.speakers import SPEAKER_CONSULT
 from config.host_types import host_type_label
-from agent_graph.text import ensure_line, line, push
+from graph.text import ensure_line, line, push
 from agents.common.values import is_known
 
 FAIL = "抱歉，暂时无法查询相关信息。"

@@ -120,7 +120,7 @@ def check(case: dict, replies: list[str], values: dict) -> tuple[bool, list[str]
 
 
 async def run_case(case: dict, deps) -> tuple[list[str], dict]:
-    from agent_graph import build_app, conv_thread_id
+    from graph import build_app, conv_thread_id
 
     app = build_app(deps)          # 每次一个新 app：内存 checkpointer，互不传染
     cfg = {
@@ -178,12 +178,12 @@ async def main() -> int:
     args = parser.parse_args()
 
     # 诊断表写到临时文件：评估不能污染开发库的统计
-    from agent_graph import diagnostics
+    from graph import diagnostics
 
     tmp = Path(tempfile.mkdtemp(prefix="evalconv_")) / "diag.db"
     diagnostics.DB_PATH = str(tmp)
 
-    from agent_graph.ports import build_live_deps
+    from graph.ports import build_live_deps
 
     class _StubWeather:
         """评估不拉 MCP 子进程、不打外网；约成后只拼固定文案。"""

@@ -55,7 +55,7 @@ def test_fuzzy_matches_are_gone():
 
 def test_prompt_tells_the_model_the_allowed_values():
     """提示词里必须写死四个枚举值 —— 抽取的真相源在这里，不在这张表里。"""
-    from agent_graph.nlu import SYSTEM_PROMPT
+    from graph.nlu import SYSTEM_PROMPT
 
     for code in ("pro_host", "staff_guide", "self_play", "kids_host"):
         assert code in SYSTEM_PROMPT, code
@@ -84,7 +84,7 @@ def test_the_choice_list_is_written_once():
     """只允许 `agents/common/wording.py` 里出现这串 —— 别处再写一版就说明又分叉了。"""
     root = pathlib.Path(__file__).resolve().parents[1]
     allowed = root / "agents" / "common" / "wording.py"
-    for package in ("agents", "agent_graph"):
+    for package in ("agents", "graph"):
         for path in (root / package).rglob("*.py"):
             if path == allowed:
                 continue

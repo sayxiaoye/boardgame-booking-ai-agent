@@ -7,12 +7,12 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from agent_graph.clock import normalize_time, now_iso
-from agent_graph.parse.time import CLOCK, candidate_days
-from agent_graph.pending import expire, first, read_answer, resolve, upsert
-from agent_graph.state import State
+from graph.clock import normalize_time, now_iso
+from graph.parse.time import CLOCK, candidate_days
+from graph.pending import expire, first, read_answer, resolve, upsert
+from graph.state import State
 from config.speakers import SPEAKER_ASSISTANT, SPEAKER_BOOKING
-from agent_graph.text import line
+from graph.text import line
 
 RESET: Dict[str, Any] = {
     "replies": [],

@@ -2,7 +2,7 @@
 
 **这里为什么直接 import `agents`**（全仓唯一一处 API → 领域）：
 
-    对话入口走 `web/routes.py` → `api/chat_handler_graph.py` → `agent_graph`：
+    对话入口走 `web/routes.py` → `api/chat_handler_graph.py` → `graph`：
     API → 编排 → 领域，一层层往下。
     但"看我的偏好 / 发回访提醒"不是对话，没有多轮状态要编排 ——
     **跳过编排层直接调领域**是"跳层"，不是"反向"，方向仍然朝下。
@@ -13,7 +13,7 @@
     就变成 `services → agents` —— 那是真正的反向依赖，比现在这个跳层更糟。
     `tests/test_architecture.py::test_services_never_import_agents` 钉住这条。
 
-什么时候该改：哪天这几个接口也要多轮/追问，它们就该和聊天一样走 `agent_graph`，
+什么时候该改：哪天这几个接口也要多轮/追问，它们就该和聊天一样走 `graph`，
 由编排层调度 —— 那时这个"跳层"自然消失。
 """
 

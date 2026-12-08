@@ -9,7 +9,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timedelta
 
-from agent_graph import diagnostics
+from graph import diagnostics
 
 
 def _tmp_db(tmp_path):
@@ -159,7 +159,7 @@ def test_end_turn_derives_replied_or_silent(monkeypatch):
 
     光靠 `state.stop_reason` 的话，81 轮里有 80 轮是空的 —— 那条列就没有信息量。
     """
-    from agent_graph.nodes import finish
+    from graph.nodes import finish
 
     captured = {}
     monkeypatch.setattr(finish.diagnostics, "record", lambda **kw: captured.update(kw))
@@ -185,7 +185,7 @@ def test_records_weather_status_and_counts_it(tmp_path):
 
 
 def test_end_turn_forwards_weather_diag(monkeypatch):
-    from agent_graph.nodes import finish
+    from graph.nodes import finish
 
     captured = {}
     monkeypatch.setattr(finish.diagnostics, "record", lambda **kw: captured.update(kw))

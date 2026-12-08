@@ -32,7 +32,7 @@ def test_protocol_literal_is_not_spelled_out_elsewhere():
     """
     root = pathlib.Path(__file__).resolve().parents[1]
     offenders = []
-    for package in ("agents", "agent_graph", "api", "services"):
+    for package in ("agents", "graph", "api", "services"):
         for path in (root / package).rglob("*.py"):
             if '"[REPLY]"' in path.read_text(encoding="utf-8"):
                 offenders.append(str(path.relative_to(root)))

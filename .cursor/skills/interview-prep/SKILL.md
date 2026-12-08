@@ -59,12 +59,12 @@ Use at least two questions from `real_interview_questions.md`. Prioritize repeat
 - RQ07-RQ10: LangChain vs Semantic Kernel, orchestration design (single graph vs multi-Agent framing), dependency edges, and latency.
 - RQ11-RQ13: Agent quality standard, learning/reflection, and knowledge QA.
 
-When the user mentions a claim from the resume, anchor the question in the claim. Example: if they say "multi-Agent orchestration", ask them to map it to `agent_graph` nodes, `pending`/checkpointer, and domain modules — and challenge overclaims.
+When the user mentions a claim from the resume, anchor the question in the claim. Example: if they say "multi-Agent orchestration", ask them to map it to `graph` nodes, `pending`/checkpointer, and domain modules — and challenge overclaims.
 
 ### Direction 3: Code and Design Pressure
 
 Convert real questions into code-level probes:
-- "为什么设计成多 Agent?" → first require the honest shape (`agent_graph` + domain modules); then ask trade-offs vs multi-Agent processes; probe `pending`, commit subgraph, single write point.
+- "为什么设计成多 Agent?" → first require the honest shape (`graph` + domain modules); then ask trade-offs vs multi-Agent processes; probe `pending`, commit subgraph, single write point.
 - "RAG 怎么存?" → ask about `KnowledgeService`, SQLite, FAISS index, embedding model, and index refresh.
 - "端到端延迟是多少?" → ask where to measure first visible chunk latency given `ainvoke`-then-slice streaming.
 - "Agent 好坏怎么评价?" → ask for `pytest` / smoke / `eval_conversations`, trajectory checks, booking success, extraction accuracy, RAG quality.

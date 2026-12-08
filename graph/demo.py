@@ -1,6 +1,6 @@
 """离线演示：五轮对话走完"咨询追问 → 预约追问 → 摘要 → 落单"。
 
-    python -m agent_graph.demo
+    python -m graph.demo
 
 不需要 API Key（模型用 tests/scripted_chat.py 的脚本化假模型）。
 """
@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 
-from agent_graph import Deps, build_app, conv_thread_id
+from graph import Deps, build_app, conv_thread_id
 from agents.appointment.host_finder import HostFinder
 from agents.appointment.message_builder import MessageBuilder
 from tests.scripted_chat import ScriptedChatModel

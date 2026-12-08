@@ -4,7 +4,7 @@
 
 ## 总体架构
 
-六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`agent_graph/`）→ Domain（`agents/`）→ Services → DB。  
+六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`graph/`）→ Domain（`agents/`）→ Services → DB。  
 `config/`、`agents/common/`、`adapters/` 是叶子层：`adapters/` 只讲传输、超时与错误翻译，不许 import 业务层（守卫在 `tests/test_adapters_mcp.py`）。
 
 关键入口：
@@ -15,13 +15,13 @@
 ## 编排：一张 LangGraph，不是多套 Agent 进程
 
 关键代码：
-- `agent_graph/graph.py`: 主图（约 11 个节点）+ `AsyncSqliteSaver` checkpointer。
-- `agent_graph/commit_graph.py`: 提交子图（check / ask / lookup / summary / write）。
-- `agent_graph/state.py`: session / turn 状态契约；`pending` 跨回合续接。
-- `agent_graph/pending.py`: 待答问题 create / resolve / expire / read_answer。
-- `agent_graph/nlu.py`: 拆句 + 意图理解（JSON）。
-- `agent_graph/ports.py`: 外部依赖端口与生产工厂。
-- `agent_graph/nodes/`: entry / guard / classify / booking / consult / commit / finish。
+- `graph/graph.py`: 主图（约 11 个节点）+ `AsyncSqliteSaver` checkpointer。
+- `graph/subgraphs/commit.py`: 提交子图（check / ask / lookup / summary / write）。
+- `graph/state.py`: session / turn 状态契约；`pending` 跨回合续接。
+- `graph/pending.py`: 待答问题 create / resolve / expire / read_answer。
+- `graph/nlu.py`: 拆句 + 意图理解（JSON）。
+- `graph/ports.py`: 外部依赖端口与生产工厂。
+- `graph/nodes/`: entry / guard / classify / booking / consult / commit / finish。
 
 领域模块（被节点调用，自己不做编排）：
 - `agents/factual/`: 事实问答（档期、档案、游戏字段）。
@@ -51,8 +51,8 @@
 ## 预约流程
 
 关键代码：
-- `agent_graph/nodes/booking.py`: 改草稿、确认/拒绝推荐。
-- `agent_graph/nodes/commit.py`: 缺槽追问、查档、摘要、落单。
+- `graph/nodes/booking.py`: 改草稿、确认/拒绝推荐。
+- `graph/nodes/commit.py`: 缺槽追问、查档、摘要、落单。
 - `agents/appointment/appointment_processor.py`: 组合校验、槽位更新规则。
 - `agents/appointment/host_finder.py`: 档期匹配与相似推荐。
 - `agents/appointment/appointment_database.py`: 落单。
@@ -69,7 +69,7 @@
 - `services/knowledge_service.py`: 知识加载、向量索引、检索（含 `search_with_meta` / best_score）。
 - `api/knowledge.py`: 知识接口（注意：管理面当前未强制登录）。
 - `agents/consultant/`: 检索、提示词、回答生成。
-- `agent_graph/nodes/consult.py`: 先事实库、再知识库；清单类问题直接读游戏目录。
+- `graph/nodes/consult.py`: 先事实库、再知识库；清单类问题直接读游戏目录。
 
 真实问题答题要点：
 - 强结构数据（档期、人数、主持人档案）走事实层/目录，不交给 RAG 编。
@@ -101,6 +101,6 @@
 
 真实问题答题要点：
 - 当前流式是整轮生成后再切块（非节点级/token 级图事件流）。
-- 路径：用户请求 → `web/routes.py` → `ProcessUserInput_stream` → `agent_graph.ainvoke` → 按 `STREAM_CHUNK` 吐出。
+- 路径：用户请求 → `web/routes.py` → `ProcessUserInput_stream` → `graph.ainvoke` → 按 `STREAM_CHUNK` 吐出。
 - 评估三层：`pytest`（单测+架构守卫）→ `pytest -m smoke`（真模型）→ `tools/eval_conversations.py`（多轮轨迹）。
 - Agent 好坏标准：任务成功率、槽位抽取、路由是否走对、pending 是否接上、RAG 命中/忠实性、落单正确性、首段可见延迟。

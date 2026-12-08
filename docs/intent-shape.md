@@ -26,13 +26,13 @@ postmortem 附录里，A 类（解析/规则）14 条中，有 **9 条**是同�
 
 ## 2. 现状（代码事实）
 
-**Item 就是 NLU 的 JSON 原样**，在 `agent_graph/nodes/classify.py:43-46` 直接 append：
+**Item 就是 NLU 的 JSON 原样**，在 `graph/nodes/classify.py:43-46` 直接 append：
 
 ```python
 items.append(await understand(chain, fragment, draft, history, pending_text))
 ```
 
-字段（`agent_graph/nlu.py:115` `understand()`）：
+字段（`graph/nlu.py:115` `understand()`）：
 
 | 字段 | 类型 | 谁写 | 谁读 | 问题 |
 |---|---|---|---|---|
@@ -151,7 +151,7 @@ Item = {
 > 2. 真正坏的是**查询串污染**：查询串 = 原话 + 草稿槽位，草稿里的旧游戏会被当成
 >    "用户也提到了它"。实测：草稿是血染钟楼时问「阿瓦隆几个人」，答成两款都介绍一遍。
 
-- 修法（`agent_graph/nodes/consult.py`）：用户**已经点名**游戏时，不把草稿的 `game` 拼进查询；
+- 修法（`graph/nodes/consult.py`）：用户**已经点名**游戏时，不把草稿的 `game` 拼进查询；
   没点名时（"几个人能玩"）仍然拼 —— 那种情况草稿就是必要上下文。
 - 单测：`test_named_game_is_not_polluted_by_the_draft`（记录事实层实际收到的查询串）。
 - 冒烟：`test_draft_game_does_not_leak_into_a_new_question`（开单血染 → 问阿瓦隆，不许提血染）。

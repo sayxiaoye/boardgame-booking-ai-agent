@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, AsyncGenerator, Dict
 
-from agent_graph import (
+from graph import (
     build_app,
     build_live_deps,
     close_checkpointer,

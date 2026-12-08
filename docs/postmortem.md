@@ -338,7 +338,7 @@ LLM 拿不准 / 调用失败    → 安全分支：不猜、不重复，改问�
 | 发言协议 | `SPEAKER_*`、`reply_tag`、`REPLY_*` | `config/speakers.py` | 同上 |
 | 成句话 | `host_type_choices`（顿号、「，或」） | `agents/common/wording.py` | 随"我们想怎么说"变 |
 | 判断 / 解析 | `is_status_question`、`normalize_host_type`、`is_known` | `agents/common/` | 随"用户怎么说"变 |
-| 认文本形状 | 时间、时长、中文数字 | `agent_graph/parse/` | 同上（纯正则、无 IO） |
+| 认文本形状 | 时间、时长、中文数字 | `graph/parse/` | 同上（纯正则、无 IO） |
 
 `config/constants.py` 已删除 —— 那个名字天生吸杂物，它先后装过 5 个互不相干的东西。
 
@@ -363,7 +363,7 @@ LLM 拿不准 / 调用失败    → 安全分支：不猜、不重复，改问�
 | `db/local_db.py` | 163 行 | 全仓 0 引用，`db/__init__.py` 都没 import 它 |
 | `api/core/response_models.py` | 78 行 | 只被包 `__init__` star-import；`__all__` 还列着 8 个**不存在**的名字（`from api.core import *` 会直接炸，只是没人这么用） |
 | `db/db_router.py: UserBehaviorDBRouter` | 22 行 | `db/__init__.py` 只导出另外三个 Router |
-| `agent_graph/text.py: thought()` | 3 行 | 同文件 `push_thought()` 在用，这个没有 |
+| `graph/text.py: thought()` | 3 行 | 同文件 `push_thought()` 在用，这个没有 |
 | `busy_periods_dict` + `update_memory_schedule` | ~20 行 | **只写不读**，且存的是不带日期的 `"15:00"` —— 跨天必错。忙闲真正来源是 DB |
 | 前端正则里的 `[STATE]` | 1 个分支 | 后端 `grep "STATE]" --include=*.py` 为 0 |
 | `consult.py` 自己抄的 `ASK_TIME/ASK_HOST` | 2 行 | 和 `wording.ASK_TIME` 已经分叉（多一个"呢"） |

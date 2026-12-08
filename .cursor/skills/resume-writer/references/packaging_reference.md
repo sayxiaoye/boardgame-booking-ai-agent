@@ -16,7 +16,7 @@
 **可以包装成**：短期会话状态 + 长期用户偏好。
 
 **已有基础**：
-- 短期：checkpointer 中的 `draft` / `pending` / `booking`（`agent_graph/state.py`）。
+- 短期：checkpointer 中的 `draft` / `pending` / `booking`（`graph/state.py`）。
 - 长期：`UserBehavior`、`UserPreference`、`PreferenceManager`。
 - 行为数据：预约/咨询后记录，供偏好与回访使用。
 
@@ -42,7 +42,7 @@
 **可以包装成**：中心状态图编排 + 专职领域模块执行。
 
 **已有基础**：
-- `agent_graph` 主图 + commit 子图负责意图理解、路由、追问与落单。
+- `graph` 主图 + commit 子图负责意图理解、路由、追问与落单。
 - `agents/factual|consultant|appointment` 负责领域能力；`UserBehaviorAgent` 偏后台。
 
 **简历推荐表达**：

@@ -14,10 +14,10 @@ from __future__ import annotations
 import copy
 from typing import Any, Dict, List
 
-from agent_graph.pending import new_pending, upsert
-from agent_graph.state import State
+from graph.pending import new_pending, upsert
+from graph.state import State
 from config.speakers import SPEAKER_BOOKING
-from agent_graph.text import known_slots_note, line, push, push_thought
+from graph.text import known_slots_note, line, push, push_thought
 from agents.common.values import is_known
 
 REQUIRED = ("game", "player_count", "start_time", "duration")

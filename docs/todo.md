@@ -10,7 +10,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **51 项** · 最后刷新 2026-12-04
+**状态**：未完成 **1 项** · 已完成 **52 项** · 最后刷新 2026-12-08
 
 ---
 
@@ -65,6 +65,18 @@
 
 ## 已完成（最近在前）
 
+- [x] **P2 · `agent_graph/` → `graph/`**（2026-12-08）—— 目录名是迁移期的化石（当初为区别旧
+  `AgentExecutor`），现在它就是"图"。同批：`graph/commit_graph.py` → `graph/subgraphs/commit.py`
+  （子图一族归目录）、`tests/test_agent_graph.py` → `tests/test_graph.py`。
+  替换 60 个文件里的模块路径（`.py` / `.md` / `.cursor/` / 两张 `.mmd` 的生成头），
+  **顺序敏感**：`agent_graph.commit_graph` → `graph.subgraphs.commit` 必须排在
+  `agent_graph` → `graph` 之前，否则前者已经被后者拆坏。
+  漏掉的两处靠复查抓到：README 目录树里的 `commit_graph.py`（没有反引号，规则匹配不到）、
+  README 的"天气：LangChain 工具调用"（接 MCP 后就没改过）。
+  **`agents/` 保持不动**：名字不算错，33 个 import 的纯改名收益低于改动面。
+  **367 passed（与改前同数）**；评估 27 条 × 2 遍全过；两张图 `--check` 一致；
+  真机四轮（营业时间 / 档期 / 预约 / 确认）全对，天气行正常追加。
+
 - [x] **P1 · MCP 归位**（2026-12-04 结构标准化第 1 步）——
   `agents/appointment/weather_client.py` → `adapters/mcp/weather_client.py`；
   `mcp-server/weather_server.py` → `mcp_servers/weather/server.py`；
@@ -97,7 +109,7 @@
   **仍未覆盖**（有意不做）：`consult` / `commit_ask` / `ask_unclear` 的"问完就结束"没有细分原因 ——
   在那些节点里设 `stop_reason` 会打断片段循环（同一句可能还有下一段），要单独设计。
 
-- [x] **#30 · 提交阶段拆成子图** —— `agent_graph/commit_graph.py`：`commit_check` +
+- [x] **#30 · 提交阶段拆成子图** —— `graph/subgraphs/commit.py`：`commit_check` +
   `commit_ask` / `commit_lookup` / `commit_summary` / `commit_write` 装成子图，
   `lookup → check` 的回环留在子图内。
   **主图 17 节点 / 31 边 → 11 节点 / 19 边**；`docs/graph.mmd` 上"提交"是一个方块，
@@ -110,13 +122,13 @@
 
 ### 2026-12-03
 
-- [x] **#27 · 消掉 `agents → agent_graph` 的反向依赖** ——
-  `has_clock_hint`（"这句话里有没有钟点"）从 `agent_graph/parse/time.py` 搬到
+- [x] **#27 · 消掉 `agents → graph` 的反向依赖** ——
+  `has_clock_hint`（"这句话里有没有钟点"）从 `graph/parse/time.py` 搬到
   `agents/common/text_rules.py`：它是**判断**，和 `is_status_question` 同族；
   而 `parse/` 在编排层，领域层不该往上依赖。
   `parse/time.py` 只剩 `candidate_days` / `CLOCK`（graph 自己用），`__all__` 同步收窄。
   新增守卫 `test_agents_never_import_the_orchestration_layer`：
-  `agents/` 下一行 `from agent_graph` 都不许有。350 passed。
+  `agents/` 下一行 `from graph` 都不许有。350 passed。
   **验证过守卫会红**：临时加一个 `agents/_probe.py` 反向 import → 测试失败 → 删除 → 通过。
 - [x] **评估夹具"保质期"（顺手修）** —— 跑 #27 的回归时发现两条用例 0/2：
   夹具里写死 `"start_time": "2026-12-04 13:00"`，到 15:02 就成了**过去**，
@@ -154,9 +166,9 @@
 
 - [x] **import 收尾检查** —— 抽查"同一文件是否重复 import `config.speakers` / `config.host_types`"，
   找到 5 处（都是上一轮 AST 重写留下的：一行只有枚举、一行只有函数），合并成一行：
-  `appointment_processor`、`agent_graph/text.py`、`chat_handler_graph`、`game_catalog_service`、
+  `appointment_processor`、`graph/text.py`、`chat_handler_graph`、`game_catalog_service`、
   `test_host_type`（后者把函数内的局部 import 提到文件头）。
-  顺带删掉 `agent_graph/demo.py` 里从没用过的 `REPLY_ASSISTANT`（它只是跟着那行一起搬过来的）。
+  顺带删掉 `graph/demo.py` 里从没用过的 `REPLY_ASSISTANT`（它只是跟着那行一起搬过来的）。
   全仓再扫一遍：**顶层重复 import 0 处**；另有 34 处是同模块的函数内 lazy import，
   一个函数一份、互不影响，不动。
 
@@ -180,8 +192,8 @@
 
 - [x] **协议字面量收口 + 前端删死分支** ——
   ① `config/speakers.py` 新增 `REPLY_PREFIX` / `THOUGHT_PREFIX` / `has_reply_tag()`；
-  `agent_graph/text.py:ensure_line` 不再手写 `startswith("[REPLY]")`（改格式时会静默失效，
-  前端表现为空气泡）。守卫：`tests/test_speakers.py`，谁在 agents/agent_graph/api/services 里
+  `graph/text.py:ensure_line` 不再手写 `startswith("[REPLY]")`（改格式时会静默失效，
+  前端表现为空气泡）。守卫：`tests/test_speakers.py`，谁在 agents/graph/api/services 里
   手写 `"[REPLY]"` 就失败。
   ② 前端 `index.html` 的正则里删掉 `[STATE]` —— **后端从来不发这个标签**（`grep "STATE]" --include=*.py`
   为 0），是迁移前流式协议的遗留。node 跑新旧正则对 5 组样本分段结果完全一致；真机打开首页注入
@@ -227,7 +239,7 @@
   三种形状（`or` 追问 / `plain` 说明规则 / `enum` 给模型），顺序跟着 `HostType` 走。
   四处硬写改成调用：`message_builder` 追问、`appointment_processor` 规则说明、
   `input_parser` 解析提示、`nlu.SYSTEM_PROMPT`。
-  守护：`agents/` 与 `agent_graph/` 里出现「专业主持人、店员带玩」即失败。
+  守护：`agents/` 与 `graph/` 里出现「专业主持人、店员带玩」即失败。
   **真机抓到一个 bug**：`f` 前缀加在了 dict 的 key 上（`f"host_type": "…{host_type_choices()}…"`），
   用户会看到字面的 `{host_type_choices()}`。已修 + 加断言「文案里不许有没渲染的 `{`」。
 
@@ -235,7 +247,7 @@
   · 删 `db/local_db.py`（163 行，`db/__init__.py` 都没 import 它）；
   · 删 `api/core/response_models.py`（78 行，6 个模型没被任何路由用）；
   · 删 `db/db_router.py: UserBehaviorDBRouter`（兼容类，`db/__init__.py` 只导出另外三个）；
-  · 删 `agent_graph/text.py: thought()`（`push_thought()` 在用，这个没有）；
+  · 删 `graph/text.py: thought()`（`push_thought()` 在用，这个没有）；
   · 删 `api/user_behavior_analysis.py` 的 `router_underscore` 别名路由（`/api/user_behavior/dashboard_data`，
    前端只用连字符那套；实机验证现在 404，主路由仍 401 正常）。
   **顺带修**：`api/core/__init__.py` 的 `__all__` 原来列了 8 个不存在的名字（star-import 会炸，只是没人这么用），
@@ -243,7 +255,7 @@
   删完 336 passed，`/health` 200、首页 200、静态 200。
 
 - [x] **改名 + 删死状态 + 修一处漏接** ——
-  ① `agents/common/parsing.py` → `values.py`（`parsing` 和 `agent_graph/parse/` 撞名，
+  ① `agents/common/parsing.py` → `values.py`（`parsing` 和 `graph/parse/` 撞名，
   一个是"认槽值"一个是"认时间形状"，同名会让人以为是同一套）；
   ② 删 `busy_periods_dict` + `AppointmentDatabase.update_memory_schedule()`（**只写不读**：
   往全局 dict 里 append 不带日期的 `"15:00"`，跨天就错，且没有任何读方）——
@@ -294,7 +306,7 @@
 
 - [x] **重命名 `time_parse.py` → `moment.py`** —— 三个时间文件（`parse/time.py` 形状、
   `moment.py` 时刻、`clock.py` 时间戳）原来两个几乎同音，改哪个全靠猜。`git mv` + 5 处 import。
-- [x] **#16 · 解析器合并成 `agent_graph/parse/`** —— `numbers.py`（中文数字，只换紧挨单位的）/
+- [x] **#16 · 解析器合并成 `graph/parse/`** —— `numbers.py`（中文数字，只换紧挨单位的）/
   `duration.py` / `time.py`（钟点线索、候选日、格式正则）；`clock.py` 只剩业务时刻。
   改边界只改一个文件。纯搬家：318 passed、评估 26 条全过。
   同一轮把 `agents/factual/time_parse.py` 改名 `moment.py` —— 原来三个文件都叫 time，选哪个靠猜。
