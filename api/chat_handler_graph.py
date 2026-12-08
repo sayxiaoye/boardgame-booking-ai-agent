@@ -40,11 +40,21 @@ class ChatRuntime:
 
     checkpointer: Any = None
     apps: Dict[str, Any] = field(default_factory=dict)
+    weather: Any = None
 
     async def start(self) -> None:
-        """建立持久 checkpointer（跨重启保留待答问题）。"""
+        """建立持久 checkpointer，并拉起进程级天气 MCP 客户端。"""
         if self.checkpointer is None:
             self.checkpointer = await open_sqlite_checkpointer()
+        if self.weather is None:
+            from agents.appointment.weather_client import WeatherMcpClient
+
+            self.weather = WeatherMcpClient()
+        try:
+            await self.weather.start()
+        except Exception as exc:
+            # 天气是约成后的附加信息，起不来也不要挡主对话。
+            logger.warning("天气 MCP 启动失败，约成后将跳过天气：%s", exc)
 
     async def stop(self) -> None:
         """释放连接。
@@ -52,6 +62,12 @@ class ChatRuntime:
         aiosqlite 会养着后台线程，不关的话进程退不掉 ——
         uvicorn 就等不到"已关闭"，容器只能靠超时强杀。
         """
+        if self.weather is not None:
+            try:
+                await self.weather.stop()
+            except Exception as exc:
+                logger.warning("关闭天气 MCP 失败：%s", exc)
+            self.weather = None
         if self.checkpointer is not None:
             await close_checkpointer(self.checkpointer)
             self.checkpointer = None
@@ -61,7 +77,11 @@ class ChatRuntime:
         """每个用户一套依赖（预约库按用户隔离），图本身是共享逻辑。"""
         key = str(user_id)
         if key not in self.apps:
-            deps = build_live_deps(user_id=key, session_id=f"user-{key}")
+            deps = build_live_deps(
+                user_id=key,
+                session_id=f"user-{key}",
+                weather=self.weather,
+            )
             self.apps[key] = build_app(deps, checkpointer=self.checkpointer)
         return self.apps[key]
 

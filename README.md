@@ -19,7 +19,7 @@ Smart Appointment AI Agent 是一个面向桌游门店场景的智能预约与�
 - **RAG 知识咨询**：规则、地址、收费等叙述性问题走 FAISS 检索，再由大模型生成回答，支持流式输出。
 - **智能预约管理**：按游戏目录、主持类型、人数、主持人专长和 `host_schedules` 档期匹配。指定主持人没空时推荐相似主持人并等待确认；自助场次直接保存，不占档。
 - **用户行为分析**：预约和咨询记在当前用户名下。回访问候使用注册称呼、常玩游戏、常约主持人，以及 12:00–22:00 内的空闲时间。
-- **预约结果里的天气**：预约写入成功后，用 LangChain 工具查询北京天气并写进成功提示。配置了 `OPENWEATHER_API_KEY` 时请求 OpenWeatherMap，否则使用固定的适宜天气说明。
+- **预约结果里的天气**：预约写入成功后，经本机 stdio MCP（`mcp-server/weather_server.py`）查询北京天气并写进成功提示。配置了 `OPENWEATHER_API_KEY` 时请求 OpenWeatherMap，否则使用固定的适宜天气说明。
 - **Embedding 缓存优化**：通过数据库缓存和文件缓存减少重复向量计算，提高知识检索性能。
 - **数据管理能力**：支持知识库、主持人和用户行为数据的管理，并在数据变化后自动维护索引。
 - **日志与兜底机制**：保留关键处理过程日志，在信息不足或异常情况下提供更稳定的降级处理。
@@ -194,7 +194,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ### 5. 为真实业务场景预留扩展空间
 
-项目目前以本地 SQLite 和单体服务为主，但架构上预留了模型提供商切换、MCP 外部服务接入、后台任务、缓存优化和云端部署的扩展方向。
+项目目前以本地 SQLite 和单体服务为主。天气已通过本机 stdio MCP 接入；知识库仍是进程内 FAISS。架构上还预留了模型提供商切换、独立 RAG/MCP 知识层、后台任务、缓存优化和云端部署的扩展方向。
 
 ## 架构图
 
@@ -203,7 +203,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 ## 技术栈
 
 - **后端框架**：FastAPI、Uvicorn
-- **AI 框架**：LangChain、LangGraph（对话编排 + checkpointer）
+- **AI 框架**：LangChain、LangGraph（对话编排 + checkpointer）、MCP（天气工具 stdio 服务）
 - **大模型接入**：兼容 OpenAI 格式的模型提供商，例如 Qwen、DeepSeek、Zhipu、OpenAI、Azure OpenAI
 - **向量检索**：FAISS
 - **数据库**：SQLite、SQLAlchemy

@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Optional
 
 
@@ -20,7 +20,7 @@ class Deps:
     database: Optional[Any] = None       # AppointmentDatabase（落单）
     message_builder: Optional[Any] = None
     processor: Optional[Any] = None      # AppointmentProcessor：槽位校验规则
-    weather: Optional[Any] = None        # WeatherMCPTool
+    weather: Optional[Any] = None        # WeatherMcpClient（或带 fetch 的替身）
     time_parser: Optional[Any] = None    # "周六下午3点" → "2026-11-28 15:00"
 
 
@@ -30,15 +30,21 @@ def build_live_deps(
     llm: Any = None,
     db_path: Optional[str] = None,
     knowledge: bool = True,
+    weather: Optional[Any] = None,
 ) -> Deps:
-    """用仓库里现有的类组装真实依赖。**不需要重写任何领域逻辑。**"""
+    """用仓库里现有的类组装真实依赖。**不需要重写任何领域逻辑。**
+
+    `weather` 建议由 ChatRuntime 注入同一份进程级客户端；未传时懒建一个，
+    首次 `fetch` 再拉起 MCP 子进程（单测/脚本路径）。
+    """
     from config.model_provider import create_chat_model
 
     from agents.appointment.appointment_database import AppointmentDatabase
-    from agents.appointment.appointment_processor import AppointmentProcessor, WeatherMCPTool
+    from agents.appointment.appointment_processor import AppointmentProcessor
     from agents.appointment.host_finder import HostFinder
     from agents.appointment.input_parser import InputParser
     from agents.appointment.message_builder import MessageBuilder
+    from agents.appointment.weather_client import WeatherMcpClient
     from agents.factual.responder import FactualResponder
     from services.game_catalog_service import GameCatalogService
 
@@ -48,6 +54,7 @@ def build_live_deps(
     catalog = GameCatalogService()
     database = AppointmentDatabase(user_id=None if user_id is None else str(user_id), db_path=db_path)
     input_parser = InputParser(llm)
+    weather_tool = weather if weather is not None else WeatherMcpClient()
 
     processor = AppointmentProcessor(
         input_parser,
@@ -56,6 +63,7 @@ def build_live_deps(
         database,
         llm,
         catalog=catalog,
+        weather_tool=weather_tool,
     )
 
     consultant = None
@@ -105,6 +113,6 @@ def build_live_deps(
         database=database,
         message_builder=message_builder,
         processor=processor,
-        weather=WeatherMCPTool(),
+        weather=weather_tool,
         time_parser=_time_parser,
     )

@@ -226,12 +226,18 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             text = "预约成功。"
 
         weather = ""
+        weather_status = "skip"
         if deps.weather is not None:
             try:
-                weather = await deps.weather._arun("Beijing") or ""
+                fetch = getattr(deps.weather, "fetch", None) or deps.weather._arun
+                weather = await fetch("Beijing") or ""
+                weather_status = "ok" if weather else "fail"
             except Exception:
                 weather = ""
+                weather_status = "fail"
 
+        diag = dict(state.get("diag") or {})
+        diag["weather"] = weather_status
         out_text = f"{text.rstrip()}\n{weather}" if weather else text
         return {
             "commit_action": "end",
@@ -239,6 +245,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             "last_saved": draft,
             "draft": {},
             "booking": {},
+            "diag": diag,
         }
 
     return {

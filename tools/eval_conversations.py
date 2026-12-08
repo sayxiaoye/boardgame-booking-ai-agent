@@ -185,65 +185,76 @@ async def main() -> int:
 
     from agent_graph.ports import build_live_deps
 
+    class _StubWeather:
+        """评估不拉 MCP 子进程、不打外网；约成后只拼固定文案。"""
+
+        async def fetch(self, city: str = "Beijing") -> str:
+            return "北京今天天气晴朗，温度适宜，适合出行"
+
     try:
-        deps = build_live_deps(user_id="eval", session_id="eval")
+        deps = build_live_deps(user_id="eval", session_id="eval", weather=_StubWeather())
     except Exception as exc:
         print(f"跳过：拿不到真实依赖（{exc}）")
         return 0
 
-    cases = [c for c in load_cases() if args.keyword in c["name"]]
-    print(f"用例 {len(cases)} 条，每条跑 {args.runs} 遍\n")
+    try:
+        cases = [c for c in load_cases() if args.keyword in c["name"]]
+        print(f"用例 {len(cases)} 条，每条跑 {args.runs} 遍\n")
 
-    rows = []
-    for case in cases:
-        wins, fails = 0, []
-        for _ in range(args.runs):
-            replies, values = await run_case(case, deps)
-            ok, bad = check(case, replies, values)
-            wins += int(ok)
-            if not ok:
-                fails.append((bad, replies))
-            if args.show_all:
-                for i, r in enumerate(replies, 1):
-                    print(f"    [{case['name']}] 第{i}轮：{r[:100]}")
+        rows = []
+        for case in cases:
+            wins, fails = 0, []
+            for _ in range(args.runs):
+                replies, values = await run_case(case, deps)
+                ok, bad = check(case, replies, values)
+                wins += int(ok)
+                if not ok:
+                    fails.append((bad, replies))
+                if args.show_all:
+                    for i, r in enumerate(replies, 1):
+                        print(f"    [{case['name']}] 第{i}轮：{r[:100]}")
 
-        if wins == args.runs:
-            status = "known-ok" if case.get("known_fail") else "pass"
-        elif wins == 0:
-            status = "known" if case.get("known_fail") else "FAIL"
-        else:
-            status = "known-flaky" if case.get("known_fail") else "flaky"
-        rows.append((case, status, wins, fails))
-        mark = {
-            "pass": "✓", "known-ok": "✓", "FAIL": "✗",
-            "flaky": "~", "known": "·", "known-flaky": "~",
-        }[status]
-        print(f"{mark} {case['name']:24} {status:12} {wins}/{args.runs}")
+            if wins == args.runs:
+                status = "known-ok" if case.get("known_fail") else "pass"
+            elif wins == 0:
+                status = "known" if case.get("known_fail") else "FAIL"
+            else:
+                status = "known-flaky" if case.get("known_fail") else "flaky"
+            rows.append((case, status, wins, fails))
+            mark = {
+                "pass": "✓", "known-ok": "✓", "FAIL": "✗",
+                "flaky": "~", "known": "·", "known-flaky": "~",
+            }[status]
+            print(f"{mark} {case['name']:24} {status:12} {wins}/{args.runs}")
 
-    print("\n--- 失败细节 ---")
-    for case, status, wins, fails in rows:
-        if status in ("pass", "known-ok", "known"):
-            continue
-        print(f"\n【{case['name']}】{status}")
-        for bad, replies in fails[:1]:
-            for line in bad:
-                print(f"  - {line}")
-            print(f"  最后回复：{replies[-1][:120] if replies else '(空)'}")
+        print("\n--- 失败细节 ---")
+        for case, status, wins, fails in rows:
+            if status in ("pass", "known-ok", "known"):
+                continue
+            print(f"\n【{case['name']}】{status}")
+            for bad, replies in fails[:1]:
+                for line in bad:
+                    print(f"  - {line}")
+                print(f"  最后回复：{replies[-1][:120] if replies else '(空)'}")
 
-    # 各状态互斥，别把 known-ok 同时算进 pass 和 known
-    total = len(rows)
-    passed = sum(1 for _, s, _, _ in rows if s == "pass")
-    flaky = sum(1 for _, s, _, _ in rows if s in ("flaky", "known-flaky"))
-    known = sum(1 for _, s, _, _ in rows if s in ("known", "known-ok"))
-    failed = sum(1 for _, s, _, _ in rows if s == "FAIL")
-    print(
-        f"\n合计 {total} 条：pass {passed} · flaky {flaky} · fail {failed} · "
-        f"known {known}"
-    )
-    files = log_failures(rows, args.runs)
-    if files:
-        print(f"失败明细已追加 {files} 条 -> {FAIL_LOG}")
-    return 0 if failed == 0 else 1
+        # 各状态互斥，别把 known-ok 同时算进 pass 和 known
+        total = len(rows)
+        passed = sum(1 for _, s, _, _ in rows if s == "pass")
+        flaky = sum(1 for _, s, _, _ in rows if s in ("flaky", "known-flaky"))
+        known = sum(1 for _, s, _, _ in rows if s in ("known", "known-ok"))
+        failed = sum(1 for _, s, _, _ in rows if s == "FAIL")
+        print(
+            f"\n合计 {total} 条：pass {passed} · flaky {flaky} · fail {failed} · "
+            f"known {known}"
+        )
+        files = log_failures(rows, args.runs)
+        if files:
+            print(f"失败明细已追加 {files} 条 -> {FAIL_LOG}")
+        return 0 if failed == 0 else 1
+    finally:
+        weather = getattr(deps, "weather", None)
+        if weather is not None and hasattr(weather, "stop"):
+            await weather.stop()
 
 
 if __name__ == "__main__":

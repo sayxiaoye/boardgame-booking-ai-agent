@@ -10,6 +10,7 @@
   - 缺哪类信息：intent / entity / when
   - 为什么结束：stop_reason（cancel / clarify_asked / pending_answered …），
     没有它就只能靠"这轮没回复"去猜
+  - 约成后天气：weather（ok / fail / skip / -）
 """
 
 from __future__ import annotations

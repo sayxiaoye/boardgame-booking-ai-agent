@@ -176,7 +176,7 @@ def test_success_paths_call_weather_tool_once_and_not_the_agent(tmp_path):
             self.calls = 0
             self.fail = fail
 
-        async def _arun(self, city):
+        async def fetch(self, city):
             self.calls += 1
             if self.fail:
                 raise RuntimeError("weather down")

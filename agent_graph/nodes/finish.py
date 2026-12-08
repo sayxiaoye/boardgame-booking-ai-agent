@@ -37,6 +37,7 @@ def _record_diagnostics(state: State, reply_text: str) -> None:
         best_score=diag.get("best_score"),
         missing=item.get("missing"),
         reply_len=len(reply_text),
+        weather=diag.get("weather"),
     )
 
 

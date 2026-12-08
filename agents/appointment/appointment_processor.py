@@ -4,61 +4,15 @@
 负责协调整个桌游预约流程
 """
 
-import os
-import asyncio
-import aiohttp
 from typing import Dict, Any, AsyncGenerator, Optional
 from .input_parser import InputParser
 from .host_finder import HostFinder
 from .message_builder import MessageBuilder
 from .appointment_database import AppointmentDatabase
-from langchain.tools import BaseTool
 from agents.common.values import is_known, normalize_host_type, parse_player_count
 from agents.common.wording import host_type_choices
 from config.host_types import HostType, host_type_label, join_host_type_labels
 from config.speakers import REPLY_BOOKING, THOUGHT_BOOKING
-
-
-class WeatherMCPTool(BaseTool):
-    """Weather API 工具"""
-    name: str = "get_current_weather"
-    description: str = "获取指定城市的当前天气信息"
-
-    def __init__(self):
-        super().__init__()
-        self._api_key = os.getenv("OPENWEATHER_API_KEY")
-        self._base_url = "https://api.openweathermap.org/data/2.5/weather"
-
-    async def _get_weather_data(self, city: str = "Beijing") -> str:
-        if not self._api_key:
-            return "北京今天天气晴朗，温度适宜，建议您注意防晒"
-
-        try:
-            params = {
-                "q": city,
-                "appid": self._api_key,
-                "units": "metric",
-                "lang": "zh_cn",
-            }
-            async with aiohttp.ClientSession() as session:
-                async with session.get(self._base_url, params=params) as response:
-                    if response.status == 200:
-                        data = await response.json()
-                        temp = data["main"]["temp"]
-                        feels_like = data["main"]["feels_like"]
-                        description = data["weather"][0]["description"]
-                        humidity = data["main"]["humidity"]
-                        wind_speed = data.get("wind", {}).get("speed", 0)
-                        return f"北京当前天气：{description}，气温{temp}°C（体感{feels_like}°C），湿度{humidity}%，风速{wind_speed}m/s"
-                    return "北京今天天气晴朗，温度适宜，建议您出行注意防晒"
-        except Exception:
-            return "北京今天天气宜人，温度适中，适合出行"
-
-    def _run(self, city: str = "Beijing") -> str:
-        return asyncio.run(self._get_weather_data(city))
-
-    async def _arun(self, city: str = "Beijing") -> str:
-        return await self._get_weather_data(city)
 
 
 class AppointmentProcessor:
@@ -66,7 +20,7 @@ class AppointmentProcessor:
 
     def __init__(self, input_parser: InputParser, host_finder: HostFinder,
                  message_builder: MessageBuilder, appointment_database: AppointmentDatabase,
-                 llm=None, catalog=None, host_service=None):
+                 llm=None, catalog=None, host_service=None, weather_tool=None):
         self.input_parser = input_parser
         self.host_finder = host_finder
         self.message_builder = message_builder
@@ -74,11 +28,8 @@ class AppointmentProcessor:
         self.llm = llm
         self.catalog = catalog
         self.host_service = host_service
-
-        if self.llm:
-            # 只需要这一个工具：约成后直接调 `_arun` 取天气。
-            # 旧代码在这里还建了一个 AgentExecutor，但从来没被调用过 —— 已删除。
-            self.weather_tool = WeatherMCPTool()
+        # 约成后调 `fetch` 取天气；由 ports / ChatRuntime 注入真正的 MCP 客户端。
+        self.weather_tool = weather_tool
 
     def requires_host(self, appointment_history: Dict[str, Any]) -> bool:
         return appointment_history.get("host_type") != HostType.SELF_PLAY.value
@@ -350,7 +301,8 @@ class AppointmentProcessor:
         if tool is None:
             return summary
         try:
-            weather = await tool._arun("Beijing")
+            fetch = getattr(tool, "fetch", None) or tool._arun
+            weather = await fetch("Beijing")
         except Exception:
             return summary
         if not weather:

@@ -172,3 +172,26 @@ def test_end_turn_derives_replied_or_silent(monkeypatch):
 
     finish._record_diagnostics({"user_input": "x", "stop_reason": "cancelled"}, "好的")
     assert captured["stop_reason"] == "cancelled"     # 有明确原因就用原因
+
+
+def test_records_weather_status_and_counts_it(tmp_path):
+    db = _tmp_db(tmp_path)
+    diagnostics.record(fragment="约成了", weather="ok", db_path=db)
+    diagnostics.record(fragment="约成了但天气挂了", weather="fail", db_path=db)
+    diagnostics.record(fragment="随便问问", db_path=db)
+
+    data = diagnostics.summary(db_path=db)
+    assert data["weather"] == {"ok": 1, "fail": 1, "-": 1}
+
+
+def test_end_turn_forwards_weather_diag(monkeypatch):
+    from agent_graph.nodes import finish
+
+    captured = {}
+    monkeypatch.setattr(finish.diagnostics, "record", lambda **kw: captured.update(kw))
+
+    finish._record_diagnostics(
+        {"user_input": "确认预约", "diag": {"weather": "ok"}},
+        "预约成功",
+    )
+    assert captured["weather"] == "ok"

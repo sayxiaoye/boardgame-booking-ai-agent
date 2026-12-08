@@ -16,24 +16,29 @@ from agent_graph import build_app, build_live_deps, conv_thread_id
 
 async def main() -> None:
     deps = build_live_deps(user_id="live-demo", session_id="live-demo-session")
-    app = build_app(deps)
-    cfg = {"configurable": {"thread_id": conv_thread_id("live-demo", "1")}, "recursion_limit": 80}
+    try:
+        app = build_app(deps)
+        cfg = {"configurable": {"thread_id": conv_thread_id("live-demo", "1")}, "recursion_limit": 80}
 
-    turns = [
-        "主持人都谁有空",
-        "明天下午3点",
-        "那阿瓦隆怎么收费",
-    ]
+        turns = [
+            "主持人都谁有空",
+            "明天下午3点",
+            "那阿瓦隆怎么收费",
+        ]
 
-    state = {}
-    for i, text in enumerate(turns, 1):
-        state = await app.ainvoke({"user_input": text, "session_id": "live-demo-session"}, cfg)
-        head = next(iter((state.get("pending") or {}).values()), None)
-        print(f"\n=== 第 {i} 轮 ===")
-        print(f"用户: {text}")
-        print(f"回复: {(state.get('replies') or ['<空>'])[0]}")
-        print(f"pending: {head.get('original_question') if head else '无'}")
-        print(f"草稿: { {k: v for k, v in (state.get('draft') or {}).items() if v} }")
+        state = {}
+        for i, text in enumerate(turns, 1):
+            state = await app.ainvoke({"user_input": text, "session_id": "live-demo-session"}, cfg)
+            head = next(iter((state.get("pending") or {}).values()), None)
+            print(f"\n=== 第 {i} 轮 ===")
+            print(f"用户: {text}")
+            print(f"回复: {(state.get('replies') or ['<空>'])[0]}")
+            print(f"pending: {head.get('original_question') if head else '无'}")
+            print(f"草稿: { {k: v for k, v in (state.get('draft') or {}).items() if v} }")
+    finally:
+        weather = getattr(deps, "weather", None)
+        if weather is not None and hasattr(weather, "stop"):
+            await weather.stop()
 
 
 if __name__ == "__main__":
