@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from agents.appointment.weather_client import WeatherMcpClient, _text_from_result
+from adapters.mcp.weather_client import WeatherMcpClient, _text_from_result
 
 
 def test_text_from_result_joins_text_blocks():

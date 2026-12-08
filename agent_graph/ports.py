@@ -44,7 +44,7 @@ def build_live_deps(
     from agents.appointment.host_finder import HostFinder
     from agents.appointment.input_parser import InputParser
     from agents.appointment.message_builder import MessageBuilder
-    from agents.appointment.weather_client import WeatherMcpClient
+    from adapters.mcp.weather_client import WeatherMcpClient
     from agents.factual.responder import FactualResponder
     from services.game_catalog_service import GameCatalogService
 

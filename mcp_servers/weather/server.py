@@ -1,7 +1,7 @@
 """天气 MCP 服务：stdio 暴露 get_current_weather。
 
 独立进程，只依赖环境变量 OPENWEATHER_API_KEY 和 OpenWeatherMap。
-启动：python mcp-server/weather_server.py
+启动：python mcp_servers/weather/server.py（由 adapters/mcp/weather_client.py 拉起）
 """
 
 from __future__ import annotations

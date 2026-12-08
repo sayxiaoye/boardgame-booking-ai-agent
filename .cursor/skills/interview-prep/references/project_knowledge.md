@@ -5,7 +5,7 @@
 ## 总体架构
 
 六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`agent_graph/`）→ Domain（`agents/`）→ Services → DB。  
-`config/` 与 `agents/common/` 是叶子层。
+`config/`、`agents/common/`、`adapters/` 是叶子层：`adapters/` 只讲传输、超时与错误翻译，不许 import 业务层（守卫在 `tests/test_adapters_mcp.py`）。
 
 关键入口：
 - `app.py`: FastAPI 应用、lifespan、`ChatRuntime` 预热/关闭 checkpointer。
@@ -34,6 +34,19 @@
 - 若真题问「为什么多 Agent」：先澄清当前实现是职责拆分在模块、编排在一张图；再讲取舍——多 Agent 适合独立扩缩容/团队边界，本项目用单图是为了共享 `pending`/`draft`、单一写库点、轨迹可测。
 - 跨轮追问不用 `interrupt`：本轮 `END`，下轮 `START`，靠 checkpointer 恢复。
 - 唯一写库点：`commit_write`。
+
+## MCP 接入（天气）
+
+关键代码：
+- `adapters/mcp/weather_client.py`: stdio MCP 客户端；session 在 lifespan 建，单次调用超时，失败返回空串。
+- `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_current_weather`，返回文本 content。
+- `config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有这一份。
+- `agents/appointment/appointment_processor.py::_attach_weather`: 落单成功后追加天气行；失败不影响预约结果。
+
+面试答题要点：
+- 只有一个 server、一个 tool，接入点是"落单成功后的附加文案"，不是模型的自主工具调用（没有 ToolNode 循环）。
+- 不要说成"多 MCP 服务编排"；也不要说"RAG 已走 MCP"——知识检索仍是应用内 FAISS。
+- 已知取舍：客户端 3s 超时 < 服务端 10s 出站超时，上游不可达时会安静跳过天气（记录在 `docs/todo.md` #33）。
 
 ## 预约流程
 

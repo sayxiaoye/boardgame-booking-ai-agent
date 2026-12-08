@@ -10,11 +10,22 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **0 项** · 已完成 **50 项** · 最后刷新 2026-12-04
+**状态**：未完成 **1 项** · 已完成 **51 项** · 最后刷新 2026-12-04
 
 ---
 
 ## 待办（按建议顺序）
+
+- [ ] **#33 · 天气 MCP：超时口径与跨任务 teardown** —— 真机（带 `OPENWEATHER_API_KEY`）实测：
+  API 不可达时服务端要 **12.5s** 才吐兜底文案，客户端 3s 就放弃 → 约成后**永远没有天气**；
+  放弃时 `fetch()` 里调 `stop()`，而 session 是在 lifespan 任务里 enter 的 →
+  `Attempted to exit cancel scope in a different task than it was entered in`，会话半坏。
+  两个独立问题：
+  ① **超时口径**：服务端 httpx 超时（10s）必须小于客户端（3s），否则客户端永远先放弃；
+     且"查不到就不说"比"等 2s 吐一句假天气"更诚实 —— 先定：服务端 1.5s、客户端 3s。
+  ② **teardown 任务归属**：anyio 的 cancel scope 要求 enter/exit 同任务。
+     短期：`fetch()` 失败不 `stop()`，只在 lifespan 停；
+     彻底：`start()` 里起一个 owner task 独占 session（重连也在它里面），`fetch` 投递请求。
 
 
 ---
@@ -53,6 +64,16 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **P1 · MCP 归位**（2026-12-04 结构标准化第 1 步）——
+  `agents/appointment/weather_client.py` → `adapters/mcp/weather_client.py`；
+  `mcp-server/weather_server.py` → `mcp_servers/weather/server.py`；
+  新增 `config/mcp_servers.py`（`ServerSpec`：脚本路径、调用超时、env 白名单），
+  客户端不再自己拼 `parents[2]` 路径 —— 那正是"一搬家就指错、还被业务层吞掉"的根源。
+  `adapters/` 定为**叶子层**：新增 `tests/test_adapters_mcp.py`（不许 import 业务层 /
+  server 脚本必须存在 / 客户端默认值只能来自清单 / env 只透传白名单）。
+  顺手收尾：`mcp-server/` 目录删除（只剩一个 `.gitkeep`）；`.cursor/` 里"MCP 知识层（规划）/ `mcp-server/` 尚未落地业务" 的旧口径全部改成"MCP 已落地（stdio 天气）+ RAG 仍应用内"（4 份文档）。
+  **367 passed**；两张图 `--check` 一致；真机（无 key 路径）约成一单，天气行正常追加。
 
 - [x] **#32 · `api` 直接 import `agents`：判断为"跳层合法"，并收口** ——
   查完代码后不改架构：这是**跳层**（API → 领域，方向仍朝下），不是反向；

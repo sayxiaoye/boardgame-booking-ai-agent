@@ -34,8 +34,8 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 - 默认场景：按摩/推拿门店前台需要同时处理客户咨询、主持人排班、项目选择、偏好记录、预约确认和回访推荐，人工处理容易漏信息、重复询问、推荐不稳定。
 
 **问题 3 - 技术侧重**（多选）：
-- LangGraph 单图编排 / 预约状态机与主持人匹配 / 用户记忆与偏好学习 / 自我沉淀与反思 / RAG 咨询与知识库 / MCP 知识层接入（规划） / FastAPI 流式响应 / 分层架构与数据库 / 测试与工程化
-- 如果用户选择 Agent Engineer，建议默认勾选：LangGraph 单图编排、用户记忆与偏好学习、自我沉淀与反思；MCP 仅在用户要求规划包装时勾选。
+- LangGraph 单图编排 / 预约状态机与主持人匹配 / 用户记忆与偏好学习 / 自我沉淀与反思 / RAG 咨询与知识库 / MCP 能力接入（stdio，天气查询） / FastAPI 流式响应 / 分层架构与数据库 / 测试与工程化
+- 如果用户选择 Agent Engineer，建议默认勾选：LangGraph 单图编排、用户记忆与偏好学习、自我沉淀与反思；MCP 可写（已落地：天气），但只能写这一个能力，不要扩写成多服务编排。
 
 **问题 4 - 特殊要求**（自由文本）：
 - 示例："往 Agent 方向靠"、"别写太虚"、"中英双版本"、"控制 5 条 bullet"、"帮我给量化指标建议"、"包装大胆一点但面试要能圆回来"。
@@ -48,9 +48,9 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 
 | 岗位方向 | 优先亮点 |
 |---------|---------|
-| Agent Engineer | 亮点1(LangGraph 单图编排) -> 5(用户记忆) -> 6(反思闭环) -> 9(RAG/MCP 规划) -> 8(流式体验) |
+| Agent Engineer | 亮点1(LangGraph 单图编排) -> 5(用户记忆) -> 6(反思闭环) -> 9(MCP 接入/RAG) -> 8(流式体验) |
 | LLM Application Engineer | 亮点1(单图编排) -> 2(预约状态与匹配) -> 4(RAG 咨询) -> 7(模型 Provider/Embedding) -> 8(流式响应) |
-| RAG Engineer | 亮点4(FAISS 知识库) -> 9(RAG/MCP 规划) -> 7(Embedding/Provider) -> 10(测试与评估) -> 3(分层架构) |
+| RAG Engineer | 亮点4(FAISS 知识库) -> 9(MCP 接入/RAG) -> 7(Embedding/Provider) -> 10(测试与评估) -> 3(分层架构) |
 | Backend Engineer | 亮点3(分层架构) -> 2(预约业务流) -> 8(Async/Streaming) -> 10(工程化测试) -> 5(数据模型) |
 | 产品型 AI 工程 | 亮点2(预约自动化) -> 5(长期偏好) -> 6(回访推荐) -> 4(知识咨询) -> 1(状态图编排) |
 
@@ -80,7 +80,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 
 1. 动词开头：设计 / 实现 / 构建 / 优化 / 集成 / 抽象 / 主导
 2. 三段式：做了什么 -> 用了什么技术 -> 达成什么效果
-3. 夹带关键词：LangChain、LangGraph、StateGraph、RAG、FAISS、Embedding、FastAPI、SQLAlchemy、Streaming、Repository Pattern；MCP 仅在规划项出现
+3. 夹带关键词：LangChain、LangGraph、StateGraph、RAG、FAISS、Embedding、FastAPI、SQLAlchemy、Streaming、Repository Pattern、MCP（stdio 客户端/服务端，天气这一处）
 4. 量化收尾：尽量附带指标；没有真实数字时标注"建议值，请按实际调整"
 
 **段 4：结果**
@@ -143,7 +143,7 @@ description: "基于 Smart Appointment AI Agent（按摩房智能预约系统）
 	- "预约槽位怎么抽取？缺槽与摘要确认分别怎么追问？唯一写库点在哪？"
 	- "用户偏好记忆写在哪里？如何避免把一次偶然选择当成长期偏好？"
 	- "RAG 当前用 FAISS 怎么存、怎么更新、怎么看未命中分数？"
-	- "简历若写 MCP 知识层，当前已有基础是什么，哪些还是规划？"
+	- "简历若写 MCP，当前已落地的是什么（天气：stdio client + server），哪些仍是规划（RAG 未 MCP 化）？"
 
 ## 放大策略
 

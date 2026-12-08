@@ -38,7 +38,7 @@
 | 工具堆砌 | 只列 LangChain/FAISS 不解释业务价值 |
 | 缺乏结果 | 没有量化或建议指标 |
 | 逻辑混乱 | 模块很多但讲不清一句话如何进图、出回复 |
-| 过度包装 | 把多 Agent 集群、MCP 生产接入、完整自学习说成已落地 |
+| 过度包装 | 把多 Agent 集群、多 MCP 服务编排、完整自学习说成已落地（MCP 目前只有一个 server、一个 tool） |
 | 口径过期 | 仍写 `TaskClassificationAgent` / `chat_handler.py` 等已删除路径 |
 
 ## 5. 改进建议

@@ -1,26 +1,28 @@
-"""天气 MCP 客户端。
+"""天气 MCP 客户端（stdio 传输）。
 
 对外：`await client.fetch(city)`。进程级复用；锁只护启动/重置，调用本身可并发。
 子进程挂掉或超时后会清掉会话，下次自动重连。
+
+**这是一层适配器**：只懂"MCP 怎么连、怎么超时、怎么把 content 拍平成文本"，
+不知道预约、草稿、槽位。启动方式和超时来自 `config/mcp_servers.py` ——
+这个文件搬到哪一层，路径都不会跟着指错。
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-import os
-import sys
 from pathlib import Path
 from typing import Any, Optional
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
+from config.mcp_servers import REPO_ROOT, ServerSpec, server as mcp_server
+
 logger = logging.getLogger(__name__)
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-_DEFAULT_SERVER = _REPO_ROOT / "mcp-server" / "weather_server.py"
-CALL_TIMEOUT_SECONDS = 3.0
+_WEATHER = mcp_server("weather")
 
 
 def _text_from_result(result: Any) -> str:
@@ -46,25 +48,24 @@ class WeatherMcpClient:
         self,
         server_script: Optional[Path] = None,
         *,
-        call_timeout: float = CALL_TIMEOUT_SECONDS,
+        call_timeout: Optional[float] = None,
+        spec: ServerSpec = _WEATHER,
     ):
-        self._server_script = Path(server_script) if server_script else _DEFAULT_SERVER
-        self._call_timeout = call_timeout
+        self._spec = spec
+        self._server_script = Path(server_script) if server_script else spec.script
+        self._call_timeout = spec.call_timeout if call_timeout is None else call_timeout
         self._lock = asyncio.Lock()
         self._stdio_cm: Any = None
         self._session_cm: Any = None
         self._session: Optional[ClientSession] = None
 
     def _server_params(self) -> StdioServerParameters:
-        env = {}
-        api_key = os.getenv("OPENWEATHER_API_KEY")
-        if api_key:
-            env["OPENWEATHER_API_KEY"] = api_key
+        # env 是"增量"：SDK 会把它合并到 get_default_environment() 之上（含 PATH）
         return StdioServerParameters(
-            command=sys.executable,
+            command=self._spec.command(self._server_script)[0],
             args=[str(self._server_script)],
-            env=env or None,
-            cwd=str(_REPO_ROOT),
+            env=self._spec.env() or None,
+            cwd=str(REPO_ROOT),
         )
 
     async def start(self) -> None:

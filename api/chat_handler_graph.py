@@ -47,7 +47,7 @@ class ChatRuntime:
         if self.checkpointer is None:
             self.checkpointer = await open_sqlite_checkpointer()
         if self.weather is None:
-            from agents.appointment.weather_client import WeatherMcpClient
+            from adapters.mcp.weather_client import WeatherMcpClient
 
             self.weather = WeatherMcpClient()
         try:

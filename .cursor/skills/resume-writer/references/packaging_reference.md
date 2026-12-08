@@ -57,16 +57,20 @@
 - 不要声称子 Agent P2P 通信、动态拉起独立进程。
 - 不要再写 `TaskClassificationAgent` / `AgentRouter` 作为现行实现（已删除）。
 
-## 包装方向 4：自研 Modular RAG MCP Server 接入
+## 包装方向 4：MCP 能力接入（已落地）+ RAG 知识层（应用内）
 
-**可以包装成**：咨询路径接入独立 RAG/MCP 知识层（规划）。
+**可以包装成**：预约成功后经本机 stdio MCP 查询天气；知识检索仍是应用内 FAISS。
 
-**已有基础**：
-- 轻量知识库：SQLite + Embedding + FAISS + `consult` 节点调用。
-- 仓库 `mcp-server/` 与部分依赖**尚未形成业务接入**——只能写扩展方向。
+**已有基础**（都是源码，可被追问）：
+- MCP 客户端：`adapters/mcp/weather_client.py` —— session 生命周期、调用超时、失败降级为空串。
+- MCP 服务端：`mcp_servers/weather/server.py` —— stdio 暴露 `get_current_weather`，返回文本 content。
+- 注册表：`config/mcp_servers.py` —— `ServerSpec`（脚本路径 / 调用超时 / env 白名单），客户端按名字取。
+- 接入点：落单成功后追加一段天气；失败不影响预约结果。
+- 轻量知识库：SQLite + Embedding + FAISS + `consult` 节点调用（**应用内**，不是 MCP）。
 
 **不要这样写**：
-- 不要声称当前项目已完整生产接入 Modular RAG MCP Server。
+- 不要把天气这条写成"多 MCP 服务编排"或"工具市场"——目前只有一个 server、一个 tool。
+- 不要把 RAG 知识检索说成"已由 MCP Server 提供"；RAG 未 MCP 化。
 
 ## 包装强度分级
 
@@ -75,11 +79,11 @@
 - 少用"多 Agent""自我进化"。
 
 **增强版**（Agent/LLM 岗）：
-- 写"单图编排 + 领域模块；按分层记忆、行为复盘、RAG/MCP 知识层方向增强"。
+- 写"单图编排 + 领域模块；按分层记忆、行为复盘方向增强；MCP 天气接入已落地，RAG 知识层拆分仍属规划"。
 - 明确哪些是源码、哪些是规划。
 
 **面试强化版**：
-- 可用"状态图编排""长期偏好记忆""反思沉淀闭环""MCP 知识层"等词，但每个词要有锚点或边界。
+- 可用"状态图编排""长期偏好记忆""反思沉淀闭环""MCP 天气接入"等词，但每个词要有锚点或边界。
 
 ## 一句话项目名候选
 
@@ -93,5 +97,5 @@
 - claim 能对应到哪个文件/表/明确规划？
 - 「记忆」能否讲到 `pending`/`draft` 与 `UserPreference`？
 - 「编排」能否讲到主图节点、commit 子图、checkpointer，而不是虚构的多 Agent 总线？
-- 「RAG/MCP」能否讲清现状是 FAISS，MCP 是扩展？
+- 「RAG/MCP」能否讲清：RAG 是应用内 FAISS，MCP 只承载天气这一个外部能力？
 - 「反思」能否落到行为记录与推荐骨架，而不是空泛学习？

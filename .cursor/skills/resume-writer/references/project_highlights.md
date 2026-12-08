@@ -149,20 +149,22 @@
 
 **可量化角度**：首段可见延迟、超时兜底成功率、流式接口成功率。
 
-## 亮点 9：RAG / MCP 知识层扩展叙事（规划）
+## 亮点 9：MCP 能力接入（已落地）+ RAG 知识层（应用内）
 
 **源码锚点**：
-- 当前：`services/knowledge_service.py`、`agents/consultant/`、`agent_graph/nodes/consult.py`
-- 扩展方向：独立 RAG/MCP 知识服务（仓库内 `mcp-server/` 尚未落地业务）
+- MCP：`adapters/mcp/weather_client.py`、`mcp_servers/weather/server.py`、`config/mcp_servers.py`
+- RAG：`services/knowledge_service.py`、`agents/consultant/`、`agent_graph/nodes/consult.py`
 
 **技术要点**：
-- 现有轻量 FAISS 知识库已接咨询节点。
-- MCP 可作为后续独立知识层规划；**不要写成已生产接入完整 MCP Server**。
+- 天气走本机 stdio MCP：客户端管 session 生命周期与调用超时，失败返回空串，落单文案照常输出。
+- 服务端与客户端分离，启动方式集中在 `config/mcp_servers.py`（脚本、超时、env 白名单），路径只有一份。
+- 知识检索仍是应用内 FAISS，未拆成独立 MCP 服务 —— 两者别混成"RAG over MCP"。
 
 **简历话术方向**：
-- "当前以内置 FAISS 知识库支撑咨询；按 Agent 编排与知识检索分离方向预留 MCP 知识层扩展。"
+- "把天气查询封装为 MCP server，经 stdio 接入对话链路；超时或失败降级，不影响预约主流程。"
+- "知识检索保持应用内 FAISS，MCP 只承载外部能力，边界清晰。"
 
-**可量化角度**：知识集合数、命中率、引用覆盖率（落地后再写）。
+**可量化角度**：MCP 调用超时/降级次数、落单文案完整率、知识命中率。
 
 ## 亮点 10：测试与工程化可信度
 
