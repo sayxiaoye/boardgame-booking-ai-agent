@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **8 项** · 已完成 **59 项** · 最后刷新 2026-12-09
+**状态**：未完成 **8 项** · 已完成 **60 项** · 最后刷新 2026-12-09
 
 ---
 
@@ -56,13 +56,6 @@
   再写路径（`appointment_processor` 2 处、`message_builder` 2 处、`facade` 2 处）。
   验收：domain 里 `Service(` 的实例化数 → **0**；`pytest` 同数；一次真机咨询 + 一单预约。
 
-- [ ] **2026/12/09_21:22:42 · embedding 客户端每次新建 + 同步调用阻塞事件循环** ——
-  `services/text_embedding.embed_input()` 里每次都 `create_embedding_model()`（新建 HTTP client、重读环境变量）；
-  `find_best_match_indices()` 更是 **N 个候选 = N+1 次客户端构造 + N+1 次网络请求**，用在主持人推荐路径上。
-  同时 `embed_input` 出现 5 次、其中 3 次在 `async def` 内（`search_with_meta` / `_build_vector_index` / `add_document`）——
-  同步 HTTP 直接跑在事件循环里，一次检索会卡住整个 worker（别人正在看的 SSE 也会停）。
-  修法：embedding 客户端收成进程级懒建一次；async 路径上 `await asyncio.to_thread(...)` 或换 `aembed_query`。
-
 - [ ] **2026/12/09_21:22:43 · 服务生命周期与索引归属** ——
   24 处 `XxxService()` 实例化（不含测试）：domain 12 / api 10 / graph 1 / app 1；
   `KnowledgeService()` 8 处（`api/knowledge` 每请求 5 处）。每次 new 都走 `DatabaseRouter()` →
@@ -87,6 +80,15 @@
      `appointment_id = int(time.time()*1000)` 是伪 ID；
   ③ `text_embedding.py:1` 还留着化石注释 `# utils/embedding_matcher.py`，
      `embed_input(model=, timeout=600, dimensions=)` 三个参数从不使用。
+
+- [ ] **2026/12/09_22:41:56 · 短查询与短文档相似度偏低（0.47 < MIN_SCORE 0.6）** ——
+  真机：「停车方便吗？」→ `best_score=0.472` 被阈值挡掉，回「暂时没有相关资料」；
+  而同一条文档对「停车有没有停车位？」是 `0.626` 通过、管理页对「停车」显示 0.832。
+  文档很短（"没有停车位"）、查询也很短，向量区分度不够。不是索引问题（已确认索引里有这条）。
+  可选做法：① 用真实问题重新标定 `MIN_SCORE`（现在是 0.6 初定值）；
+  ② 给短文档补关键词后再拼接嵌入（`content + keywords` 已经这么做了，可考虑加权）；
+  ③ 混合检索（关键词命中作为兜底）；④ 短查询先扩写再检索。
+  任何一条都要先拿 `turn_diagnostics.best_score` 的分布说话，别拍阈值。
 
 ---
 
@@ -121,6 +123,19 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/09_21:22:42 · embedding 客户端复用 + 异步化**（2026-12-09）——
+  `services/text_embedding.py` 重写：
+  ① 客户端**进程内懒建一次**（`_embeddings()` + 双检锁 + `reset_client()` 给测试）；
+  ② `find_best_match_indices` 的候选改走 `embed_documents` **一次批量**：N 个候选从 N+1 次
+     构造 + N+1 次请求降到 **2 次请求**；
+  ③ 新增 `aembed_input` / `aembed_many`（`asyncio.to_thread`），
+     `knowledge_service` 里 5 处 `embed_input` 全部改成 `await asyncio.to_thread(embed_input, …)`
+     —— 之前同步 HTTP 直接跑在 `async def` 里，一次检索卡住整个 worker（SSE、健康检查一起停）；
+  ④ 顺手删掉 `embed_input` 上那三个从来没用过的参数（`model` / `timeout=600` / `dimensions`）和首行化石注释。
+  守卫 `tests/test_embedding_client.py` 3 条：客户端只建一次 / 候选一次批量 / 异步不阻塞事件循环
+  （用 ticker 计数：阻塞时只转 1 次，`to_thread` 后 ≥3 次）。三条都做了"退回旧写法就变红"的验证。
+  **377 passed**；真机 5 轮（咨询 ×3 / 预约 / 确认）正常，日志无异常。
 
 - [x] **管理页搜得到、聊天搜不到（索引陈旧）**（2026-12-09）——
   现象：管理页「智能搜索测试」命中「停车」（相似度 0.832），页面聊天回「未找到与 '停车' 相关的知识」。
