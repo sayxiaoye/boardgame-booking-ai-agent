@@ -57,7 +57,7 @@
 | D6.1 | 行为记录 | `domain/user_behavior/behavior_recorder.py` | RQ12 |
 | D6.2 | 偏好管理 | `domain/user_behavior/preference_manager.py` | RQ12 |
 | D6.3 | 模式分析 | `domain/user_behavior/pattern_analyzer.py` | RQ12 |
-| D6.4 | RecommendationService 调度（生成逻辑待补） | `services/recommendation_service.py` | RQ12 |
+| D6.4 | 推荐能力（**未实现**，原调度骨架已删） | `docs/todo.md`、`domain/user_behavior/pattern_analyzer.py` | RQ12 |
 
 ## D7 API/Web/流式响应与延迟
 

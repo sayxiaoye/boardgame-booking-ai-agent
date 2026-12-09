@@ -22,7 +22,6 @@ from .host_service import HostService
 from .game_catalog_service import GameCatalogService
 from .appointment_service import AppointmentService
 from .user_behavior_service import UserBehaviorService
-from .recommendation_service import RecommendationService
 
 __all__ = [
     'embed_input',
@@ -34,5 +33,4 @@ __all__ = [
     'GameCatalogService',
     'AppointmentService',
     'UserBehaviorService',
-    'RecommendationService'
 ]

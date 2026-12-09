@@ -89,7 +89,8 @@
 - `domain/user_behavior/behavior_recorder.py`
 - `domain/user_behavior/pattern_analyzer.py`
 - `domain/user_behavior/preference_manager.py`
-- `services/recommendation_service.py`（调度框架在，生成逻辑仍待补全——面试要诚实）
+- 推荐：**未实现**。原先那具 `schedule` 调度骨架只打印"本次没有生成新的推荐"，已删除（2026-12-08）；
+  要做时按 `docs/todo.md` 的扩展方向重新设计——面试别说"有推荐闭环"。
 
 ## 模型与配置
 

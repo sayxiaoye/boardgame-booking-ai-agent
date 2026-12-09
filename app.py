@@ -17,7 +17,6 @@ from config import fingerprint
 from services.knowledge_service import KnowledgeService
 from services.host_service import HostService
 from services.game_catalog_service import GameCatalogService
-from services.recommendation_service import RecommendationService
 from typing import List, Optional
 import logging
 import asyncio
@@ -69,14 +68,6 @@ async def initialize_system(application: FastAPI):
         logger.info("初始化主持人数据...")
         HostService().initialize_default_hosts()
         
-        # 初始化推荐服务
-        logger.info("🎯 启动推荐调度服务...")
-        application.state.recommendation_service = RecommendationService()
-        if application.state.recommendation_service.start_scheduler():
-            logger.info("✅ 推荐调度服务启动成功")
-        else:
-            logger.warning("⚠️ 推荐调度服务启动失败")
-
         # 预热对话运行时：把 checkpointer 连接先建好，别让第一个用户请求承担这笔开销
         logger.info("💬 预热对话运行时...")
         await application.state.chat_runtime.start()
@@ -89,19 +80,11 @@ async def initialize_system(application: FastAPI):
 
 
 async def shutdown_system(application: FastAPI):
-    """系统关闭时的清理：停调度器、释放数据库连接。
+    """系统关闭时的清理：释放数据库连接。
 
     少了这一段，进程退出时 aiosqlite 的后台线程还在，uvicorn 就等不到"已关闭"，
     容器里只能靠超时强杀。
     """
-    service = getattr(application.state, "recommendation_service", None)
-    if service is not None:
-        try:
-            service.stop_scheduler()
-        except Exception as e:
-            logger.warning(f"停止推荐调度服务失败: {e}")
-        application.state.recommendation_service = None
-
     runtime = getattr(application.state, "chat_runtime", None)
     if runtime is not None:
         try:
@@ -122,7 +105,6 @@ async def lifespan(application: FastAPI):
 
     # 先建运行时再初始化：初始化里会用到 chat_runtime.start()
     application.state.chat_runtime = ChatRuntime()
-    application.state.recommendation_service = None
 
     await initialize_system(application)
 

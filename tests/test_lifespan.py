@@ -39,7 +39,6 @@ def test_lifespan_runs_startup_then_shutdown(monkeypatch):
 
     asyncio.run(case())
     assert calls == ["startup", "serving", "shutdown"]
-    assert app_module.app.state.recommendation_service is None
 
 
 def test_lifespan_cleans_up_when_body_raises(monkeypatch):

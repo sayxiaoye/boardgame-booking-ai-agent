@@ -44,7 +44,7 @@ DB                     db/                     模型、连接、Repository
 
 **`services/` 不是"业务逻辑层"。** LangChain 时期它给 `agents/` 提供能力（预约操作、向量库、推荐）；
 迁到 LangGraph 之后，编排进了 `graph/`、规则进了 `domain/`，这一层实际只剩**和外界打交道**：
-SQLAlchemy 读写、FAISS、Embedding、密码哈希、调度线程、进程级缓存。
+SQLAlchemy 读写、FAISS、Embedding、密码哈希、进程级缓存。
 
 判据只有一条：**凡是"默认值 / 兜底 / 判定"，都属于 `domain/`；`services/` 只做 I/O。**
 解析与默认值留在 domain，读知识库通过 `KnowledgeService`（方向朝下）。
@@ -227,7 +227,6 @@ commit（子图）: check ─┬─ ask / summary / write → END
 - **登录会话**：Starlette SessionMiddleware 签名 cookie
 - **天气**：本机 stdio MCP（`adapters/mcp/` 客户端 + `mcp_servers/weather/` 服务端）
 - **配置管理**：python-dotenv
-- **后台任务**：schedule。启动时会挂上推荐调度，具体推荐生成仍待补全
 
 ## 项目结构
 
@@ -263,7 +262,6 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── knowledge_service.py          # 知识库 + 向量检索（MIN_SCORE=0.6）
 │   ├── host_service.py               # 主持人（含唯一缓存）
 │   ├── game_catalog_service.py       # 游戏目录与校验
-│   ├── recommendation_service.py     # 推荐调度（推荐逻辑仍是 TODO，只有调度骨架）
 │   ├── text_embedding.py             # Embedding 与向量索引存取
 │   ├── auth_service.py               # 注册 / 登录
 │   ├── passwords.py                  # 密码哈希

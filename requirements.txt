@@ -18,7 +18,6 @@ langgraph-checkpoint-sqlite>=2.0,<3.0
 aiosqlite>=0.20,<0.21
 faiss-cpu>=1.7.0
 numpy>=1.21.0
-schedule>=1.2.0
 sqlalchemy>=1.4.0
 requests>=2.25.0
 # --- MCP（adapters/mcp 客户端 + mcp_servers 天气服务）---

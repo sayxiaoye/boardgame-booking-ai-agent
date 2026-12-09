@@ -4,39 +4,64 @@
 >
 > 约定：
 > 1. 完成一项 → 改成 `- [x]`、补日期、**移到「已完成」**，不要留在待办区；
-> 2. **编号稳定**（聊天里会说"做 #21"），完成也不重排别人的号；
+> 2. **编号 = 登记时刻**：`YYYY/MM/DD_HH:MM:SS`（如 `2026/12/09_13:56:54`）。
+>    既能按时间排序，又天然唯一；同一秒内连写多条，**秒数依次 +1**
+>    （`_13:56:54`、`_13:56:55`、`_13:56:56`…），所以同一批的先后顺序也看得出来。
+>    聊天里说"做 2026/12/09_13:56:54"（嫌长可只说秒后的部分：`做 13:56:54`）。
+>    历史上已完成条目的 `#NN` 是旧编号，**保留不动**（历史不重写），新条目一律用时间 ID；
 > 3. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 4. 新增判断点必须回 `docs/judgment-map.md` 登记；
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **55 项** · 最后刷新 2026-12-08
+**状态**：未完成 **4 项** · 已完成 **57 项** · 最后刷新 2026-12-09
 
 ---
 
-## 待办（按建议顺序）
+## 待办（按登记时间排序，ID = 登记时刻）
 
-- [ ] **#33 · 天气 MCP：超时口径与跨任务 teardown** —— 真机（带 `OPENWEATHER_API_KEY`）实测：
-  API 不可达时服务端要 **12.5s** 才吐兜底文案，客户端 3s 就放弃 → 约成后**永远没有天气**；
-  放弃时 `fetch()` 里调 `stop()`，而 session 是在 lifespan 任务里 enter 的 →
-  `Attempted to exit cancel scope in a different task than it was entered in`，会话半坏。
+- [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
+  真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
+  客户端 3s 就放弃 → 约成后**永远没有天气**；放弃时 `fetch()` 里调 `stop()`，
+  而 session 是在 lifespan 任务里 enter 的 → `Attempted to exit cancel scope in a different task`，会话半坏。
   两个独立问题：
   ① **超时口径**：服务端 httpx 超时（10s）必须小于客户端（3s），否则客户端永远先放弃；
-     且"查不到就不说"比"等 2s 吐一句假天气"更诚实 —— 先定：服务端 1.5s、客户端 3s。
+    且"查不到就不说"比"等 2s 吐一句假天气"更诚实 —— 先定：服务端 1.5s、客户端 3s。
   ② **teardown 任务归属**：anyio 的 cancel scope 要求 enter/exit 同任务。
-     短期：`fetch()` 失败不 `stop()`，只在 lifespan 停；
-     彻底：`start()` 里起一个 owner task 独占 session（重连也在它里面），`fetch` 投递请求。
+    短期：`fetch()` 失败不 `stop()`，只在 lifespan 停；
+    彻底：`start()` 里起一个 owner task 独占 session（重连也在它里面），`fetch` 投递请求。
 
+- [ ] **2026/12/09_13:56:55 · 咨询行为没有记进库**（原 #34；LangGraph 迁移遗留）——
+  `_record_consultation_behavior` 只被 `process_consultation_stream` 调用，
+  而那个方法是**死代码**（全仓零调用）；图上走的是 `process_consultation`
+  （`graph/nodes/consult.py:179`），它不记行为。
+  证据：`user_behaviors` 里 `consultation` 的最近一条是 **2026-11-26**，之后再没写入过。
+  修法：在 `process_consultation` 生成回答后调用一次（约 2 行），并删掉死掉的 stream 方法；
+  顺带确认"没有检索到文档 / 空回答"时要不要记（建议记，咨询确实发生过）。
+
+- [ ] **2026/12/09_13:56:56 · 推荐能力的数据层残留**（原 #35）—— `db/models.py::UserRecommendation`
+  （表 `user_recommendations`，库里 0 行）+ `user_behavior_repository.create_recommendation /
+  get_pending_recommendations / mark_recommendation_sent` + `db/base/interfaces.py` 里的同名声明：
+  **全仓零调用**。A3 只删了调度层，没动这块（动 DB 模型要先确认迁移策略）。
+  要么一起删（新库不再建这张表），要么明确保留为"推荐功能的数据契约"。
+  目前是"既没实现，又占着一张表"。
+
+- [ ] **2026/12/09_13:56:57 · domain 里 12 处自建服务 → 收成注入** ——
+  实测（不含测试）24 处 `XxxService()` 实例化：**domain 12**、api 10、graph 1、app 1。
+  领域层自己 new 基础设施的后果：① 每次 new 都走 `DatabaseRouter()` →
+  `create_engine` + `Base.metadata.create_all`（这是"每轮咨询一次 DDL 检查"的根因）；
+  ② 换实现 / 加缓存 / 上测试替身，改不到创建点；③ 领域层依赖具体类而不是端口
+  （`graph/ports.py` 已经是端口的形状，可复用）。
+  分两步：先只读路径（`host_finder` 4 处、`knowledge_retriever` 1 处、`hours` 1 处），
+  再写路径（`appointment_processor` 2 处、`message_builder` 2 处、`facade` 2 处）。
+  验收：domain 里 `Service(` 的实例化数 → **0**；`pytest` 同数；一次真机咨询 + 一单预约。
 
 ---
 
 ## 依赖与顺序
 
-```
-#30          拆子图，动图结构；同时吸收 #29b（三个旗标变局部变量）
-```
-
-建议执行序：**#30**（最后一项）
+当前 4 项互不依赖，按 ID（登记时间）顺序做即可。
+新条目若与既有条目有先后（例如"先拆规则、再删死代码"），在条目里写明依赖的 ID。
 
 ## 已知边界（判断过不做，不是忘了）
 
@@ -64,6 +89,32 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **A3 · 删掉推荐调度骨架**（2026-12-08）—— `services/recommendation_service.py` 整份删除（129 行），
+  `app.py` 的启动/关闭挂载、`services/__init__` 导出、`requirements.txt` 的 `schedule`、
+  `test_lifespan.py` 的那条断言一并清掉，净删 **~150 行**。
+  判据不是"没人 import"，而是**它跑起来什么也不做**：`generate_recommendations_job` 里
+  `recommendations = []` 写死，定时任务唯一产出是两条日志；同时每 60 秒醒一次的 daemon 线程
+  会一直挂在进程里。保留"预留"的正确形式是文档里的一句话，不是一个永远空转的线程。
+  死属性 `behavior_agent`（建了 `UserBehaviorService` 从不调用）随之消失。
+  三份 `.cursor` 文档里"调度框架在，生成逻辑待补全"的口径同步改成**未实现**。
+  **368 passed**；真机：启动日志里再无推荐调度，咨询/预约正常。
+
+- [x] **A2 · `UserBehaviorService` 收紧**（2026-12-08）—— `189 → 70` 行（−119）。
+  删掉两样东西：① `analyze_user_patterns` + 3 个 helper（约 100 行，全仓零调用，
+  且口径与 `PatternAnalyzer` 冲突：偏好主持人一个要出现 >1 次、一个取最大值）；
+  ② `update_user_preference`（调 repo 多传了 `confidence_score`，repo 只收 3 参 →
+  每次必抛 `TypeError` 又被 `except` 吞成 `False`；零调用所以从没暴露）。
+  **一个差点删错的**：我按 `grep "user_behavior_service.get_user_preferences"` 判定它零调用，
+  实际上 `tests/test_personal_activity.py` 是 `service = UserBehaviorService(...)` 之后调用的 ——
+  pytest 当场报 `AttributeError`，方法已恢复。教训：按"接收者变量名"grep 会漏掉别名调用，
+  删方法前先跑测试或者按**方法名**全局搜。最终保留 `record_behavior` / `get_user_behaviors` /
+  `get_user_preferences` 三个方法，都是被真实调用且只做转发的。
+  **结论：留着这一层**（不消掉）—— 它和 `appointment_service` / `host_service` 同形，
+  是 domain 的数据门面；删掉会让 `domain/user_behavior` 的 `behavior_db` 直接吃 repo，
+  把 db 依赖推进领域层，而收益只是少一个 70 行的文件。
+  **368 passed**；真机：预约落单 → `user_behaviors` +1、`user_preferences` +4 行、
+  `dashboard_data` 返回真实分析、天气行正常。
 
 - [x] **services 收紧 · 营业时间归位**（2026-12-08）—— 方案 A 第一刀：保留 `services/` 这个名字，
   把它身上唯一一处"业务判断"搬回 `domain/`。
