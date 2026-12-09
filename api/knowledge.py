@@ -164,11 +164,19 @@ async def search_knowledge(body: SearchRequest, request: Request):
     """搜索知识库"""
     try:
         knowledge_service = await _knowledge_service(request)
-        results = await knowledge_service.search(
-            body.query,
-            top_k=body.top_k,
-            category=body.category or None,
-        )
+        try:
+            results = await knowledge_service.search(
+                body.query,
+                top_k=body.top_k,
+                category=body.category or None,
+            )
+        except Exception as exc:
+            # 检索链路故障 ≠ 没搜到：给 503，让前端能提示"稍后再试"
+            from services.knowledge_service import KnowledgeUnavailable
+
+            if isinstance(exc, KnowledgeUnavailable):
+                raise HTTPException(status_code=503, detail=f"知识库暂不可用：{exc}") from exc
+            raise
         return {
             "status": "success",
             "query": body.query,

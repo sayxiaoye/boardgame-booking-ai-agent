@@ -4,7 +4,9 @@
 负责协调整个咨询流程
 """
 
+import logging
 from typing import AsyncGenerator, Dict, Any
+
 from .knowledge_retriever import KnowledgeRetriever
 from .consultation_classifier import ConsultationClassifier
 from .response_generator import ResponseGenerator
@@ -12,6 +14,13 @@ from config.speakers import REPLY_CONSULT
 
 # 检索一条都没过阈值时的回答。宁可说没有，也不让模型就着空上下文编。
 EMPTY_ANSWER = "抱歉，这个问题店里暂时没有相关资料，建议直接致电门店确认。"
+
+# 检索**坏了**（不是没查到）时的回答。两者必须分开：
+# 前者叫用户换个问法，后者叫用户稍后再试 —— 以前一律回"没有相关资料"，
+# 等于把系统故障说成了"店里没这个信息"。
+UNAVAILABLE_ANSWER = "抱歉，知识库暂时不可用，请稍后再试，或直接致电门店。"
+
+logger = logging.getLogger(__name__)
 
 
 class ConsultationProcessor:
@@ -32,10 +41,17 @@ class ConsultationProcessor:
         """处理标准咨询"""
         # 每轮先清空：没走知识库时，上层读到的必须是 None 而不是上一轮的分数
         self.last_meta = {}
-        # 1. 检索知识
-        knowledge_docs, search_meta = await self.knowledge_retriever.search_knowledge_with_meta(
-            user_input, top_k=3
-        )
+        # 1. 检索知识（故障 ≠ 没查到）
+        from services.knowledge_service import KnowledgeUnavailable
+
+        try:
+            knowledge_docs, search_meta = await self.knowledge_retriever.search_knowledge_with_meta(
+                user_input, top_k=3
+            )
+        except KnowledgeUnavailable as exc:
+            logger.warning("知识库不可用：%s", exc)
+            self.last_meta = {"error": str(exc)}
+            return UNAVAILABLE_ANSWER
         self.last_meta = {
             "kb_docs": len(knowledge_docs),
             "top_score": max((d.get("score") or 0) for d in knowledge_docs) if knowledge_docs else None,

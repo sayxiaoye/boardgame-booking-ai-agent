@@ -19,6 +19,15 @@ logger = logging.getLogger(__name__)
 MIN_SCORE = 0.6
 
 
+class KnowledgeUnavailable(RuntimeError):
+    """检索/索引真的坏了 —— 与"没查到"是两件事。
+
+    以前这两种情况都返回 `([], meta)`，上层只能一律回"没有相关资料"：
+    用户被告知"店里没有这个信息"，其实是系统故障。现在故障会抛这里，
+    调用方可以回"暂时查不了，请稍后再试"。
+    """
+
+
 class KnowledgeService:
     """知识库服务类 - 结合数据库存储和向量检索"""
 
@@ -161,6 +170,45 @@ class KnowledgeService:
             except Exception as e:
                 logger.error(f"添加默认知识失败: {e}")
 
+    # ------------------------------------------------------------------
+    # 增量维护：加一条/改一条/删一条，不该重建整张索引。
+    # 之前每次都 `_build_vector_index()` —— 全表读 + 全量 add，
+    # 文档到几百篇时改一条知识要卡 1–2 秒。
+    # ------------------------------------------------------------------
+
+    def _index_pos(self, doc_id) -> Optional[int]:
+        try:
+            return self.document_ids.index(doc_id)
+        except ValueError:
+            return None
+
+    def _index_add(self, doc_id, embedding) -> bool:
+        """把一条向量追加进索引；索引不可用/维度不符就返回 False（调用方回退全量重建）。"""
+        if self.index is None or embedding is None:
+            return False
+        vector = np.array([embedding]).astype("float32")
+        if vector.shape[1] != self.index.d:
+            return False
+        self.index.add(vector)
+        self.document_ids.append(doc_id)
+        self._built_generation = KnowledgeService._generation
+        return True
+
+    def _index_remove(self, doc_id) -> bool:
+        """从索引里删掉一条；faiss 会把后面的向量前移，所以同步 pop 同一个位置。"""
+        if self.index is None:
+            return False
+        pos = self._index_pos(doc_id)
+        if pos is None:
+            return False
+        self.index.remove_ids(np.array([pos], dtype="int64"))
+        self.document_ids.pop(pos)
+        self._built_generation = KnowledgeService._generation
+        return True
+
+    def _index_consistent(self) -> bool:
+        return self.index is not None and self.index.ntotal == len(self.document_ids)
+
     async def _build_vector_index(self):
         """构建向量索引"""
         try:
@@ -277,8 +325,8 @@ class KnowledgeService:
             return results, meta
 
         except Exception as e:
-            logger.error(f"搜索知识库失败: {e}")
-            return [], meta
+            logger.error("搜索知识库失败: %s", e)
+            raise KnowledgeUnavailable(f"检索失败：{e}") from e
 
     async def add_document(self, content: str, category: str, keywords: List[str] = None) -> bool:
         """添加新文档"""
@@ -292,10 +340,11 @@ class KnowledgeService:
             
             # 保存到数据库
             doc_id = self.db.add_document(content, category, keywords, embedding)
-            
-            # 让其它实例的索引作废，再重建自己这份
+
+            # 让其它实例的索引作废；自己这份**增量追加**，失败才全量重建
             KnowledgeService._bump()
-            await self._build_vector_index()
+            if not self._index_add(doc_id, embedding):
+                await self._build_vector_index()
             
             logger.info(f"成功添加文档 {doc_id}: {content[:50]}...")
             return True
@@ -328,7 +377,9 @@ class KnowledgeService:
             
             if success and embedding is not None:
                 KnowledgeService._bump()
-                await self._build_vector_index()
+                # 先摘掉旧位置再追加；任一步失败就回退全量重建
+                if not (self._index_remove(doc_id) and self._index_add(doc_id, embedding)):
+                    await self._build_vector_index()
             return success
             
         except Exception as e:
@@ -342,7 +393,8 @@ class KnowledgeService:
             
             if success:
                 KnowledgeService._bump()
-                await self._build_vector_index()
+                if not self._index_remove(doc_id):
+                    await self._build_vector_index()
             return success
             
         except Exception as e:

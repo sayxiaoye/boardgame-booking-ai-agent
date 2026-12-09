@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **6 项** · 已完成 **61 项** · 最后刷新 2026-12-09
+**状态**：未完成 **5 项** · 已完成 **62 项** · 最后刷新 2026-12-09
 
 ---
 
@@ -46,13 +46,6 @@
   要么一起删（新库不再建这张表），要么明确保留为"推荐功能的数据契约"。
   目前是"既没实现，又占着一张表"。
 
-- [ ] **2026/12/09_21:22:44 · 错误语义退化成空值 + 写路径全量重建索引** ——
-  `search` 失败 → `[], meta`；`record_behavior` 失败 → `False`；`get_user_behaviors` 失败 → `[]`。
-  调用方分不清"没有相关知识"和"知识库炸了"—— 前者该说"我没查到"，后者该说"系统忙"。
-  另外 `add/update/delete_document` 每次都 `_build_vector_index()`（全表读 + 全量 add），
-  文档到几百篇时改一条知识要卡 1–2 秒，还带 embedding 网络调用。
-  修法：区分 `Empty` 与 `Unavailable` 两种结果；写入改增量 `index.add`，或用 `version`（文档数 + max(updated_at)）判断要不要重建。
-
 - [ ] **2026/12/09_21:22:45 · services 杂项（低优先）** ——
   ① `host_service._hosts_cache` 类级缓存无锁，失效靠调用方记得调 `invalidate_cache()`；
   ② `appointment_service.save_appointment` 自助场次 `return True` 但不写任何记录，
@@ -78,6 +71,7 @@
 
 ## 已知边界（判断过不做，不是忘了）
 
+- **`record_behavior` / `get_user_behaviors` 失败仍返回 False / []**：它们是旁路写入与读统计，记不上不该打断对话；只有**检索**故障需要让用户知道（`KnowledgeUnavailable`）。
 - **预约成功文案里是机器时间**：`已为您预约《卡卡颂》…2026-12-05 15:00`。
   事实层早就改成 `format_display`（"明天 15:00"），但 `message_builder` 的成功消息还在用
   `YYYY-MM-DD HH:MM`。同一天里两种时间写法并存，属于同一类问题的遗漏点。
@@ -102,6 +96,22 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/09_21:22:44 · 错误语义分开 + 增量索引**（2026-12-09）——
+  **① 故障不再伪装成"没查到"**：`KnowledgeService.search_with_meta` 的 `except` 从
+  `return [], meta` 改成 `raise KnowledgeUnavailable(...)`（新异常类放在 `services/knowledge_service.py`）。
+  上层分别处理：`ConsultationProcessor` 新增 `UNAVAILABLE_ANSWER`（"知识库暂时不可用，请稍后再试"），
+  与原来的 `EMPTY_ANSWER`（"店里暂时没有相关资料"）**两句分开**；`/api/knowledge/search` 遇到它返回 **503**。
+  **② 写路径改增量**：新增 `_index_add` / `_index_remove` / `_index_pos`（faiss `add` / `remove_ids`，
+  删时同步 `document_ids.pop(pos)`，因为 faiss 会把后面的向量前移）；
+  `add/update/delete` 只动一条，任一步失败才回退 `_build_vector_index()` 全量重建。
+  **判断过不做**：`record_behavior` 失败仍返回 `False`、`get_user_behaviors` 失败仍返回 `[]` ——
+  它们是**尽力而为的旁路**（记不上不该打断对话），和"检索坏了"不是一类；这条记在下面「已知边界」。
+  守卫 `tests/test_knowledge_semantics.py` 6 条：故障抛异常 / 没命中不抛 / 新增不重建 /
+  改一条替换向量（旧向量必须摘掉）/ 删一条摘掉 / 咨询的两句话必须不同。
+  两条都做过"改回旧写法就红"的验证（`DID NOT RAISE KnowledgeUnavailable`、`新增一条不该重建整张索引`）。
+  **391 passed**；真机：POST 后立刻搜到 0.728 → PUT 后搜到新内容 0.71、旧内容消失 → DELETE 后 0 条；
+  全程 `构建向量索引完成` **只有启动那 1 次**（以前每次写都重建）。
 
 - [x] **2026/12/09_13:56:57 + 21:22:43 · 进程级 router + 服务注入**（2026-12-09）——
   **一个进程一个 engine**：`db/db_router.py` 新增 `shared_router(dsn)`（threading + 按 dsn 缓存）
