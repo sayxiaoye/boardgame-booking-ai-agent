@@ -18,7 +18,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from config.speakers import REPLY_CONSULT
 from config.host_types import join_host_type_labels
-from services import store_hours
+from domain.factual import hours as store_hours
 
 
 # --------------------------------------------------------------------------- 固定话术

@@ -37,10 +37,17 @@ Orchestration          graph/            状态、路由、跨回合追问续接
       ↓
 Domain                 domain/<子模块>/         意图理解、事实问答、预约规则、检索
       ↓
-Services               services/               业务逻辑、向量库、推荐
+Services               services/               I/O 与外部适配：向量库、数据门面、后台调度
       ↓
 DB                     db/                     模型、连接、Repository
 ```
+
+**`services/` 不是"业务逻辑层"。** LangChain 时期它给 `agents/` 提供能力（预约操作、向量库、推荐）；
+迁到 LangGraph 之后，编排进了 `graph/`、规则进了 `domain/`，这一层实际只剩**和外界打交道**：
+SQLAlchemy 读写、FAISS、Embedding、密码哈希、调度线程、进程级缓存。
+
+判据只有一条：**凡是"默认值 / 兜底 / 判定"，都属于 `domain/`；`services/` 只做 I/O。**
+解析与默认值留在 domain，读知识库通过 `KnowledgeService`（方向朝下）。
 
 `config/` 与 `domain/common/` 是**叶子层**：谁都能依赖它们，它们不依赖任何人。
 里面放什么按「会不会随说话方式变」判断（守卫在 `tests/test_architecture.py`）：
@@ -52,6 +59,7 @@ DB                     db/                     模型、连接、Repository
 | 成句话（顿号、「，或」） | `domain/common/wording.py` | 随"我们想怎么说"变 |
 | 判断与解析（"这句话算什么"） | `domain/common/` | 随"用户怎么说"变 |
 | 文本形状（时间、时长、中文数字） | `graph/parse/` | 纯正则、无 IO、无模型 |
+| I/O、外部系统、缓存 | `services/` | 有网络 / 磁盘 / 第三方 SDK，**没有业务判断** |
 
 "这句话里有没有钟点"（`has_clock_hint`）这类**判断**住在 `domain/common/text_rules.py`，
 而不是 `graph/parse/` —— 后者在编排层，领域层不该反向依赖它。
@@ -192,6 +200,12 @@ commit（子图）: check ─┬─ ask / summary / write → END
 - 一句文案只能有一个口径（可选清单、追问句都只许定义一次）
 - 文案里不许留未渲染的 `{}`（这个 bug 真发生过，用户看到了 `{host_type_choices()}`）
 
+**`services/` 的边界**：它不许 import `domain/`（有测试钉住，现状 0 条），
+也不该出现"默认值 / 兜底 / 阈值"这类判断 —— 出现即说明那段该在 `domain/`。
+没有已知例外了：`store_hours` 已迁走；"改知识要清营业时间缓存"这件事因此落在
+`api/knowledge.py` 的写接口上（services 不能反向调 domain），
+守卫 `test_knowledge_writes_invalidate_hours` 钉住"谁写谁清"。
+
 ### 5. 为真实业务场景预留扩展空间
 
 项目目前以本地 SQLite 和单体服务为主。天气已通过本机 stdio MCP 接入；知识库仍是进程内 FAISS。架构上还预留了模型提供商切换、独立 RAG/MCP 知识层、后台任务、缓存优化和云端部署的扩展方向。
@@ -233,7 +247,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   └── examples/live_chat.py         # 真依赖验证脚本
 ├── domain/                          # 领域实现（不含编排）
 │   ├── common/                       # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
-│   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻解析
+│   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻、营业时间
 │   ├── consultant/                   # 知识检索、提示词、回答生成
 │   ├── appointment/                  # 预约解析、主持人匹配、消息构建
 │   ├── user_behavior/                # 行为记录、偏好管理、模式分析
@@ -244,15 +258,16 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── host.py                       # 主持人接口
 │   ├── knowledge.py                  # 知识库接口
 │   └── user_behavior_analysis.py     # 当前用户的行为分析与回访
-├── services/                        # 业务逻辑层
-│   ├── appointment_service.py        # 预约读写
+├── services/                        # I/O 与外部适配（不放业务判断）
+│   ├── appointment_service.py        # 预约表读写
 │   ├── knowledge_service.py          # 知识库 + 向量检索（MIN_SCORE=0.6）
-│   ├── store_hours.py                # 营业时间（从知识库读，不写死）
 │   ├── host_service.py               # 主持人（含唯一缓存）
 │   ├── game_catalog_service.py       # 游戏目录与校验
-│   ├── recommendation_service.py     # 推荐
-│   ├── text_embedding.py             # Embedding
-│   └── user_behavior_service.py      # 行为统计
+│   ├── recommendation_service.py     # 推荐调度（推荐逻辑仍是 TODO，只有调度骨架）
+│   ├── text_embedding.py             # Embedding 与向量索引存取
+│   ├── auth_service.py               # 注册 / 登录
+│   ├── passwords.py                  # 密码哈希
+│   └── user_behavior_service.py      # 行为表读写（内有一份无人调用的分析，待清理）
 ├── db/                              # 持久化层
 │   ├── models.py                     # SQLAlchemy 模型
 │   ├── db_router.py                  # 数据库路由

@@ -1,13 +1,13 @@
 """用忙碌排班判断某一分钟，以及营业时间内的空档。
 
 营业时间**不在这里写死** —— 它是门店的运营参数，存在知识库的「营业时间」那条，
-见 `services/store_hours.py`。这里只负责"把区间减去忙碌"。
+见 `domain/factual/hours.py`。这里只负责"把区间减去忙碌"。
 """
 
 from datetime import datetime, timedelta
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from services.store_hours import opening_hours
+from domain.factual.hours import opening_hours
 
 
 def _naive(value: datetime) -> datetime:

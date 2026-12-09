@@ -10,7 +10,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **54 项** · 最后刷新 2026-12-08
+**状态**：未完成 **1 项** · 已完成 **55 项** · 最后刷新 2026-12-08
 
 ---
 
@@ -64,6 +64,19 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **services 收紧 · 营业时间归位**（2026-12-08）—— 方案 A 第一刀：保留 `services/` 这个名字，
+  把它身上唯一一处"业务判断"搬回 `domain/`。
+  `services/store_hours.py` → `domain/factual/hours.py`（解析、默认 12–22、"缓存该不该清"都在 domain）；
+  读知识库改为 `KnowledgeService.search_by_category`（domain → services，方向朝下），
+  不再直接 `DatabaseRouter` 摸库。**`services → domain` 仍是 0 条。**
+  **代价与解法**：`KnowledgeService` 原来反向调用 `store_hours.invalidate()`，搬迁后那条边必须删掉，
+  于是"谁写谁清"上移到 `api/knowledge.py` 的三个写接口（增/改/删）。
+  为此新增守卫 `test_knowledge_writes_invalidate_hours`（AST：凡是调 add/update/delete_document 的
+  路由函数，体内必须有 `invalidate`），并**故意删掉一处验证它会红**（报出 `delete_knowledge`）。
+  测试 `test_store_hours.py` → `test_hours.py`，断言不变。
+  **368 passed**（367 + 1 条新守卫）；真机三段式验证：改前"11:00 不在营业时间 12:00–22:00" →
+  经 API 把知识改成 10:00–23:00 → "陈屿有空" → 还原原文并重启 → 又变回"不在营业时间"。
 
 - [x] **P3b · `UserBehaviorAgent` → `UserBehaviorFacade`**（2026-12-08）——
   `domain/user_behavior_agent.py` → `domain/user_behavior/facade.py`（收进已有的 `user_behavior/` 包），
@@ -311,7 +324,7 @@
 - [x] **文案层改名 + 营业时间移出代码** ——
   ① `copy.py` → `wording.py`（原名和标准库 `copy` 撞、又像"复制文件"）；
   ② 「有，」前缀与多款拼接收进 `wording.game_fields_many()`，分派里不再拼字符串；
-  ③ **营业时间从知识库读**：`services/store_hours.py` 按 `category=营业时间` 精确取一条、
+  ③ **营业时间从知识库读**：`services/store_hours.py`（现 `domain/factual/hours.py`）按 `category=营业时间` 精确取一条、
   正则解析 `12:00 到 22:00`，缓存；`schedule.py` 与文案都改用它，解析失败回落 12–22 并 warning；
   知识库增删改后调用 `invalidate()`（真机验过：改知识 → 重新读 → 改回）。
 
