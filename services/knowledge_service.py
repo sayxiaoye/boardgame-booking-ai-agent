@@ -5,7 +5,7 @@ import asyncio
 import numpy as np
 import faiss
 from typing import List, Dict, Any, Optional
-from db.db_router import DatabaseRouter
+from db.db_router import DatabaseRouter, shared_router
 from .text_embedding import embed_input
 import logging
 
@@ -35,9 +35,9 @@ class KnowledgeService:
         """写入成功后调用：让所有实例的索引作废，谁下次搜索谁重建。"""
         cls._generation += 1
     
-    def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db'):
-        # 使用统一的DatabaseRouter，符合架构设计
-        self.db_router = DatabaseRouter(db_path)
+    def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db', router=None):
+        # router 可以注入（测试 / 进程级共享）；不传就用进程级那一个
+        self.db_router = router or shared_router(db_path)
         self.db = self.db_router.knowledge  # 通过router访问knowledge repository
         self.index = None
         self.document_ids = []  # 维护文档ID与索引位置的映射
@@ -114,9 +114,16 @@ class KnowledgeService:
         ]
 
     async def initialize(self):
-        """初始化知识库服务"""
+        """初始化知识库服务。
+
+        **幂等**：实例现在是进程级共享的（`services.provider`），
+        启动时建过一次之后，咨询链路再调不该重建索引 —— 那是一次全量 embedding + FAISS 重建。
+        """
+        if self.initialized:
+            return
+
         try:
-            # 检查数据库中是否已有数据
+            # 检查数据库中是否有数据
             existing_docs = self.db.get_all_documents()
             
             if not existing_docs:

@@ -1,5 +1,5 @@
 from typing import Dict, Any, List, Optional, Tuple
-from db.db_router import DatabaseRouter
+from db.db_router import DatabaseRouter, shared_router
 from config.host_types import HOST_TYPE_LABELS, HostType, join_host_type_labels
 import logging
 
@@ -9,8 +9,8 @@ logger = logging.getLogger(__name__)
 class GameCatalogService:
     """桌游目录：种子数据、名称解析、人数与主持类型校验"""
 
-    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db"):
-        self.db = DatabaseRouter(db_path)
+    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db", router=None):
+        self.db = router or shared_router(db_path)
         self.default_games = [
             {
                 "name": "血染钟楼",

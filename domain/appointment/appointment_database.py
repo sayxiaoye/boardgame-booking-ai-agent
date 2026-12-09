@@ -5,6 +5,7 @@
 注意：现在通过Services层访问数据库，符合分层架构
 """
 
+from db.db_router import DEFAULT_DSN
 from typing import Dict, Any
 from datetime import datetime
 from config.time_config import time_config
@@ -24,20 +25,16 @@ class AppointmentDatabase:
     def appointment_service(self):
         """懒加载预约服务"""
         if self._appointment_service is None:
-            from services.appointment_service import AppointmentService
-            self._appointment_service = (
-                AppointmentService(self.db_path) if self.db_path else AppointmentService()
-            )
+            from services import provider
+            self._appointment_service = provider.appointment(self.db_path or DEFAULT_DSN)
         return self._appointment_service
     
     @property 
     def user_behavior_service(self):
         """懒加载用户行为服务"""
         if self._user_behavior_service is None:
-            from services.user_behavior_service import UserBehaviorService
-            self._user_behavior_service = (
-                UserBehaviorService(self.db_path) if self.db_path else UserBehaviorService()
-            )
+            from services import provider
+            self._user_behavior_service = provider.user_behavior(self.db_path or DEFAULT_DSN)
         return self._user_behavior_service
     
     def save_appointment(self, host_id, start_time: datetime,

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Any, AsyncGenerator, Dict
 
@@ -30,6 +31,10 @@ STREAM_CHUNK = 12      # 前端是打字机效果，按小块吐字
 RECURSION_LIMIT = 80   # 一句多片段时循环步数会变多
 TURN_TIMEOUT = 90      # 单轮上限：卡住也要给用户一句话，不能永远挂起
 
+# 每用户一套 deps（2 个 engine + 1 份 FAISS 索引），不能只增不减。
+# 200 是"同时活跃用户"的量级上限，不是总用户数 —— 超了就淘汰最久没来的那个。
+MAX_CACHED_APPS = 200
+
 
 @dataclass
 class ChatRuntime:
@@ -39,8 +44,9 @@ class ChatRuntime:
     """
 
     checkpointer: Any = None
-    apps: Dict[str, Any] = field(default_factory=dict)
+    apps: "OrderedDict[str, Any]" = field(default_factory=OrderedDict)
     weather: Any = None
+    _deps: Dict[str, Any] = field(default_factory=dict)   # 只是为了调试/统计方便保留引用
 
     async def start(self) -> None:
         """建立持久 checkpointer，并拉起进程级天气 MCP 客户端。"""
@@ -71,23 +77,44 @@ class ChatRuntime:
         if self.checkpointer is not None:
             await close_checkpointer(self.checkpointer)
             self.checkpointer = None
-        self.apps.clear()
+        self._clear()
 
     async def get_app(self, user_id: str):
-        """每个用户一套依赖（预约库按用户隔离），图本身是共享逻辑。"""
+        """每个用户一套依赖（预约库按用户隔离），图本身是共享逻辑。
+
+        缓存有上限：满了淘汰**最久没来**的那个用户，并释放它的引擎。
+        """
         key = str(user_id)
-        if key not in self.apps:
-            deps = build_live_deps(
-                user_id=key,
-                session_id=f"user-{key}",
-                weather=self.weather,
-            )
-            self.apps[key] = build_app(deps, checkpointer=self.checkpointer)
+        cached = self.apps.get(key)
+        if cached is not None:
+            self.apps.move_to_end(key)      # LRU：刚来过
+            return cached
+
+        deps = build_live_deps(
+            user_id=key,
+            session_id=f"user-{key}",
+            weather=self.weather,
+        )
+        self.apps[key] = build_app(deps, checkpointer=self.checkpointer)
+        self._deps[key] = deps
+        self._evict_beyond_limit()
         return self.apps[key]
+
+    def _evict_beyond_limit(self) -> None:
+        while len(self.apps) > MAX_CACHED_APPS:
+            old_key, _ = self.apps.popitem(last=False)
+            self._deps.pop(old_key, None)
+            # 注意：**不关数据库**。router 是进程级共享的（`db.shared_router()`），
+            # 关掉会把所有用户一起关死。这里释放的只是这个用户的图与索引。
+            logger.info("应用缓存超过 %s，淘汰用户 %s", MAX_CACHED_APPS, old_key)
+
+    def _clear(self) -> None:
+        self._deps.clear()
+        self.apps.clear()
 
     def reset(self) -> None:
         """清掉缓存的依赖（登出 / 测试用）。"""
-        self.apps.clear()
+        self._clear()
 
     async def reset_thread(self, user_id: str, conversation_id: str = "default") -> bool:
         """清掉这条会话的全部检查点 —— 相当于「重新开始」。

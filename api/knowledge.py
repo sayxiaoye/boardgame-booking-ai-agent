@@ -1,7 +1,7 @@
 """
 知识库管理API
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 
@@ -9,16 +9,24 @@ from domain.factual import hours
 
 router = APIRouter(prefix="/api/knowledge", tags=["知识库管理"])
 
-async def _knowledge_service():
-    """取一个可用的知识库服务（按请求现建）。
+async def _knowledge_service(request: Request | None = None):
+    """取知识库服务：**优先用 lifespan 建好的那一份**（`app.state.knowledge_service`）。
 
-    还没有进程级单例 —— 见 `docs/todo.md` 的「服务生命周期与索引归属」。
-    这里保留"现建 + initialize"的唯一入口，五个接口都从这里取，
-    免得再出现"某个接口自己 new 一个、另一个去调一个不存在的 app 方法"。
+    - 有 request：复用进程级实例，不再每次请求新建一个引擎 + 一份索引；
+    - 没有 request（测试 / 脚本直接调）：现建一个，行为和以前一致。
+
+    以前这里每次请求 `KnowledgeService()`，`app.py` 又建了一份然后丢掉 ——
+    现在两者合一：启动时建一次挂到 state，这里只取。
     """
-    from services.knowledge_service import KnowledgeService
+    service = None
+    if request is not None:
+        service = getattr(request.app.state, "knowledge_service", None)
 
-    service = KnowledgeService()
+    if service is None:
+        from services.knowledge_service import KnowledgeService
+
+        service = KnowledgeService()
+
     if not service.initialized:
         await service.initialize()
     return service
@@ -46,10 +54,10 @@ class SearchRequest(BaseModel):
 
 
 @router.get("/")
-async def get_all_knowledge():
+async def get_all_knowledge(request: Request):
     """获取所有知识条目"""
     try:
-        knowledge_service = await _knowledge_service()
+        knowledge_service = await _knowledge_service(request)
         entries = knowledge_service.get_all_documents()
         
         # 安全获取categories，避免出错
@@ -70,10 +78,10 @@ async def get_all_knowledge():
 
 
 @router.get("/{knowledge_id}")
-async def get_knowledge(knowledge_id: int):
+async def get_knowledge(knowledge_id: int, request: Request):
     """获取特定知识条目"""
     try:
-        knowledge_service = await _knowledge_service()
+        knowledge_service = await _knowledge_service(request)
         entry = knowledge_service.get_document(knowledge_id)
         if not entry:
             raise HTTPException(status_code=404, detail="知识条目不存在")
@@ -88,10 +96,10 @@ async def get_knowledge(knowledge_id: int):
 
 
 @router.post("/")
-async def add_knowledge(item: KnowledgeItem):
+async def add_knowledge(item: KnowledgeItem, request: Request):
     """添加新的知识条目"""
     try:
-        knowledge_service = await _knowledge_service()
+        knowledge_service = await _knowledge_service(request)
         result = await knowledge_service.add_document(
             content=item.content,
             category=item.category,
@@ -108,10 +116,10 @@ async def add_knowledge(item: KnowledgeItem):
 
 
 @router.put("/{knowledge_id}")
-async def update_knowledge(knowledge_id: int, item: KnowledgeItem):
+async def update_knowledge(knowledge_id: int, item: KnowledgeItem, request: Request):
     """更新知识条目"""
     try:
-        knowledge_service = await _knowledge_service()
+        knowledge_service = await _knowledge_service(request)
         result = await knowledge_service.update_document(
             doc_id=knowledge_id,
             content=item.content,
@@ -133,10 +141,10 @@ async def update_knowledge(knowledge_id: int, item: KnowledgeItem):
 
 
 @router.delete("/{knowledge_id}")
-async def delete_knowledge(knowledge_id: int):
+async def delete_knowledge(knowledge_id: int, request: Request):
     """删除知识条目"""
     try:
-        knowledge_service = await _knowledge_service()
+        knowledge_service = await _knowledge_service(request)
         result = await knowledge_service.delete_document(knowledge_id)
         if not result:
             raise HTTPException(status_code=404, detail="知识条目不存在")
@@ -152,18 +160,18 @@ async def delete_knowledge(knowledge_id: int):
 
 
 @router.post("/search")
-async def search_knowledge(request: SearchRequest):
+async def search_knowledge(body: SearchRequest, request: Request):
     """搜索知识库"""
     try:
-        knowledge_service = await _knowledge_service()
+        knowledge_service = await _knowledge_service(request)
         results = await knowledge_service.search(
-            request.query,
-            top_k=request.top_k,
-            category=request.category or None,
+            body.query,
+            top_k=body.top_k,
+            category=body.category or None,
         )
         return {
             "status": "success",
-            "query": request.query,
+            "query": body.query,
             "results": results,
             "total_found": len(results),
         }

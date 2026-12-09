@@ -37,29 +37,21 @@ class UserBehaviorFacade:
         
         # 保留原有组件以维持兼容性
         # 使用用户行为服务而不是直接访问数据库
-        try:
-            from services.user_behavior_service import UserBehaviorService
-            self.behavior_service = UserBehaviorService()
-            
-            # 为保持兼容性，创建适配器版本的组件
-            self.pattern_analyzer = PatternAnalyzer(self.behavior_service)
-            self.behavior_recorder = BehaviorRecorder(self.behavior_service)
-            self.preference_manager = PreferenceManager(self.behavior_service)
-        except ImportError:
-            # 向后兼容处理
-            from db import DatabaseRouter
-            self.db = DatabaseRouter()
-            self.behavior_service = None
-            self.pattern_analyzer = PatternAnalyzer(self.db.user_behavior)
-            self.behavior_recorder = BehaviorRecorder(self.db.user_behavior)
-            self.preference_manager = PreferenceManager(self.db.user_behavior)
+        from services import provider
+
+        # 服务实例由 provider 统一持有（进程级、共用 router）；
+        # 以前这里还有一个 `except ImportError` 分支去直连 DatabaseRouter —— 永远走不到，已删。
+        self.behavior_service = provider.user_behavior()
+        self.pattern_analyzer = PatternAnalyzer(self.behavior_service)
+        self.behavior_recorder = BehaviorRecorder(self.behavior_service)
+        self.preference_manager = PreferenceManager(self.behavior_service)
     
     @property
     def user_behavior_service(self):
         """懒加载用户行为服务"""
         if self._user_behavior_service is None:
-            from services.user_behavior_service import UserBehaviorService
-            self._user_behavior_service = UserBehaviorService()
+            from services import provider
+            self._user_behavior_service = provider.user_behavior()
         return self._user_behavior_service
 
     def _initialize_llm(self):

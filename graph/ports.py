@@ -6,8 +6,11 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -22,6 +25,7 @@ class Deps:
     processor: Optional[Any] = None      # AppointmentProcessor：槽位校验规则
     weather: Optional[Any] = None        # WeatherMcpClient（或带 fetch 的替身）
     time_parser: Optional[Any] = None    # "周六下午3点" → "2026-11-28 15:00"
+
 
 
 def build_live_deps(

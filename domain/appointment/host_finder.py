@@ -33,8 +33,8 @@ class HostFinder:
 
     def find_specific_host(self, host_name: str, start_time: datetime, end_time: datetime,
                            yield_func: Optional[Callable] = None) -> Optional[Dict]:
-        from services.appointment_service import AppointmentService
-        appointment_service = AppointmentService()
+        from services import provider
+        appointment_service = provider.appointment()
 
         if yield_func:
             yield_func(f"{THOUGHT_BOOKING} 用户指定了主持人：{host_name}，正在查询档期...\n")
@@ -57,8 +57,8 @@ class HostFinder:
     def find_similar_available_host(self, target_host: Dict[str, Any], host_type: Optional[str],
                                     start_time: datetime, end_time: datetime,
                                     yield_func: Optional[Callable] = None) -> Optional[Dict]:
-        from services.appointment_service import AppointmentService
-        appointment_service = AppointmentService()
+        from services import provider
+        appointment_service = provider.appointment()
 
         if yield_func:
             yield_func(f"{THOUGHT_BOOKING} 正在按{target_host['name']}的专长寻找同类型主持人...\n")
@@ -103,8 +103,8 @@ class HostFinder:
     def find_available_host(self, ranked_hosts: list, pool: list, start_time: datetime,
                             end_time: datetime, preference: str,
                             yield_func: Optional[Callable] = None) -> Optional[Dict]:
-        from services.appointment_service import AppointmentService
-        appointment_service = AppointmentService()
+        from services import provider
+        appointment_service = provider.appointment()
 
         if yield_func:
             yield_func(f"{THOUGHT_BOOKING} 正在查找空闲主持人...\n")
@@ -130,8 +130,8 @@ class HostFinder:
 
     def find_host_with_thought(self, appointment_history: Dict[str, Any],
                                yield_func: Optional[Callable] = None) -> Optional[Dict]:
-        from services.appointment_service import AppointmentService
-        appointment_service = AppointmentService()
+        from services import provider
+        appointment_service = provider.appointment()
 
         preference = appointment_history.get("preference")
         host_type = appointment_history.get("host_type")

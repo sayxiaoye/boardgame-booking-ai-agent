@@ -48,9 +48,9 @@ def _parse(text: str) -> Optional[Tuple[int, int]]:
 def _knowledge_texts() -> List[str]:
     """取「营业时间」这一类下的所有正文。库读不了不能影响主流程。"""
     try:
-        from services.knowledge_service import KnowledgeService
+        from services import provider
 
-        docs = KnowledgeService().search_by_category(CATEGORY)
+        docs = provider.knowledge().search_by_category(CATEGORY)
     except Exception as exc:
         logger.warning("读取营业时间失败：%s", exc)
         return []

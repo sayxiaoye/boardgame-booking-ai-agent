@@ -10,7 +10,7 @@
 import time
 from typing import Dict, Any, List, Optional
 from datetime import datetime
-from db.db_router import DatabaseRouter
+from db.db_router import DatabaseRouter, shared_router
 import logging
 
 logger = logging.getLogger(__name__)
@@ -19,8 +19,8 @@ logger = logging.getLogger(__name__)
 class AppointmentService:
     """预约服务类"""
 
-    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db"):
-        self.db_router = DatabaseRouter(db_path)
+    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db", router=None):
+        self.db_router = router or shared_router(db_path)
         self.host_repo = self.db_router.hosts
 
     def save_appointment(self, host_id, start_time: datetime,

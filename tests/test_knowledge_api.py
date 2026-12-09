@@ -38,12 +38,12 @@ def test_only_one_place_builds_the_service():
     source = MODULE.read_text(encoding="utf-8")
 
     assert "app.get_knowledge_service" not in source
-    assert source.count("KnowledgeService()") == 1, (
-        "建实例的地方应该只有 _knowledge_service() 一处；"
+    assert source.count("= KnowledgeService()") == 1, (
+        "建实例的地方应该只有 _knowledge_service() 一处（且优先复用 app.state）；"
         "多出来的每一处都可能漏掉 initialize / 缓存失效"
     )
-    # 六个接口都从同一个入口取
-    assert source.count("await _knowledge_service()") >= 6
+    # 六个接口都从同一个入口取，并且把 request 传进去（复用进程级实例）
+    assert source.count("await _knowledge_service(request)") >= 6
 
 
 def test_knowledge_item_matches_the_dashboard_form():

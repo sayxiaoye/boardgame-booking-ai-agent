@@ -1,5 +1,5 @@
 from typing import List, Dict, Any, Optional
-from db.db_router import DatabaseRouter
+from db.db_router import DatabaseRouter, shared_router
 import logging
 
 logger = logging.getLogger(__name__)
@@ -24,8 +24,8 @@ class HostService:
         """
         cls._hosts_cache = None
 
-    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db"):
-        self.db = DatabaseRouter(db_path)
+    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db", router=None):
+        self.db = router or shared_router(db_path)
         # 陈屿与林可的专长故意接近，供指定主持人没空时做相似推荐
         self.default_hosts = [
             {

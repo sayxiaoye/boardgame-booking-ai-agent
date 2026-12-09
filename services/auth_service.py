@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 
 from sqlalchemy.exc import IntegrityError
 
-from db.db_router import DatabaseRouter
+from db.db_router import DatabaseRouter, shared_router
 from services.passwords import hash_password, verify_password
 
 MIN_PASSWORD_LENGTH = 8
@@ -19,8 +19,8 @@ class DuplicateUsernameError(AuthValidationError):
 
 
 class AuthService:
-    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db"):
-        self.db = DatabaseRouter(db_path)
+    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db", router=None):
+        self.db = router or shared_router(db_path)
         self.users = self.db.users
 
     def register(self, username: str, password: str, display_name: str) -> Dict[str, Any]:

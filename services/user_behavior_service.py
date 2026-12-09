@@ -15,7 +15,7 @@
 """
 
 from typing import Dict, Any, List
-from db.db_router import DatabaseRouter
+from db.db_router import DatabaseRouter, shared_router
 import logging
 
 logger = logging.getLogger(__name__)
@@ -23,8 +23,8 @@ logger = logging.getLogger(__name__)
 class UserBehaviorService:
     """用户行为表的数据门面（读写转发，不做分析）。"""
 
-    def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db'):
-        self.db_router = DatabaseRouter(db_path)
+    def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db', router=None):
+        self.db_router = router or shared_router(db_path)
         self.user_behavior_repo = self.db_router.user_behavior
 
     def record_behavior(self, user_id: str, action_type: str, action_data: Dict[str, Any] = None,

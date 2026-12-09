@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **8 项** · 已完成 **60 项** · 最后刷新 2026-12-09
+**状态**：未完成 **6 项** · 已完成 **61 项** · 最后刷新 2026-12-09
 
 ---
 
@@ -45,27 +45,6 @@
   **全仓零调用**。A3 只删了调度层，没动这块（动 DB 模型要先确认迁移策略）。
   要么一起删（新库不再建这张表），要么明确保留为"推荐功能的数据契约"。
   目前是"既没实现，又占着一张表"。
-
-- [ ] **2026/12/09_13:56:57 · domain 里 12 处自建服务 → 收成注入** ——
-  实测（不含测试）24 处 `XxxService()` 实例化：**domain 12**、api 10、graph 1、app 1。
-  领域层自己 new 基础设施的后果：① 每次 new 都走 `DatabaseRouter()` →
-  `create_engine` + `Base.metadata.create_all`（这是"每轮咨询一次 DDL 检查"的根因）；
-  ② 换实现 / 加缓存 / 上测试替身，改不到创建点；③ 领域层依赖具体类而不是端口
-  （`graph/ports.py` 已经是端口的形状，可复用）。
-  分两步：先只读路径（`host_finder` 4 处、`knowledge_retriever` 1 处、`hours` 1 处），
-  再写路径（`appointment_processor` 2 处、`message_builder` 2 处、`facade` 2 处）。
-  验收：domain 里 `Service(` 的实例化数 → **0**；`pytest` 同数；一次真机咨询 + 一单预约。
-
-- [ ] **2026/12/09_21:22:43 · 服务生命周期与索引归属** ——
-  24 处 `XxxService()` 实例化（不含测试）：domain 12 / api 10 / graph 1 / app 1；
-  `KnowledgeService()` 8 处（`api/knowledge` 每请求 5 处）。每次 new 都走 `DatabaseRouter()` →
-  `create_engine` + `Base.metadata.create_all`。而 FAISS 索引是**实例状态**：
-  `graph/ports.py` 每个用户造一个 `KnowledgeRetriever`，第 N 个用户第一次咨询就再全量建一次索引；
-  `app.py:62` 那个"启动时初始化好"的实例建完就丢弃（局部变量，没挂到 `app.state`）。
-  修法：入口层建一次并注入（与 `2026/12/09_13:56:57` 的注入改造合并做），索引只建一次；
-  **2026-12-09 进度**：已加进程内索引代次自愈（见已完成条目）—— 数据不再「看不见」，
-  但实例数没减、代次跨进程无效，这一项仍然要做。
-  engine 进程内一个，session 按请求开。
 
 - [ ] **2026/12/09_21:22:44 · 错误语义退化成空值 + 写路径全量重建索引** ——
   `search` 失败 → `[], meta`；`record_behavior` 失败 → `False`；`get_user_behaviors` 失败 → `[]`。
@@ -123,6 +102,23 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/09_13:56:57 + 21:22:43 · 进程级 router + 服务注入**（2026-12-09）——
+  **一个进程一个 engine**：`db/db_router.py` 新增 `shared_router(dsn)`（threading + 按 dsn 缓存）
+  与 `close_shared()`；六个服务的构造函数改成 `(db_path=..., router=None)` → `router or shared_router(db_path)`。
+  **实例收口**：新增 `services/provider.py`（`host()` / `game_catalog()` / `appointment()` / `knowledge()` /
+  `user_behavior()`，`lru_cache`，按 dsn 区分）；domain 里所有 `XxxService()` 改成 `provider.xxx()`。
+  **删掉“服务释放自己的 router”那套**：服务不再拥有 router，`close()`、`owns_router.py` mixin、
+  `Deps.close()` / `_close_owned` 全部删除；`ChatRuntime` 淘汰/关闭只清缓存，不动数据库；
+  `shutdown_system` 改调 `close_shared()`。`KnowledgeService.initialize()` 变幂等（共享实例不该被重复初始化）。
+  **纠错**：原条目写“domain 12 处实例化”，实际是 **18 处** —— 之前的 grep 只数 `= XxxService(` 的形状，
+  漏掉了 `return HostService()`、`AppointmentService(x) if ... else AppointmentService()`、`_catalog()` 这类。
+  新守卫按正则扫全 `domain/`，第一次跑就抓出剩下 6 处（`appointment_database` 2、`responder` 4）。
+  守卫 `tests/test_runtime_cache.py` 8 条：缓存淘汰/LRU/stop 清理、服务共用一个 router、
+  **服务里不许再定义 close()**、**服务不许自建 DatabaseRouter**、**domain 不许实例化服务**、
+  **build_live_deps 不许新建 engine**。都做过“改回旧写法就红”的验证。
+  **385 passed**；真机：启动 + 咨询 + 预约 + 确认全程 `从数据库加载了` **1 次**、`构建向量索引完成` **1 次**
+  （之前每次咨询都要重建一次索引），日志无异常。
 
 - [x] **2026/12/09_21:22:42 · embedding 客户端复用 + 异步化**（2026-12-09）——
   `services/text_embedding.py` 重写：

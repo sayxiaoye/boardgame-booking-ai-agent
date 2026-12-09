@@ -94,8 +94,8 @@ class MessageBuilder:
 
     def create_appointment_failure_message(self, host_name: str) -> str:
         if is_known(host_name):
-            from services.appointment_service import AppointmentService
-            host = AppointmentService().get_host_by_name(host_name)
+            from services import provider
+            host = provider.appointment().get_host_by_name(host_name)
             if host:
                 return f"\n抱歉，{host_name}在这个时段没空，也没有同类型的主持人能顶上。请换个时间，或改主持类型。\n"
             return f"\n抱歉，没有找到名为「{host_name}」的主持人。请确认姓名，或改由我们按类型安排。\n"
@@ -195,8 +195,8 @@ class MessageBuilder:
         if host_id in (None, "", "未知", "无", "None"):
             return None
         try:
-            from services.host_service import HostService
-            host = HostService().get_host_by_id(int(host_id))
+            from services import provider
+            host = provider.host().get_host_by_id(int(host_id))
         except (TypeError, ValueError):
             return None
         except Exception as exc:

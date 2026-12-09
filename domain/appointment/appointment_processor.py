@@ -86,14 +86,14 @@ class AppointmentProcessor:
 
     def _catalog(self):
         if self.catalog is None:
-            from services.game_catalog_service import GameCatalogService
-            self.catalog = GameCatalogService()
+            from services import provider
+            self.catalog = provider.game_catalog()
         return self.catalog
 
     def _hosts(self):
         if self.host_service is None:
-            from services.host_service import HostService
-            self.host_service = HostService()
+            from services import provider
+            self.host_service = provider.host()
         return self.host_service
 
     def _resolve_game(self, appointment_history: Dict[str, Any]) -> Optional[Dict[str, Any]]:

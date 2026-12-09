@@ -57,11 +57,16 @@ async def initialize_system(application: FastAPI):
     try:
         logger.info("🚀 正在初始化智能预约系统...")
         
-        # 初始化知识库服务
+        # 初始化知识库服务：**挂到 state 上**，管理页和以后的其他消费者共用这一份。
+        # 以前是建完就丢（局部变量），等于白建 + 白建索引。
         logger.info("📚 初始化知识库服务...")
-        knowledge_service = KnowledgeService()
-        await knowledge_service.initialize()
+        from services import provider
+
+        # 用 provider 那一个实例：管理页、咨询链路、营业时间读的都是同一份索引
+        application.state.knowledge_service = provider.knowledge()
+        await application.state.knowledge_service.initialize()
         
+        # 这两处只是"播种默认数据"：用完就释放，别把引擎留着（同上，建完就丢等于泄漏）
         logger.info("初始化游戏目录...")
         GameCatalogService().initialize_default_games()
 
@@ -85,6 +90,8 @@ async def shutdown_system(application: FastAPI):
     少了这一段，进程退出时 aiosqlite 的后台线程还在，uvicorn 就等不到"已关闭"，
     容器里只能靠超时强杀。
     """
+    application.state.knowledge_service = None
+
     runtime = getattr(application.state, "chat_runtime", None)
     if runtime is not None:
         try:
@@ -92,6 +99,12 @@ async def shutdown_system(application: FastAPI):
             logger.info("💬 对话运行时已释放")
         except Exception as e:
             logger.warning(f"释放对话运行时失败: {e}")
+
+    # 进程级共享的数据库 router：整个进程只有这一个，退出时统一释放
+    from db.db_router import close_shared
+
+    close_shared()
+    logger.info("🗄️ 数据库连接已释放")
 
 
 @asynccontextmanager

@@ -5,14 +5,14 @@
 """
 
 from typing import List, Dict, Any
-from services.knowledge_service import KnowledgeService
 
 
 class KnowledgeRetriever:
     """知识检索器"""
     
     def __init__(self):
-        self.knowledge_service = KnowledgeService()
+        from services import provider
+        self.knowledge_service = provider.knowledge()
         self.kb_initialized = False
     
     async def initialize(self):

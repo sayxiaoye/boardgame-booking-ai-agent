@@ -132,32 +132,32 @@ class FactualResponder:
         """
         if self._hosts is not None:
             return self._hosts
-        from services.host_service import HostService
+        from services import provider
 
-        return HostService().get_all_hosts()
+        return provider.host().get_all_hosts()
 
     def _resolve_game(self, text: str):
         if self._catalog is not None:
             return self._catalog.resolve_game(text)
-        from services.game_catalog_service import GameCatalogService
+        from services import provider
 
-        return GameCatalogService().resolve_game(text)
+        return provider.game_catalog().resolve_game(text)
 
     def _find_games(self, text: str) -> List[Dict[str, Any]]:
         if self._catalog is not None:
             return self._catalog.find_games(text)
-        from services.game_catalog_service import GameCatalogService
+        from services import provider
 
-        return GameCatalogService().find_games(text)
+        return provider.game_catalog().find_games(text)
 
     def _schedules(self, host: Dict[str, Any], moment: datetime) -> List[Dict[str, Any]]:
         if self._schedules_of is not None:
             return self._schedules_of(host["id"], moment)
         if host.get("schedules") is not None:
             return host["schedules"]
-        from services.appointment_service import AppointmentService
+        from services import provider
 
-        return AppointmentService().get_host_schedules(host["id"], moment)
+        return provider.appointment().get_host_schedules(host["id"], moment)
 
     def _by_name(self, hosts: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
         for host in hosts:

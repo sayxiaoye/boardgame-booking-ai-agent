@@ -132,3 +132,38 @@ class KnowledgeDBRouter:
     def get_documents_count(self) -> int:
         return self.knowledge_repo.get_documents_count()
 
+
+# ---------------------------------------------------------------------------
+# 进程级共享 router：一个进程一个 engine。
+#
+# 背景：24 处 `XxxService()` 以前各自 `DatabaseRouter()` → `create_engine` +
+# `create_all` + `PRAGMA table_info`。一次咨询/一次请求都在做 DDL 检查。
+# 现在所有服务默认从这里取；按 dsn 区分，测试用临时库仍然各自独立。
+# ---------------------------------------------------------------------------
+import threading
+
+DEFAULT_DSN = "sqlite:///data/smart_appointment.db"
+
+_shared: dict[str, "DatabaseRouter"] = {}
+_shared_lock = threading.Lock()
+
+
+def shared_router(db_path: str = DEFAULT_DSN) -> "DatabaseRouter":
+    """取这个进程里共享的 router（懒建一次）。"""
+    with _shared_lock:
+        router = _shared.get(db_path)
+        if router is None:
+            router = DatabaseRouter(db_path)
+            _shared[db_path] = router
+        return router
+
+
+def close_shared() -> None:
+    """关闭并丢弃所有共享 router（进程退出 / 测试收尾用）。"""
+    with _shared_lock:
+        for router in _shared.values():
+            try:
+                router.close()
+            except Exception:
+                pass
+        _shared.clear()
