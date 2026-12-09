@@ -9,12 +9,34 @@ from domain.factual import hours
 
 router = APIRouter(prefix="/api/knowledge", tags=["知识库管理"])
 
+async def _knowledge_service():
+    """取一个可用的知识库服务（按请求现建）。
+
+    还没有进程级单例 —— 见 `docs/todo.md` 的「服务生命周期与索引归属」。
+    这里保留"现建 + initialize"的唯一入口，五个接口都从这里取，
+    免得再出现"某个接口自己 new 一个、另一个去调一个不存在的 app 方法"。
+    """
+    from services.knowledge_service import KnowledgeService
+
+    service = KnowledgeService()
+    if not service.initialized:
+        await service.initialize()
+    return service
+
+
 
 class KnowledgeItem(BaseModel):
-    id: int = None
-    question: str
-    answer: str
+    """管理页表单的提交体。
+
+    与 `web/templates/knowledge_management.html` 的 `handleAddKnowledge` /
+    `handleEditKnowledge` 完全对齐：`{content, category, keywords}`。
+    以前的 `{question, answer}` 是另一套更早的问答式契约，页面从来没这么发过 ——
+    结果 POST/PUT 一进来就被 FastAPI 判 422，连函数体都没执行到。
+    """
+
+    content: str
     category: str = "general"
+    keywords: List[str] = []
 
 
 class SearchRequest(BaseModel):
@@ -27,10 +49,7 @@ class SearchRequest(BaseModel):
 async def get_all_knowledge():
     """获取所有知识条目"""
     try:
-        from services.knowledge_service import KnowledgeService
-        knowledge_service = KnowledgeService()
-        if not knowledge_service.initialized:
-            await knowledge_service.initialize()
+        knowledge_service = await _knowledge_service()
         entries = knowledge_service.get_all_documents()
         
         # 安全获取categories，避免出错
@@ -54,10 +73,7 @@ async def get_all_knowledge():
 async def get_knowledge(knowledge_id: int):
     """获取特定知识条目"""
     try:
-        from services.knowledge_service import KnowledgeService
-        knowledge_service = KnowledgeService()
-        if not knowledge_service.initialized:
-            await knowledge_service.initialize()
+        knowledge_service = await _knowledge_service()
         entry = knowledge_service.get_document(knowledge_id)
         if not entry:
             raise HTTPException(status_code=404, detail="知识条目不存在")
@@ -75,12 +91,11 @@ async def get_knowledge(knowledge_id: int):
 async def add_knowledge(item: KnowledgeItem):
     """添加新的知识条目"""
     try:
-        knowledge_service = await app.get_knowledge_service()
-        # 将问答组合成文档内容
-        content = f"问题: {item.question}\n答案: {item.answer}"
+        knowledge_service = await _knowledge_service()
         result = await knowledge_service.add_document(
-            content=content,
-            category=item.category
+            content=item.content,
+            category=item.category,
+            keywords=item.keywords,
         )
         hours.invalidate()  # 营业时间那条知识可能刚被改
         return {
@@ -96,16 +111,12 @@ async def add_knowledge(item: KnowledgeItem):
 async def update_knowledge(knowledge_id: int, item: KnowledgeItem):
     """更新知识条目"""
     try:
-        from services.knowledge_service import KnowledgeService
-        knowledge_service = KnowledgeService()
-        if not knowledge_service.initialized:
-            await knowledge_service.initialize()
-        # 将问答组合成文档内容
-        content = f"问题: {item.question}\n答案: {item.answer}"
+        knowledge_service = await _knowledge_service()
         result = await knowledge_service.update_document(
             doc_id=knowledge_id,
-            content=content,
-            category=item.category
+            content=item.content,
+            category=item.category,
+            keywords=item.keywords,
         )
         if not result:
             raise HTTPException(status_code=404, detail="知识条目不存在")
@@ -125,10 +136,7 @@ async def update_knowledge(knowledge_id: int, item: KnowledgeItem):
 async def delete_knowledge(knowledge_id: int):
     """删除知识条目"""
     try:
-        from services.knowledge_service import KnowledgeService
-        knowledge_service = KnowledgeService()
-        if not knowledge_service.initialized:
-            await knowledge_service.initialize()
+        knowledge_service = await _knowledge_service()
         result = await knowledge_service.delete_document(knowledge_id)
         if not result:
             raise HTTPException(status_code=404, detail="知识条目不存在")
@@ -147,10 +155,7 @@ async def delete_knowledge(knowledge_id: int):
 async def search_knowledge(request: SearchRequest):
     """搜索知识库"""
     try:
-        from services.knowledge_service import KnowledgeService
-        knowledge_service = KnowledgeService()
-        if not knowledge_service.initialized:
-            await knowledge_service.initialize()
+        knowledge_service = await _knowledge_service()
         results = await knowledge_service.search(
             request.query,
             top_k=request.top_k,

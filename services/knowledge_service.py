@@ -2,7 +2,7 @@
 
 import numpy as np
 import faiss
-from typing import List, Dict, Tuple, Optional
+from typing import List, Dict, Any, Optional
 from db.db_router import DatabaseRouter
 from .text_embedding import embed_input
 import logging
@@ -19,6 +19,19 @@ MIN_SCORE = 0.6
 
 class KnowledgeService:
     """知识库服务类 - 结合数据库存储和向量检索"""
+
+    # 进程内"索引代次"：任何一次写入成功后 +1。
+    #
+    # 为什么需要它：FAISS 索引是**实例状态**，而实例不止一个 ——
+    # `api/knowledge` 每请求建一个、`graph/ports.py` 给每个用户再建一个。
+    # 没有代次时，一边写入只重建"自己那份"索引，另一边（咨询链路）永远停在旧索引上，
+    # 表现就是"管理页搜得到，聊天搜不到"。
+    _generation: int = 0
+
+    @classmethod
+    def _bump(cls) -> None:
+        """写入成功后调用：让所有实例的索引作废，谁下次搜索谁重建。"""
+        cls._generation += 1
     
     def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db'):
         # 使用统一的DatabaseRouter，符合架构设计
@@ -27,6 +40,7 @@ class KnowledgeService:
         self.index = None
         self.document_ids = []  # 维护文档ID与索引位置的映射
         self.initialized = False
+        self._built_generation: int | None = None   # 这份 index 是按哪一代数据建的
         
         # 默认知识库内容
         self.default_knowledge = [
@@ -175,6 +189,9 @@ class KnowledgeService:
             else:
                 logger.warning("没有有效的嵌入向量，无法构建索引")
 
+            # 记下这份索引对应的数据代次（写方法会 +1）
+            self._built_generation = KnowledgeService._generation
+
         except Exception as e:
             logger.error(f"构建向量索引失败: {e}")
             raise
@@ -206,6 +223,15 @@ class KnowledgeService:
             return [], meta
 
         try:
+            # 数据在别处被写过（另一个实例 / 管理页）？视图过期就重建。
+            # 没有代次记录 = 手工构造的替身（测试里 __new__ 出来的），视为最新，不强制重建。
+            built = getattr(self, "_built_generation", KnowledgeService._generation)
+            if built != KnowledgeService._generation:
+                logger.info(
+                    "知识库索引已过期（代次 %s → %s），重建中",
+                    built, KnowledgeService._generation,
+                )
+                await self._build_vector_index()
             # 生成查询的嵌入向量
             query_embedding = embed_input(query)
             query_array = np.array([query_embedding]).astype('float32')
@@ -258,7 +284,8 @@ class KnowledgeService:
             # 保存到数据库
             doc_id = self.db.add_document(content, category, keywords, embedding)
             
-            # 重建索引
+            # 让其它实例的索引作废，再重建自己这份
+            KnowledgeService._bump()
             await self._build_vector_index()
             
             logger.info(f"成功添加文档 {doc_id}: {content[:50]}...")
@@ -291,7 +318,7 @@ class KnowledgeService:
             success = self.db.update_document(doc_id, content, category, keywords, embedding)
             
             if success and embedding is not None:
-                # 重建索引
+                KnowledgeService._bump()
                 await self._build_vector_index()
             return success
             
@@ -305,7 +332,7 @@ class KnowledgeService:
             success = self.db.delete_document(doc_id, soft_delete)
             
             if success:
-                # 重建索引
+                KnowledgeService._bump()
                 await self._build_vector_index()
             return success
             

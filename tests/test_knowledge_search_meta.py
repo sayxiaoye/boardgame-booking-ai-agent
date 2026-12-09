@@ -37,6 +37,7 @@ def _service(scores, monkeypatch):
     service.document_ids = list(range(1, len(scores) + 1))
     service.index = FakeIndex(scores)
     service.db = FakeDb()
+    service._built_generation = KnowledgeService._generation   # 手工造的实例：声称索引是最新的
     monkeypatch.setattr(ks, "embed_input", lambda query: [0.1] * 8)
     return service
 

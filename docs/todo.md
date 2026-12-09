@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **4 项** · 已完成 **57 项** · 最后刷新 2026-12-09
+**状态**：未完成 **8 项** · 已完成 **59 项** · 最后刷新 2026-12-09
 
 ---
 
@@ -56,6 +56,38 @@
   再写路径（`appointment_processor` 2 处、`message_builder` 2 处、`facade` 2 处）。
   验收：domain 里 `Service(` 的实例化数 → **0**；`pytest` 同数；一次真机咨询 + 一单预约。
 
+- [ ] **2026/12/09_21:22:42 · embedding 客户端每次新建 + 同步调用阻塞事件循环** ——
+  `services/text_embedding.embed_input()` 里每次都 `create_embedding_model()`（新建 HTTP client、重读环境变量）；
+  `find_best_match_indices()` 更是 **N 个候选 = N+1 次客户端构造 + N+1 次网络请求**，用在主持人推荐路径上。
+  同时 `embed_input` 出现 5 次、其中 3 次在 `async def` 内（`search_with_meta` / `_build_vector_index` / `add_document`）——
+  同步 HTTP 直接跑在事件循环里，一次检索会卡住整个 worker（别人正在看的 SSE 也会停）。
+  修法：embedding 客户端收成进程级懒建一次；async 路径上 `await asyncio.to_thread(...)` 或换 `aembed_query`。
+
+- [ ] **2026/12/09_21:22:43 · 服务生命周期与索引归属** ——
+  24 处 `XxxService()` 实例化（不含测试）：domain 12 / api 10 / graph 1 / app 1；
+  `KnowledgeService()` 8 处（`api/knowledge` 每请求 5 处）。每次 new 都走 `DatabaseRouter()` →
+  `create_engine` + `Base.metadata.create_all`。而 FAISS 索引是**实例状态**：
+  `graph/ports.py` 每个用户造一个 `KnowledgeRetriever`，第 N 个用户第一次咨询就再全量建一次索引；
+  `app.py:62` 那个"启动时初始化好"的实例建完就丢弃（局部变量，没挂到 `app.state`）。
+  修法：入口层建一次并注入（与 `2026/12/09_13:56:57` 的注入改造合并做），索引只建一次；
+  **2026-12-09 进度**：已加进程内索引代次自愈（见已完成条目）—— 数据不再「看不见」，
+  但实例数没减、代次跨进程无效，这一项仍然要做。
+  engine 进程内一个，session 按请求开。
+
+- [ ] **2026/12/09_21:22:44 · 错误语义退化成空值 + 写路径全量重建索引** ——
+  `search` 失败 → `[], meta`；`record_behavior` 失败 → `False`；`get_user_behaviors` 失败 → `[]`。
+  调用方分不清"没有相关知识"和"知识库炸了"—— 前者该说"我没查到"，后者该说"系统忙"。
+  另外 `add/update/delete_document` 每次都 `_build_vector_index()`（全表读 + 全量 add），
+  文档到几百篇时改一条知识要卡 1–2 秒，还带 embedding 网络调用。
+  修法：区分 `Empty` 与 `Unavailable` 两种结果；写入改增量 `index.add`，或用 `version`（文档数 + max(updated_at)）判断要不要重建。
+
+- [ ] **2026/12/09_21:22:45 · services 杂项（低优先）** ——
+  ① `host_service._hosts_cache` 类级缓存无锁，失效靠调用方记得调 `invalidate_cache()`；
+  ② `appointment_service.save_appointment` 自助场次 `return True` 但不写任何记录，
+     `appointment_id = int(time.time()*1000)` 是伪 ID；
+  ③ `text_embedding.py:1` 还留着化石注释 `# utils/embedding_matcher.py`，
+     `embed_input(model=, timeout=600, dimensions=)` 三个参数从不使用。
+
 ---
 
 ## 依赖与顺序
@@ -89,6 +121,39 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **管理页搜得到、聊天搜不到（索引陈旧）**（2026-12-09）——
+  现象：管理页「智能搜索测试」命中「停车」（相似度 0.832），页面聊天回「未找到与 '停车' 相关的知识」。
+  根因：**FAISS 索引是实例状态，而实例不止一个** ——
+  `api/knowledge` 每请求建一个（所以管理页看到的是新索引），
+  `graph/ports.py` 给每个登录用户各建一个（咨询链路），
+  写入时只 `_build_vector_index()` 重建"自己那份"，咨询那份永远停在启动时的索引上。
+  修法：进程内**索引代次** `KnowledgeService._generation` ——
+  `add/update/delete` 成功后 `_bump()`；`search_with_meta` 发现自己的代次对不上就重建。
+  没有代次的（测试里 `__new__` 出来的替身）视为最新，不强制重建。
+  守卫 `tests/test_knowledge_index_freshness.py` 2 条：跨实例写入必须可见 /
+  没有数据时不许"搜什么都返回"。把重建检查改成 `if False`，第一条立刻红（已验证）。
+  **374 passed**；真机：① 问「停车」命中"没有停车位" ② 运行中 POST 一条「会员日」知识
+  ③ 同一会话再问「会员日」→ 命中新知识；日志 `知识库索引已过期（代次 0 → 1），重建中`。
+  注意：这只是 `2026/12/09_21:22:43`（实例数与单例化）的**自愈补丁**，
+  索引仍然一个实例一份、代次只在进程内有效（多 worker 要靠 DB 版本号）。
+
+- [x] **2026/12/09_21:22:41 · api 新增知识接口 500 → 修好（两个 bug 叠在一起）**（2026-12-09）——
+  **第一层（我第一轮只修到这里，验证方法错了）**：`add_knowledge` 里 `await app.get_knowledge_service()`
+  这个函数从未存在、`app` 也没导入 → `NameError` → 被 `except` 吞成 500。
+  修法：五个接口统一走 `_knowledge_service()` 一个入口，`KnowledgeService()` 实例化点 6 → 1。
+  **第二层（用户第一次真机点页面才暴露）**：请求体模型是 `{question, answer}`，
+  而页面 `knowledge_management.html` 一直发 `{content, category, keywords}` →
+  FastAPI 在进函数前就 **422**。所以第一层修的那个 `NameError` 其实永远走不到；
+  我当时的"真机验证"用的是自己编的 `question/answer` payload，**没走页面**，才漏掉。
+  修法：`KnowledgeItem` 改成 `{content, category, keywords}`，`POST` / `PUT` 直接透传
+  （PUT 同样受这个 422 影响，一起修了）。
+  **第三层（顺手）**：页面 `clearAddForm()` 会把 `#addAlert` 也清空，成功提示一闪就没 ——
+  调成"先清表单、再提示"，用户才看得到"知识添加成功"。
+  守卫 `tests/test_knowledge_api.py` 4 条：裸 `app.xxx`、实例化点唯一、请求体字段、页面提交的 key
+  逐一对齐。**372 passed**（370 + 2）；**真机走页面**：填表 → 确认 → 统计 13 → 14 → 15，
+  提示区可见"知识添加成功！"，`keywords` 落库为 `['验证','会员日']`；PUT 用页面同款 payload 更新成功；
+  两条验证知识删除后回到 13 篇。
 
 - [x] **A3 · 删掉推荐调度骨架**（2026-12-08）—— `services/recommendation_service.py` 整份删除（129 行），
   `app.py` 的启动/关闭挂载、`services/__init__` 导出、`requirements.txt` 的 `schedule`、

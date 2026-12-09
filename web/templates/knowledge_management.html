@@ -874,8 +874,10 @@
                 const result = await response.json();
                 
                 if (response.ok) {
-                    showAlert('知识添加成功！', 'success', 'addAlert');
+                    // 先清表单再提示：clearAddForm() 会把 addAlert 也清空，
+                    // 顺序反了用户根本看不到"成功"这两个字（只会看到表单变空）
                     clearAddForm();
+                    showAlert('知识添加成功！', 'success', 'addAlert');
                     await loadKnowledgeData(); // 重新加载数据
                 } else {
                     showAlert(result.message || '添加失败', 'error', 'addAlert');
