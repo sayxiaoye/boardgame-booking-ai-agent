@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 class GameCatalogService:
     """桌游目录：种子数据、名称解析、人数与主持类型校验"""
 
-    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db", router=None):
+    def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
         self.db = router or shared_router(db_path)
         self.default_games = [
             {

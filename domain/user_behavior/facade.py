@@ -95,20 +95,20 @@ class UserBehaviorFacade:
                 return None
             
             # 计算距离上次预约的天数
-            last_appointment = preferences.get('last_appointment_date')
+            last_booking = preferences.get('last_booking_date')
             days_since_last = None
-            if last_appointment:
+            if last_booking:
                 from datetime import datetime
-                if isinstance(last_appointment, str):
-                    last_appointment = datetime.fromisoformat(last_appointment.replace('Z', '+00:00'))
-                days_since_last = (datetime.now() - last_appointment).days
+                if isinstance(last_booking, str):
+                    last_booking = datetime.fromisoformat(last_booking.replace('Z', '+00:00'))
+                days_since_last = (datetime.now() - last_booking).days
             
             return {
                 'favorite_host_id': preferences.get('favorite_host_id'),
                 'favorite_service': preferences.get('favorite_service'),
                 'favorite_duration': preferences.get('favorite_duration'),
-                'total_appointments': preferences.get('total_appointments'),
-                'days_since_last_appointment': days_since_last,
+                'total_bookings': preferences.get('total_bookings'),
+                'days_since_last_booking': days_since_last,
                 'should_send_reminder': self.pattern_analyzer.should_send_return_reminder(user_id)
             }
         except Exception as e:

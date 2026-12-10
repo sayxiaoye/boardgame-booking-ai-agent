@@ -5,7 +5,7 @@
 
 ## 总体叙事
 
-将项目定位为：面向按摩/推拿等本地服务业（或桌游门店演示域）的智能预约与服务咨询系统。
+将项目定位为：面向桌游门店等本地服务业的智能预约与服务咨询系统。
 
 一句话表达：
 
@@ -43,7 +43,7 @@
 
 **已有基础**：
 - `graph` 主图 + commit 子图负责意图理解、路由、追问与落单。
-- `domain/factual|consultant|appointment` 负责领域能力；`UserBehaviorFacade` 偏后台。
+- `domain/factual|consultant|booking` 负责领域能力；`UserBehaviorFacade` 偏后台。
 
 **简历推荐表达**：
 - "采用单图编排：图负责状态与副作用边界，领域模块负责预约规则、档期匹配与知识检索。"

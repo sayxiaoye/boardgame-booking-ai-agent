@@ -3,9 +3,9 @@
 import asyncio
 from pathlib import Path
 
-from domain.appointment.appointment_processor import AppointmentProcessor
-from domain.appointment.host_finder import HostFinder
-from domain.appointment.message_builder import MessageBuilder
+from domain.booking.booking_processor import BookingProcessor
+from domain.booking.host_finder import HostFinder
+from domain.booking.message_builder import MessageBuilder
 from services.game_catalog_service import GameCatalogService
 from services.host_service import HostService
 
@@ -14,17 +14,17 @@ def _db_url(tmp_path: Path) -> str:
     return "sqlite:///" + (tmp_path / "booking.db").as_posix()
 
 
-def _processor(tmp_path: Path) -> AppointmentProcessor:
+def _processor(tmp_path: Path) -> BookingProcessor:
     db_url = _db_url(tmp_path)
     catalog = GameCatalogService(db_url)
     hosts = HostService(db_url)
     catalog.initialize_default_games()
     hosts.initialize_default_hosts()
-    return AppointmentProcessor(
+    return BookingProcessor(
         input_parser=None,
         host_finder=HostFinder(),
         message_builder=MessageBuilder(),
-        appointment_database=None,
+        booking_database=None,
         llm=None,
         catalog=catalog,
         host_service=hosts,
@@ -142,20 +142,20 @@ def test_self_play_confirmation_does_not_occupy_host(tmp_path):
         def __init__(self):
             self.saved_host_id = "unset"
 
-        def save_appointment(self, host_id, start_time, end_time, appointment_history, session_id):
+        def save_booking(self, host_id, start_time, end_time, draft, session_id):
             self.saved_host_id = host_id
             return True
 
-    processor.appointment_database = FakeDatabase()
+    processor.booking_database = FakeDatabase()
 
     async def run():
         chunks = []
-        async for token in processor.handle_complete_appointment(history, "session"):
+        async for token in processor.handle_complete_booking(history, "session"):
             chunks.append(token)
         return "".join(chunks)
 
     reply = asyncio.run(run())
-    assert processor.appointment_database.saved_host_id is None
+    assert processor.booking_database.saved_host_id is None
     assert "自助" in reply
     assert "卡卡颂" in reply
 
@@ -194,11 +194,11 @@ def test_success_paths_call_weather_tool_once_and_not_the_agent(tmp_path):
         def __init__(self):
             self.saved = None
 
-        def save_appointment(self, host_id, start_time, end_time, appointment_history, session_id):
+        def save_booking(self, host_id, start_time, end_time, draft, session_id):
             self.saved = host_id
             return True
 
-    processor.appointment_database = Database()
+    processor.booking_database = Database()
     processor.weather_tool = Tool()
     processor.agent_executor = AgentSpy()
 
@@ -208,7 +208,7 @@ def test_success_paths_call_weather_tool_once_and_not_the_agent(tmp_path):
     self_reply = asyncio.run(self_play())
     assert processor.weather_tool.calls == 1
     assert processor.agent_executor.calls == 0
-    assert processor.appointment_database.saved is None
+    assert processor.booking_database.saved is None
     assert "卡卡颂" in self_reply and "晴" in self_reply
 
     hosted = dict(history)
@@ -217,20 +217,20 @@ def test_success_paths_call_weather_tool_once_and_not_the_agent(tmp_path):
     processor.agent_executor = AgentSpy()
 
     async def hosted_run():
-        return await processor._process_successful_appointment(
+        return await processor._process_successful_booking(
             {"id": 3, "name": "陈屿"}, hosted, "session"
         )
 
     hosted_reply = asyncio.run(hosted_run())
     assert processor.weather_tool.calls == 1
     assert processor.agent_executor.calls == 0
-    assert processor.appointment_database.saved == 3
+    assert processor.booking_database.saved == 3
     assert "陈屿" in hosted_reply and "晴" in hosted_reply
     assert "不该走智能体" not in hosted_reply
 
     processor.weather_tool = Tool(fail=True)
     failed = Database()
-    processor.appointment_database = failed
+    processor.booking_database = failed
 
     async def failed_run():
         return await processor._process_self_play(history, "session")

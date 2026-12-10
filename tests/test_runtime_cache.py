@@ -124,7 +124,7 @@ def test_services_never_build_their_own_router():
 
 def test_domain_never_constructs_a_service():
     """domain 只从 services.provider 取实例，不许自己 XxxService()。"""
-    pattern = re.compile("(?:Host|Knowledge|GameCatalog|Appointment|UserBehavior)Service *[(]")
+    pattern = re.compile("(?:Host|Knowledge|GameCatalog|Booking|UserBehavior)Service *[(]")
     offenders = []
     for path in sorted(DOMAIN.rglob("*.py")):
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

@@ -410,7 +410,6 @@ LLM 拿不准 / 调用失败    → 安全分支：不猜、不重复，改问�
 
 | 规则 | 测试 |
 |---|---|
-| 平级领域顶层不许互相 import | `test_factual_does_not_depend_on_appointment` 等两条 |
 | 不许重建 `config/constants.py` 这类通用名 | `test_config_has_no_catch_all_module` |
 | 每个家族自包含（枚举+中文+转换；名字+前缀） | `test_config_families_are_self_contained` |
 | 可选清单只许在一处定义 | `test_the_choice_list_is_written_once` |

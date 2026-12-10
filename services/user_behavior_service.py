@@ -1,6 +1,6 @@
 """用户行为服务层：只做转发与错误收口，**不含分析**。
 
-为什么这么薄还要留一层：它和 `appointment_service` / `host_service` 是同一个形状 ——
+为什么这么薄还要留一层：它和 `booking_service` / `host_service` 是同一个形状 ——
 `services/` 是 domain 的数据门面，统一负责"取连接、抓异常、返回干净的结果"。
 分析的**口径**在 domain 侧（`PatternAnalyzer` / `PreferenceManager`），不在这里。
 
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 class UserBehaviorService:
     """用户行为表的数据门面（读写转发，不做分析）。"""
 
-    def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db', router=None):
+    def __init__(self, db_path: str = 'sqlite:///data/boardgame_booking.db', router=None):
         self.db_router = router or shared_router(db_path)
         self.user_behavior_repo = self.db_router.user_behavior
 

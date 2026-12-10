@@ -326,7 +326,7 @@
                 </div>
                 <div class="stat-card">
                     <div class="stat-title">距离上次预约</div>
-                    <div id="daysSinceLastAppointment" class="stat-value info">-</div>
+                    <div id="daysSinceLastBooking" class="stat-value info">-</div>
                 </div>
             </div>
             
@@ -357,7 +357,7 @@
                     <h4 style="color: #333; margin-bottom: 20px;"><i class="fas fa-chart-bar"></i> 用户统计信息</h4>
                     <div class="stats-grid" style="margin: 0;">
                         <div style="text-align: center;">
-                            <div id="totalAppointments" style="font-size: 28px; font-weight: bold; color: #4facfe; margin-bottom: 8px;">0</div>
+                            <div id="totalBookings" style="font-size: 28px; font-weight: bold; color: #4facfe; margin-bottom: 8px;">0</div>
                             <div style="color: #666; font-size: 14px;">总预约次数</div>
                         </div>
                         <div style="text-align: center;">
@@ -417,14 +417,14 @@
                 
                 const data = await response.json();
                 console.log('API返回数据:', data);
-                document.getElementById('debug-info').textContent = `调试：API成功返回，共${data.total_appointments}次预约`;
+                document.getElementById('debug-info').textContent = `调试：API成功返回，共${data.total_bookings}次预约`;
                 
                 const elements = {
                     'favoriteHost': data.favorite_host_name || '无',
                     'favoriteService': data.favorite_service || '无', 
                     'favoriteDuration': data.favorite_duration ? `${data.favorite_duration}分钟` : '无',
-                    'daysSinceLastAppointment': data.days_since_last_appointment !== null ? `${data.days_since_last_appointment}天` : '无',
-                    'totalAppointments': data.total_appointments || 0,
+                    'daysSinceLastBooking': data.days_since_last_booking !== null ? `${data.days_since_last_booking}天` : '无',
+                    'totalBookings': data.total_bookings || 0,
                     'shouldSendReminder': data.should_send_reminder ? '是' : '否'
                 };
                 
@@ -447,14 +447,14 @@
                 }
                 
                 console.log('页面更新完成');
-                document.getElementById('debug-info').textContent = `调试：页面更新完成，共${data.total_appointments}次预约`;
+                document.getElementById('debug-info').textContent = `调试：页面更新完成，共${data.total_bookings}次预约`;
                 
             } catch (error) {
                 console.error('加载用户分析数据失败:', error);
                 document.getElementById('debug-info').textContent = `调试：API调用失败 - ${error.message}`;
                 
                 // 显示错误信息
-                const elements = ['favoriteHost', 'favoriteService', 'favoriteDuration', 'daysSinceLastAppointment'];
+                const elements = ['favoriteHost', 'favoriteService', 'favoriteDuration', 'daysSinceLastBooking'];
                 elements.forEach(id => {
                     const element = document.getElementById(id);
                     if (element) {

@@ -34,18 +34,18 @@ class HostFinder:
     def find_specific_host(self, host_name: str, start_time: datetime, end_time: datetime,
                            yield_func: Optional[Callable] = None) -> Optional[Dict]:
         from services import provider
-        appointment_service = provider.appointment()
+        booking_service = provider.booking()
 
         if yield_func:
             yield_func(f"{THOUGHT_BOOKING} 用户指定了主持人：{host_name}，正在查询档期...\n")
 
-        host = appointment_service.get_host_by_name(host_name)
+        host = booking_service.get_host_by_name(host_name)
         if not host:
             if yield_func:
                 yield_func(f"{THOUGHT_BOOKING} 未找到名为「{host_name}」的主持人\n")
             return None
 
-        if appointment_service.is_host_available(host["id"], start_time, end_time):
+        if booking_service.is_host_available(host["id"], start_time, end_time):
             if yield_func:
                 yield_func(f"{THOUGHT_BOOKING} {host_name}在指定时间有空\n")
             return host
@@ -58,13 +58,13 @@ class HostFinder:
                                     start_time: datetime, end_time: datetime,
                                     yield_func: Optional[Callable] = None) -> Optional[Dict]:
         from services import provider
-        appointment_service = provider.appointment()
+        booking_service = provider.booking()
 
         if yield_func:
             yield_func(f"{THOUGHT_BOOKING} 正在按{target_host['name']}的专长寻找同类型主持人...\n")
 
         others = [
-            host for host in appointment_service.get_all_hosts()
+            host for host in booking_service.get_all_hosts()
             if host["id"] != target_host["id"] and self._supports_type(host, host_type, target_host)
         ]
         if not others:
@@ -79,7 +79,7 @@ class HostFinder:
             ordered = [others[index] for index in indices]
 
         for host in ordered:
-            if appointment_service.is_host_available(host["id"], start_time, end_time):
+            if booking_service.is_host_available(host["id"], start_time, end_time):
                 if yield_func:
                     yield_func(f"{THOUGHT_BOOKING} 找到同类型且有空的主持人：{host['name']}\n")
                 return host
@@ -104,13 +104,13 @@ class HostFinder:
                             end_time: datetime, preference: str,
                             yield_func: Optional[Callable] = None) -> Optional[Dict]:
         from services import provider
-        appointment_service = provider.appointment()
+        booking_service = provider.booking()
 
         if yield_func:
             yield_func(f"{THOUGHT_BOOKING} 正在查找空闲主持人...\n")
 
         for host in ranked_hosts:
-            if appointment_service.is_host_available(host["id"], start_time, end_time):
+            if booking_service.is_host_available(host["id"], start_time, end_time):
                 if yield_func:
                     yield_func(f"{THOUGHT_BOOKING} 找到空闲主持人：{host['name']}\n")
                 return host
@@ -119,7 +119,7 @@ class HostFinder:
             if yield_func:
                 yield_func(f"{THOUGHT_BOOKING} 偏好主持人无空闲，改为在同类型主持人里查找...\n")
             for host in pool:
-                if appointment_service.is_host_available(host["id"], start_time, end_time):
+                if booking_service.is_host_available(host["id"], start_time, end_time):
                     if yield_func:
                         yield_func(f"{THOUGHT_BOOKING} 找到空闲主持人：{host['name']}\n")
                     return host
@@ -128,16 +128,16 @@ class HostFinder:
             yield_func(f"{THOUGHT_BOOKING} 没有找到空闲主持人\n")
         return None
 
-    def find_host_with_thought(self, appointment_history: Dict[str, Any],
+    def find_host_with_thought(self, draft: Dict[str, Any],
                                yield_func: Optional[Callable] = None) -> Optional[Dict]:
         from services import provider
-        appointment_service = provider.appointment()
+        booking_service = provider.booking()
 
-        preference = appointment_history.get("preference")
-        host_type = appointment_history.get("host_type")
-        start_time_str = appointment_history.get("start_time")
-        duration_str = appointment_history.get("duration")
-        host_name = appointment_history.get("host_name")
+        preference = draft.get("preference")
+        host_type = draft.get("host_type")
+        start_time_str = draft.get("start_time")
+        duration_str = draft.get("duration")
+        host_name = draft.get("host_name")
 
         start_time, end_time, _ = self.parse_time_and_duration(start_time_str, duration_str)
         if not start_time or not end_time:
@@ -154,7 +154,7 @@ class HostFinder:
             if specific:
                 return specific
 
-            target = appointment_service.get_host_by_name(host_name)
+            target = booking_service.get_host_by_name(host_name)
             if target:
                 similar = self.find_similar_available_host(target, host_type, start_time, end_time, yield_func)
                 if similar:
@@ -166,7 +166,7 @@ class HostFinder:
                     }
             return None
 
-        all_hosts = appointment_service.get_all_hosts()
+        all_hosts = booking_service.get_all_hosts()
         if not all_hosts:
             if yield_func:
                 yield_func(f"{THOUGHT_BOOKING} 没有主持人数据\n")

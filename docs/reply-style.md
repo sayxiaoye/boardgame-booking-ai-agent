@@ -127,10 +127,9 @@
 |---|---|---|
 | 追问缺什么 | `MessageBuilder.create_missing_info_questions` | 三（一次一件） |
 | 预约摘要 | `MessageBuilder.create_booking_summary` | 一（清单） |
-| 成功 / 推荐替换 | `MessageBuilder.create_appointment_success_message` | 四（结果+为什么+出路） |
 | 谁有空 / 某时刻 | `domain/factual/copy.py: moment_free / who_free` | 二（结论先行） |
 | 游戏档案 | `domain/factual/copy.py: game_fields` | 二 |
-| 组合冲突 | `AppointmentProcessor` / `check_combination` | 四 |
+| 组合冲突 | `BookingProcessor` / `check_combination` | 四 |
 | 回显已填槽 | `graph/text.py: known_slots_note` | 一（只念关键的，不全念） |
 
 ---

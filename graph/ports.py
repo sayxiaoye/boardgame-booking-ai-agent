@@ -20,9 +20,9 @@ class Deps:
     consultant: Optional[Any] = None     # ConsultationProcessor：知识库 RAG
     catalog: Optional[Any] = None        # GameCatalogService
     host_finder: Optional[Any] = None    # HostFinder
-    database: Optional[Any] = None       # AppointmentDatabase（落单）
+    database: Optional[Any] = None       # BookingDatabase（落单）
     message_builder: Optional[Any] = None
-    processor: Optional[Any] = None      # AppointmentProcessor：槽位校验规则
+    processor: Optional[Any] = None      # BookingProcessor：槽位校验规则
     weather: Optional[Any] = None        # WeatherMcpClient（或带 fetch 的替身）
     time_parser: Optional[Any] = None    # "周六下午3点" → "2026-11-28 15:00"
 
@@ -43,11 +43,11 @@ def build_live_deps(
     """
     from config.model_provider import create_chat_model
 
-    from domain.appointment.appointment_database import AppointmentDatabase
-    from domain.appointment.appointment_processor import AppointmentProcessor
-    from domain.appointment.host_finder import HostFinder
-    from domain.appointment.input_parser import InputParser
-    from domain.appointment.message_builder import MessageBuilder
+    from domain.booking.booking_database import BookingDatabase
+    from domain.booking.booking_processor import BookingProcessor
+    from domain.booking.host_finder import HostFinder
+    from domain.booking.input_parser import InputParser
+    from domain.booking.message_builder import MessageBuilder
     from adapters.mcp.weather_client import WeatherMcpClient
     from domain.factual.responder import FactualResponder
     from services.game_catalog_service import GameCatalogService
@@ -56,11 +56,11 @@ def build_live_deps(
     message_builder = MessageBuilder()
     host_finder = HostFinder()
     catalog = GameCatalogService()
-    database = AppointmentDatabase(user_id=None if user_id is None else str(user_id), db_path=db_path)
+    database = BookingDatabase(user_id=None if user_id is None else str(user_id), db_path=db_path)
     input_parser = InputParser(llm)
     weather_tool = weather if weather is not None else WeatherMcpClient()
 
-    processor = AppointmentProcessor(
+    processor = BookingProcessor(
         input_parser,
         host_finder,
         message_builder,

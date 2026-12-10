@@ -1,7 +1,7 @@
 """预约带：只改草稿，不写库。
 
 槽位校验（目录、时长补全、主持类型推断）直接复用
-`AppointmentProcessor.update_history_from_data` —— 那是你调好的业务规则，不该重写。
+`BookingProcessor.update_history_from_data` —— 那是你调好的业务规则，不该重写。
 """
 
 from __future__ import annotations

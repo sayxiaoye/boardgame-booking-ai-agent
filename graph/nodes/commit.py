@@ -112,7 +112,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
 
         if found is None:
             text = (
-                builder.create_appointment_failure_message(draft.get("host_name"))
+                builder.create_booking_failure_message(draft.get("host_name"))
                 if builder is not None
                 else "这个时段没有合适的主持人，请换个条件。"
             )
@@ -203,7 +203,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
         host_id = None if self_play else draft.get("host_id")
         session_id = state.get("session_id") or "session"
         try:
-            ok = database.save_appointment(host_id, start, end, draft, session_id)
+            ok = database.save_booking(host_id, start, end, draft, session_id)
         except Exception as exc:
             print(f"[commit_write] save failed: {exc}")
             ok = False
@@ -219,7 +219,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             if self_play:
                 text = builder.create_self_play_success_message(draft)
             else:
-                text = builder.create_appointment_success_message(
+                text = builder.create_booking_success_message(
                     {"name": draft.get("host_name"), "id": host_id}, draft
                 )
         else:

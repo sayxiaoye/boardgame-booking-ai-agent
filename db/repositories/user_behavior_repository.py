@@ -276,16 +276,16 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             ).count()
             
             # 预约次数
-            appointment_count = session.query(UserBehavior).filter(
+            booking_count = session.query(UserBehavior).filter(
                 UserBehavior.user_id == user_id,
-                UserBehavior.action_type == 'appointment',
+                UserBehavior.action_type == "booking",
                 UserBehavior.created_at >= cutoff_date
             ).count()
             
             # 咨询次数
             consultation_count = session.query(UserBehavior).filter(
                 UserBehavior.user_id == user_id,
-                UserBehavior.action_type == 'consultation',
+                UserBehavior.action_type == "consultation",
                 UserBehavior.created_at >= cutoff_date
             ).count()
             
@@ -297,7 +297,7 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
                 func.count(UserBehavior.host_id).label('count')
             ).join(Host).filter(
                 UserBehavior.user_id == user_id,
-                UserBehavior.action_type == 'appointment',
+                UserBehavior.action_type == "booking",
                 UserBehavior.created_at >= cutoff_date
             ).group_by(UserBehavior.host_id, Host.name).order_by(
                 func.count(UserBehavior.host_id).desc()
@@ -306,12 +306,12 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             # 最后一次访问
             last_visit = session.query(UserBehavior).filter(
                 UserBehavior.user_id == user_id,
-                UserBehavior.action_type == 'appointment'
+                UserBehavior.action_type == "booking",
             ).order_by(UserBehavior.created_at.desc()).first()
             
             return {
                 'total_behaviors': total_behaviors,
-                'appointment_count': appointment_count,
+                'booking_count': booking_count,
                 'consultation_count': consultation_count,
                 'favorite_host_id': favorite_host[0] if favorite_host else None,
                 'favorite_host_name': favorite_host[1] if favorite_host else None,
@@ -331,10 +331,10 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             popularity = session.query(
                 UserBehavior.host_id,
                 Host.name,
-                func.count(UserBehavior.host_id).label('appointment_count'),
+                func.count(UserBehavior.host_id).label('booking_count'),
                 func.count(func.distinct(UserBehavior.user_id)).label('unique_users')
             ).join(Host).filter(
-                UserBehavior.action_type == 'appointment',
+                UserBehavior.action_type == "booking",
                 UserBehavior.created_at >= cutoff_date
             ).group_by(UserBehavior.host_id, Host.name).order_by(
                 func.count(UserBehavior.host_id).desc()
@@ -344,7 +344,7 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
                 {
                     'host_id': p[0],
                     'host_name': p[1],
-                    'appointment_count': p[2],
+                    'booking_count': p[2],
                     'unique_users': p[3]
                 }
                 for p in popularity

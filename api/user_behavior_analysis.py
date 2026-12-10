@@ -32,8 +32,8 @@ class UserAnalysisResponse(BaseModel):
     favorite_host_name: Optional[str] = None
     favorite_service: Optional[str] = None
     favorite_duration: Optional[int] = None
-    total_appointments: int = 0
-    days_since_last_appointment: Optional[int] = None
+    total_bookings: int = 0
+    days_since_last_booking: Optional[int] = None
     should_send_reminder: bool = False
 
 
@@ -66,8 +66,8 @@ async def get_user_analysis(user_id: str) -> UserAnalysisResponse:
             favorite_host_name=_host_name(host_id) if host_id else None,
             favorite_service=analysis.get("favorite_service"),
             favorite_duration=analysis.get("favorite_duration"),
-            total_appointments=analysis.get("total_appointments", 0),
-            days_since_last_appointment=analysis.get("days_since_last_appointment"),
+            total_bookings=analysis.get("total_bookings", 0),
+            days_since_last_booking=analysis.get("days_since_last_booking"),
             should_send_reminder=analysis.get("should_send_reminder", False),
         )
     except Exception as e:

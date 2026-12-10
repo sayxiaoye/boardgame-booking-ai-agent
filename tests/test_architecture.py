@@ -1,6 +1,6 @@
 """分层守卫：平级的领域不该互相 import。
 
-真实来源：`domain/factual` 为了判"这句话是不是在查进度"，`import domain.appointment.message_builder`
+真实来源：`domain/factual` 为了判"这句话是不是在查进度"，`import domain.booking.message_builder`
 —— 咨询域依赖预约域，于是改预约域之前得先读咨询域有没有在用。
 
 正确的形状是：**共用的小判断放 `domain/common/`**，领域能力留在各自域里。
@@ -32,14 +32,14 @@ def _modules(package: str) -> list[Path]:
     return sorted(p for p in base.glob("*.py") if p.name != "__init__.py")
 
 
-def test_factual_does_not_depend_on_appointment():
+def test_factual_does_not_depend_on_booking():
     for path in _modules("factual"):
-        offenders = [m for m in _top_level_imports(path) if m.startswith("domain.appointment")]
+        offenders = [m for m in _top_level_imports(path) if m.startswith("domain.booking")]
         assert not offenders, f"{path.name} 顶层 import 了 {offenders}"
 
 
-def test_appointment_does_not_depend_on_factual():
-    for path in _modules("appointment"):
+def test_booking_does_not_depend_on_factual():
+    for path in _modules("booking"):
         offenders = [m for m in _top_level_imports(path) if m.startswith("domain.factual")]
         assert not offenders, f"{path.name} 顶层 import 了 {offenders}"
 

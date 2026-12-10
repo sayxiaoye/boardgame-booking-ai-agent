@@ -13,7 +13,7 @@ class DatabaseRouter:
     3. 协调各个Repository的操作
     """
     
-    def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db'):
+    def __init__(self, db_path: str = 'sqlite:///data/boardgame_booking.db'):
         """
         初始化数据库路由器
         
@@ -84,8 +84,8 @@ class HostDBRouter:
     def get_hosts_by_type(self, host_type: str):
         return self.host_repo.get_hosts_by_type(host_type)
 
-    def add_schedule(self, host_id: int, start_time, end_time, status, appointment_id=None) -> int:
-        return self.host_repo.add_schedule(host_id, start_time, end_time, status, appointment_id)
+    def add_schedule(self, host_id: int, start_time, end_time, status, booking_id=None) -> int:
+        return self.host_repo.add_schedule(host_id, start_time, end_time, status, booking_id)
 
     def get_host_schedules(self, host_id: int, date):
         return self.host_repo.get_host_schedules(host_id, date)
@@ -142,7 +142,7 @@ class KnowledgeDBRouter:
 # ---------------------------------------------------------------------------
 import threading
 
-DEFAULT_DSN = "sqlite:///data/smart_appointment.db"
+DEFAULT_DSN = "sqlite:///data/boardgame_booking.db"
 
 _shared: dict[str, "DatabaseRouter"] = {}
 _shared_lock = threading.Lock()

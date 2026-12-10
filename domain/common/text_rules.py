@@ -2,7 +2,7 @@
 
 规则：**同一句话的判断，不要放在谁的领域里。**
 
-`is_status_question`（"我的预约到哪一步了"）本来住在 `domain/appointment/message_builder.py`，
+`is_status_question`（"我的预约到哪一步了"）本来住在 `domain/booking/message_builder.py`，
 于是 `domain/factual`（咨询）为了判断"这是不是在查进度"，必须 import 预约域 ——
 两个平级的领域互相引用，谁先改谁就得先读对方。
 

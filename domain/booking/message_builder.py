@@ -30,9 +30,9 @@ class MessageBuilder:
             "preference": "对主持人的风格有偏好吗？没有的话可以直接说没有。",
         }
 
-    def create_appointment_success_message(self, host: Dict[str, Any], appointment_history: Dict[str, Any]) -> str:
-        summary = self._booking_summary(appointment_history)
-        label = host_type_label(appointment_history.get("host_type"))
+    def create_booking_success_message(self, host: Dict[str, Any], draft: Dict[str, Any]) -> str:
+        summary = self._booking_summary(draft)
+        label = host_type_label(draft.get("host_type"))
         if host.get("is_recommendation"):
             original = host.get("original_host") or {}
             return (
@@ -41,17 +41,17 @@ class MessageBuilder:
             )
         return f"\n{summary}主持人：{host['name']}（{label}）。预约成功！\n"
 
-    def create_self_play_success_message(self, appointment_history: Dict[str, Any]) -> str:
-        summary = self._booking_summary(appointment_history)
+    def create_self_play_success_message(self, draft: Dict[str, Any]) -> str:
+        summary = self._booking_summary(draft)
         return f"\n{summary}这场是自助，不安排主持人。预约成功！\n"
 
     def create_host_recommendation_message(self, original_host: Dict[str, Any],
                                            recommended_host: Dict[str, Any],
-                                           appointment_history: Dict[str, Any],
+                                           draft: Dict[str, Any],
                                            llm=None) -> str:
-        game = appointment_history.get("game", "桌游")
-        start_time = time_config.format_display(appointment_history.get("start_time"))
-        label = host_type_label(appointment_history.get("host_type"))
+        game = draft.get("game", "桌游")
+        start_time = time_config.format_display(draft.get("start_time"))
+        label = host_type_label(draft.get("host_type"))
 
         if llm:
             try:
@@ -92,52 +92,52 @@ class MessageBuilder:
                 print(f"LLM生成拒绝消息失败: {exc}")
         return "\n好的。您可以换一个时间，或告诉我其他主持类型，我再帮您看档期。\n"
 
-    def create_appointment_failure_message(self, host_name: str) -> str:
+    def create_booking_failure_message(self, host_name: str) -> str:
         if is_known(host_name):
             from services import provider
-            host = provider.appointment().get_host_by_name(host_name)
+            host = provider.booking().get_host_by_name(host_name)
             if host:
                 return f"\n抱歉，{host_name}在这个时段没空，也没有同类型的主持人能顶上。请换个时间，或改主持类型。\n"
             return f"\n抱歉，没有找到名为「{host_name}」的主持人。请确认姓名，或改由我们按类型安排。\n"
         return "\n抱歉，这个时段没有合适的主持人空闲。请换个时间，或改成自助（如果这款游戏允许）。\n"
 
-    def create_booking_summary(self, appointment_history: Dict[str, Any]) -> str:
+    def create_booking_summary(self, draft: Dict[str, Any]) -> str:
         """落单前的确认摘要（等用户回复"确认"才真正写入）。"""
-        game = appointment_history.get("game") or "桌游"
-        players = appointment_history.get("player_count") or "-"
-        start_time = time_config.format_display(appointment_history.get("start_time")) or "-"
-        duration = appointment_history.get("duration") or "-"
-        note = "（已按建议时长）" if appointment_history.get("duration_defaulted") else ""
-        if appointment_history.get("host_type") == "self_play":
+        game = draft.get("game") or "桌游"
+        players = draft.get("player_count") or "-"
+        start_time = time_config.format_display(draft.get("start_time")) or "-"
+        duration = draft.get("duration") or "-"
+        note = "（已按建议时长）" if draft.get("duration_defaulted") else ""
+        if draft.get("host_type") == "self_play":
             host = "自助，不安排主持"
         else:
-            host = appointment_history.get("host_name") or (
-                host_type_label(appointment_history.get("host_type")) or "暂未指定"
+            host = draft.get("host_name") or (
+                host_type_label(draft.get("host_type")) or "暂未指定"
             )
-            if appointment_history.get("host_carried") and appointment_history.get("host_name"):
+            if draft.get("host_carried") and draft.get("host_name"):
                 host = f"{host}（沿用上次选的）"
         return (
             f"请确认预约：《{game}》，{players}人，{start_time}，时长{duration}{note}，"
             f"主持：{host}。回复「确认」我就为您锁定。"
         )
 
-    def create_missing_info_questions(self, missing_info: List[str], appointment_history: Dict[str, Any] = None) -> str:
+    def create_missing_info_questions(self, missing_info: List[str], draft: Dict[str, Any] = None) -> str:
         questions = [self.missing_info_prompts.get(field, f"请补充{field}") for field in missing_info]
         prefix = ""
-        history = appointment_history or {}
+        history = draft or {}
         if history.get("duration_defaulted") and "duration" not in missing_info and history.get("game"):
             prefix = f"时长先按《{history['game']}》的建议 {history.get('duration')} 安排。"
         return "\n" + prefix + " ".join(questions) + "\n"
 
-    def create_clarify_message(self, question: str, appointment_history: Dict[str, Any] = None) -> str:
-        history = appointment_history or {}
+    def create_clarify_message(self, question: str, draft: Dict[str, Any] = None) -> str:
+        history = draft or {}
         prefix = ""
         if history.get("duration_defaulted") and history.get("game"):
             prefix = f"时长先按《{history['game']}》的建议 {history.get('duration')} 安排。"
         return "\n" + prefix + question + "\n"
 
-    def create_status_message(self, appointment_history: Dict[str, Any], saved: Dict[str, Any] = None) -> str:
-        history = appointment_history or {}
+    def create_status_message(self, draft: Dict[str, Any], saved: Dict[str, Any] = None) -> str:
+        history = draft or {}
         parts = []
         if is_known(history.get("game")) or is_known(history.get("start_time")):
             bits = []
@@ -206,11 +206,11 @@ class MessageBuilder:
             return None
         return host.get("name")
 
-    def _booking_summary(self, appointment_history: Dict[str, Any]) -> str:
-        game = appointment_history.get("game") or "桌游"
-        players = appointment_history.get("player_count")
-        start_time = appointment_history.get("start_time") or ""
-        duration = appointment_history.get("duration") or ""
-        duration_note = "（已按建议时长安排）" if appointment_history.get("duration_defaulted") else ""
+    def _booking_summary(self, draft: Dict[str, Any]) -> str:
+        game = draft.get("game") or "桌游"
+        players = draft.get("player_count")
+        start_time = draft.get("start_time") or ""
+        duration = draft.get("duration") or ""
+        duration_note = "（已按建议时长安排）" if draft.get("duration_defaulted") else ""
         player_text = f"{players}人，" if players else ""
         return f"已为您预约《{game}》，{player_text}{start_time}，时长{duration}{duration_note}。"

@@ -27,7 +27,7 @@ class PreferenceManager:
             return self.behavior_service.user_behavior_repo
         return None
 
-    def update_preferences_from_appointment(self, user_id: str, action_data: Dict[str, Any], host_id: int = None):
+    def update_preferences_from_booking(self, user_id: str, action_data: Dict[str, Any], host_id: int = None):
         """从预约数据中更新当前用户的主持人、游戏、主持类型和时间偏好。"""
         try:
             if host_id:

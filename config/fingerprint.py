@@ -47,7 +47,7 @@ def git_revision() -> str:
         return "nogit"
 
 
-def knowledge_docs(db_path: str = "data/smart_appointment.db") -> int:
+def knowledge_docs(db_path: str = "data/boardgame_booking.db") -> int:
     """活跃知识文档数。读库而不是问服务：服务要建索引，太重。"""
     try:
         conn = sqlite3.connect(db_path)

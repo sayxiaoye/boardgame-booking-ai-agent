@@ -24,7 +24,7 @@ class HostService:
         """
         cls._hosts_cache = None
 
-    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db", router=None):
+    def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
         self.db = router or shared_router(db_path)
         # 陈屿与林可的专长故意接近，供指定主持人没空时做相似推荐
         self.default_hosts = [

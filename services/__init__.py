@@ -20,7 +20,7 @@ from .text_embedding import (
 from .knowledge_service import KnowledgeService
 from .host_service import HostService
 from .game_catalog_service import GameCatalogService
-from .appointment_service import AppointmentService
+from .booking_service import BookingService
 from .user_behavior_service import UserBehaviorService
 
 __all__ = [
@@ -31,6 +31,6 @@ __all__ = [
     'KnowledgeService',
     'HostService',
     'GameCatalogService',
-    'AppointmentService',
+    'BookingService',
     'UserBehaviorService',
 ]

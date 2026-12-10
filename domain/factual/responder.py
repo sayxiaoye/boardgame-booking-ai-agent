@@ -60,9 +60,9 @@ class FactualResponder:
 
     # ------------------------------------------------------------------ 分派
 
-    async def reply(self, text: str, appointment_agent: Any = None) -> Optional[Answer]:
+    async def reply(self, text: str, booking_context: Any = None) -> Optional[Answer]:
         if is_status_question(text):
-            return Answer(await self._own_status(appointment_agent))
+            return Answer(await self._own_status(booking_context))
         hosts = self._load_hosts()
         decision = classify_utterance(text, [host["name"] for host in hosts], self._resolve_game)
         kind = decision["kind"]
@@ -157,7 +157,7 @@ class FactualResponder:
             return host["schedules"]
         from services import provider
 
-        return provider.appointment().get_host_schedules(host["id"], moment)
+        return provider.booking().get_host_schedules(host["id"], moment)
 
     def _by_name(self, hosts: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
         for host in hosts:
@@ -165,17 +165,17 @@ class FactualResponder:
                 return host
         return None
 
-    async def _own_status(self, appointment_agent: Any) -> str:
-        if appointment_agent is not None and hasattr(appointment_agent, "stream_status"):
+    async def _own_status(self, booking_context: Any) -> str:
+        if booking_context is not None and hasattr(booking_context, "stream_status"):
             chunks = []
-            async for token in appointment_agent.stream_status():
+            async for token in booking_context.stream_status():
                 chunks.append(token)
             return "".join(chunks)
-        from domain.appointment.message_builder import MessageBuilder
+        from domain.booking.message_builder import MessageBuilder
 
         history = {}
-        if appointment_agent is not None:
-            history = getattr(appointment_agent, "appointment_history", None) or {}
+        if booking_context is not None:
+            history = getattr(booking_context, "draft", None) or {}
         return f"{REPLY_BOOKING}{MessageBuilder().create_status_message(history, None)}"
 
     # ------------------------------------------------------------------ 算 + 交给文案层

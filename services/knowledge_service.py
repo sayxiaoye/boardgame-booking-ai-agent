@@ -44,7 +44,7 @@ class KnowledgeService:
         """写入成功后调用：让所有实例的索引作废，谁下次搜索谁重建。"""
         cls._generation += 1
     
-    def __init__(self, db_path: str = 'sqlite:///data/smart_appointment.db', router=None):
+    def __init__(self, db_path: str = 'sqlite:///data/boardgame_booking.db', router=None):
         # router 可以注入（测试 / 进程级共享）；不传就用进程级那一个
         self.db_router = router or shared_router(db_path)
         self.db = self.db_router.knowledge  # 通过router访问knowledge repository

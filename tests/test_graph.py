@@ -19,8 +19,8 @@ from graph import (
     open_sqlite_checkpointer,
 )
 from graph.pending import expire, new_pending
-from domain.appointment.host_finder import HostFinder
-from domain.appointment.message_builder import MessageBuilder
+from domain.booking.host_finder import HostFinder
+from domain.booking.message_builder import MessageBuilder
 from domain.factual.responder import Answer
 from tests.scripted_chat import ScriptedChatModel
 
@@ -59,7 +59,7 @@ class FakeDB:
     def __init__(self):
         self.rows = []
 
-    def save_appointment(self, host_id, start, end, history, session_id):
+    def save_booking(self, host_id, start, end, history, session_id):
         self.rows.append({"host_id": host_id, "start": str(start), "history": dict(history)})
         return True
 
@@ -753,18 +753,18 @@ def test_impossible_combination_is_reported_instead_of_asking_host_type():
 def test_check_combination_on_real_catalog_data():
     """真库数据：恐龙小镇只收少儿向主持，周宁只做店员/专业。"""
     from services.host_service import HostService
-    from domain.appointment.appointment_database import AppointmentDatabase
-    from domain.appointment.appointment_processor import AppointmentProcessor
-    from domain.appointment.input_parser import InputParser
+    from domain.booking.booking_database import BookingDatabase
+    from domain.booking.booking_processor import BookingProcessor
+    from domain.booking.input_parser import InputParser
 
     if HostService().get_host_by_name("周宁") is None:
         pytest.skip("演示数据里没有周宁")
 
-    processor = AppointmentProcessor(
+    processor = BookingProcessor(
         InputParser(ScriptedChatModel(script={"*": "{}"})),
         HostFinder(),
         MessageBuilder(),
-        AppointmentDatabase(),
+        BookingDatabase(),
     )
 
     assert processor.check_combination({"game": "恐龙小镇", "host_name": "周宁", "player_count": 4})
@@ -1408,15 +1408,15 @@ def test_past_start_time_is_wiped_without_asking():
 
 # ------------------------------------------------------------------ 44
 def _processor():
-    from domain.appointment.appointment_database import AppointmentDatabase
-    from domain.appointment.appointment_processor import AppointmentProcessor
-    from domain.appointment.input_parser import InputParser
+    from domain.booking.booking_database import BookingDatabase
+    from domain.booking.booking_processor import BookingProcessor
+    from domain.booking.input_parser import InputParser
 
-    return AppointmentProcessor(
+    return BookingProcessor(
         InputParser(ScriptedChatModel(script={"*": "{}"})),
         HostFinder(),
         MessageBuilder(),
-        AppointmentDatabase(),
+        BookingDatabase(),
     )
 
 

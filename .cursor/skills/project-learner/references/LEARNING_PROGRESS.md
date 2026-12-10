@@ -1,6 +1,6 @@
-# Project Learning Progress — Smart Appointment AI Agent
+# Project Learning Progress — Boardgame Booking AI Agent
 
-Last updated: 2026-05-06
+Last updated: 2026-12-10
 Total: 0/40 mastered
 
 ## Domain Summary

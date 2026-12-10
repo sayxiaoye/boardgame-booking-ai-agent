@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-DB_PATH = "data/smart_appointment.db"
+DB_PATH = "data/boardgame_booking.db"
 KEEP_DAYS = 7
 CLEAN_EVERY = 200
 FRAGMENT_CHARS = 60

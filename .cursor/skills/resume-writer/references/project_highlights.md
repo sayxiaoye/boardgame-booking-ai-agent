@@ -1,4 +1,4 @@
-# 项目技术亮点清单（Smart Appointment AI Agent）
+# 项目技术亮点清单（Boardgame Booking AI Agent）
 
 > 从 README、源码提炼，供简历编写时按需选取。每个亮点附带源码锚点、简历话术方向和可量化角度。  
 > **口径**：单图编排 + 领域模块；不要写成多套独立 Agent 互调。
@@ -16,7 +16,7 @@
 **技术要点**：
 - 一张 `StateGraph` 负责入口、草稿守卫、拆句理解、预约/咨询分发与提交子图。
 - `pending` 结构化记录「问过什么、缺什么、答案回哪」；checkpointer 按 `thread_id` 跨进程恢复。
-- 领域能力在 `domain/factual|consultant|appointment`，节点只做编排；写库集中在 `commit_write`。
+- 领域能力在 `domain/factual|consultant|booking`，节点只做编排；写库集中在 `commit_write`。
 
 **简历话术方向**：
 - "基于 LangGraph 构建单图对话编排：跨回合追问用 checkpointer + pending 续接，预约/咨询/事实问答由领域模块承接，避免多套 Agent 状态分叉。"
@@ -27,10 +27,10 @@
 ## 亮点 2：预约状态管理与智能主持人匹配
 
 **源码锚点**：
-- `domain/appointment/appointment_processor.py`
-- `domain/appointment/input_parser.py`
-- `domain/appointment/host_finder.py`
-- `domain/appointment/appointment_database.py`
+- `domain/booking/booking_processor.py`
+- `domain/booking/input_parser.py`
+- `domain/booking/host_finder.py`
+- `domain/booking/booking_database.py`
 - `graph/nodes/booking.py`
 - `graph/nodes/commit.py`
 

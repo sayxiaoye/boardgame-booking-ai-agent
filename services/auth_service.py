@@ -19,7 +19,7 @@ class DuplicateUsernameError(AuthValidationError):
 
 
 class AuthService:
-    def __init__(self, db_path: str = "sqlite:///data/smart_appointment.db", router=None):
+    def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
         self.db = router or shared_router(db_path)
         self.users = self.db.users
 

@@ -97,7 +97,7 @@ def test_prompts_are_rendered_not_left_as_placeholders():
 
     这类错误语法检查抓不到（普通字符串里的花括号完全合法），只有真机或断言能发现。
     """
-    from domain.appointment.message_builder import MessageBuilder
+    from domain.booking.message_builder import MessageBuilder
 
     prompts = MessageBuilder().missing_info_prompts
     assert "专业主持人" in prompts["host_type"], "可选清单没渲染进去"

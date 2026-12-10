@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 os.environ["SKIP_SYSTEM_INIT"] = "1"
 
-from domain.appointment.appointment_database import AppointmentDatabase
+from domain.booking.booking_database import BookingDatabase
 from domain.consultant.consultation_processor import ConsultationProcessor
 from db.base.session_manager import SessionManager
 from db.models import User, UserBehavior, UserPreference
@@ -42,10 +42,10 @@ def _cleanup(usernames):
             session.query(User).filter(User.id.in_([user.id for user in users])).delete(synchronize_session=False)
 
 
-def test_saved_appointment_behavior_and_preferences_belong_to_that_user(tmp_path: Path):
+def test_saved_booking_behavior_and_preferences_belong_to_that_user(tmp_path: Path):
     url = "sqlite:///" + (tmp_path / "booking.db").as_posix()
-    database = AppointmentDatabase(user_id="15", db_path=url)
-    saved = database.save_appointment(
+    database = BookingDatabase(user_id="15", db_path=url)
+    saved = database.save_booking(
         None,
         datetime(2026, 11, 24, 13, 0),
         datetime(2026, 11, 24, 14, 30),
@@ -55,7 +55,7 @@ def test_saved_appointment_behavior_and_preferences_belong_to_that_user(tmp_path
     assert saved is True
 
     service = UserBehaviorService(url)
-    behaviors = service.get_user_behaviors("15", action_type="appointment")
+    behaviors = service.get_user_behaviors("15", action_type="booking")
     assert len(behaviors) == 1
     assert behaviors[0]["user_id"] == "15"
     assert behaviors[0]["user_id"] != "default_user"
@@ -67,7 +67,7 @@ def test_saved_appointment_behavior_and_preferences_belong_to_that_user(tmp_path
     assert service.get_user_preferences("16") == []
 
     # 「最近一次已确认」同样按用户隔离：16 查不到 15 的预约
-    assert service.get_user_behaviors("16", action_type="appointment") == []
+    assert service.get_user_behaviors("16", action_type="booking") == []
 
 
 def test_consultation_record_uses_current_user(monkeypatch):
@@ -154,7 +154,7 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
                 seen[self.user_id] = text
                 if text.startswith("完成预约:"):
                     game = text.split(":", 1)[1]
-                    AppointmentDatabase(user_id=self.user_id).save_appointment(
+                    BookingDatabase(user_id=self.user_id).save_booking(
                         None,
                         datetime(2026, 11, 24, 13, 0),
                         datetime(2026, 11, 24, 14, 30),
@@ -190,7 +190,7 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
 
         legacy = UserBehaviorService().record_behavior(
             user_id="default_user",
-            action_type="appointment",
+            action_type="booking",
             action_data={"game": "旧的默认记录", "duration": 60},
         )
         assert legacy is True
@@ -201,9 +201,9 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
         analysis_a = client.get("/api/user-behavior/analysis")
         analysis_b = other.get("/api/user-behavior/analysis")
         assert analysis_a.status_code == 200
-        assert analysis_a.json()["total_appointments"] == 1
+        assert analysis_a.json()["total_bookings"] == 1
         assert analysis_a.json()["favorite_service"] == "只属于甲"
-        assert analysis_b.json()["total_appointments"] == 2
+        assert analysis_b.json()["total_bookings"] == 2
         assert analysis_b.json()["favorite_service"] == "只属于乙"
 
         page = client.get("/user_behavior")

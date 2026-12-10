@@ -11,8 +11,8 @@ import asyncio
 import json
 
 from graph import Deps, build_app, conv_thread_id
-from domain.appointment.host_finder import HostFinder
-from domain.appointment.message_builder import MessageBuilder
+from domain.booking.host_finder import HostFinder
+from domain.booking.message_builder import MessageBuilder
 from tests.scripted_chat import ScriptedChatModel
 from domain.factual.responder import Answer
 from config.speakers import REPLY_CONSULT
@@ -47,7 +47,7 @@ class FakeDB:
     def __init__(self):
         self.rows = []
 
-    def save_appointment(self, host_id, start, end, history, session_id):
+    def save_booking(self, host_id, start, end, history, session_id):
         self.rows.append({"host_id": host_id, "start": str(start), "end": str(end), **history})
         return True
 

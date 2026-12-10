@@ -14,7 +14,7 @@
 from functools import lru_cache
 
 from db.db_router import DEFAULT_DSN
-from services.appointment_service import AppointmentService
+from services.booking_service import BookingService
 from services.game_catalog_service import GameCatalogService
 from services.host_service import HostService
 from services.knowledge_service import KnowledgeService
@@ -32,8 +32,8 @@ def game_catalog(db_path: str = DEFAULT_DSN) -> GameCatalogService:
 
 
 @lru_cache(maxsize=None)
-def appointment(db_path: str = DEFAULT_DSN) -> AppointmentService:
-    return AppointmentService(db_path)
+def booking(db_path: str = DEFAULT_DSN) -> BookingService:
+    return BookingService(db_path)
 
 
 @lru_cache(maxsize=None)
@@ -48,5 +48,5 @@ def user_behavior(db_path: str = DEFAULT_DSN) -> UserBehaviorService:
 
 def reset() -> None:
     """丢掉落缓存（测试用：换库 / 换替身后重新取）。"""
-    for factory in (host, game_catalog, appointment, knowledge, user_behavior):
+    for factory in (host, game_catalog, booking, knowledge, user_behavior):
         factory.cache_clear()

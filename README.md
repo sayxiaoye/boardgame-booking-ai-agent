@@ -1,6 +1,6 @@
-# Smart Appointment AI Agent
+# Boardgame Booking AI Agent
 
-Smart Appointment AI Agent 是一个面向桌游门店场景的智能预约与咨询系统。基于 FastAPI、LangChain、LangGraph、FAISS 和 SQLite：**一张状态图负责编排**（跨回合追问、路由、状态持久化），**按领域拆开的模块负责具体能力**（事实问答、RAG 咨询、预约规则、行为分析）。实现了登录隔离、事实查询、意图识别、知识问答、主持人档期匹配、预约管理、行为分析和回访提醒。
+Boardgame Booking AI Agent 是一个面向桌游门店场景的智能预约与咨询系统。基于 FastAPI、LangChain、LangGraph、FAISS 和 SQLite：**一张状态图负责编排**（跨回合追问、路由、状态持久化），**按领域拆开的模块负责具体能力**（事实问答、RAG 咨询、预约规则、行为分析）。实现了登录隔离、事实查询、意图识别、知识问答、主持人档期匹配、预约管理、行为分析和回访提醒。
 
 这个项目把门店前台的高频工作拆开处理：先确认是谁在说话，再判断这句话是在查档期、查游戏、预约，还是问店内知识。预约按游戏、主持类型、人数和时长匹配主持人；自助场次不占档。预约成功后可以带上天气说明，回访提醒则使用该用户自己的称呼、常玩游戏和常约主持人。
 
@@ -248,7 +248,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── common/                       # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
 │   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻、营业时间
 │   ├── consultant/                   # 知识检索、提示词、回答生成
-│   ├── appointment/                  # 预约解析、主持人匹配、消息构建
+│   ├── booking/                  # 预约解析、主持人匹配、消息构建
 │   ├── user_behavior/                # 行为记录、偏好管理、模式分析
 │   └── user_behavior/facade.py       # 门面：记录 / 分析 / 回访文案
 ├── api/                             # API 编排层（按登录用户隔离）
@@ -258,7 +258,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── knowledge.py                  # 知识库接口
 │   └── user_behavior_analysis.py     # 当前用户的行为分析与回访
 ├── services/                        # I/O 与外部适配（不放业务判断）
-│   ├── appointment_service.py        # 预约表读写
+│   ├── booking_service.py            # 预约表读写
 │   ├── knowledge_service.py          # 知识库 + 向量检索（MIN_SCORE=0.6）
 │   ├── host_service.py               # 主持人（含唯一缓存）
 │   ├── game_catalog_service.py       # 游戏目录与校验
@@ -369,7 +369,7 @@ SESSION_SECRET=replace_with_a_long_random_string
 # EXPOSE_FINGERPRINT=0
 ```
 
-数据库默认使用 `sqlite:///data/smart_appointment.db`。需要换路径时设置 `DATABASE_URL`。
+数据库默认使用 `sqlite:///data/boardgame_booking.db`。需要换路径时设置 `DATABASE_URL`。
 
 常见配置方向：
 

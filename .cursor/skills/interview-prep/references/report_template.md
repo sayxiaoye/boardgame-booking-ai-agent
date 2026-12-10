@@ -3,7 +3,7 @@
 生成文件名：`interview_report_YYYYMMDD_HHMMSS.md`
 
 ```markdown
-# Smart Appointment AI Agent 模拟面试报告
+# Boardgame Booking AI Agent 模拟面试报告
 
 面试时间: YYYY-MM-DD HH:MM:SS
 面试风格: FAST / DEEP / CODE / HARD / MIX

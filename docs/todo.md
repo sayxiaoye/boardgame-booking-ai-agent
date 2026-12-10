@@ -55,8 +55,8 @@
 
 - [ ] **2026/12/09_21:22:45 · services 杂项（低优先）** ——
   ① `host_service._hosts_cache` 类级缓存无锁，失效靠调用方记得调 `invalidate_cache()`；
-  ② `appointment_service.save_appointment` 自助场次 `return True` 但不写任何记录，
-     `appointment_id = int(time.time()*1000)` 是伪 ID；
+  ② `booking_service.save_booking` 自助场次 `return True` 但不写任何记录，
+     `booking_id = int(time.time()*1000)` 是伪 ID；
   ③ `text_embedding.py:1` 还留着化石注释 `# utils/embedding_matcher.py`，
      `embed_input(model=, timeout=600, dimensions=)` 三个参数从不使用。
 
@@ -138,14 +138,14 @@
 - [x] **2026/12/09_13:56:57 + 21:22:43 · 进程级 router + 服务注入**（2026-12-09）——
   **一个进程一个 engine**：`db/db_router.py` 新增 `shared_router(dsn)`（threading + 按 dsn 缓存）
   与 `close_shared()`；六个服务的构造函数改成 `(db_path=..., router=None)` → `router or shared_router(db_path)`。
-  **实例收口**：新增 `services/provider.py`（`host()` / `game_catalog()` / `appointment()` / `knowledge()` /
+  **实例收口**：新增 `services/provider.py`（`host()` / `game_catalog()` / `booking()` / `knowledge()` /
   `user_behavior()`，`lru_cache`，按 dsn 区分）；domain 里所有 `XxxService()` 改成 `provider.xxx()`。
   **删掉“服务释放自己的 router”那套**：服务不再拥有 router，`close()`、`owns_router.py` mixin、
   `Deps.close()` / `_close_owned` 全部删除；`ChatRuntime` 淘汰/关闭只清缓存，不动数据库；
   `shutdown_system` 改调 `close_shared()`。`KnowledgeService.initialize()` 变幂等（共享实例不该被重复初始化）。
   **纠错**：原条目写“domain 12 处实例化”，实际是 **18 处** —— 之前的 grep 只数 `= XxxService(` 的形状，
-  漏掉了 `return HostService()`、`AppointmentService(x) if ... else AppointmentService()`、`_catalog()` 这类。
-  新守卫按正则扫全 `domain/`，第一次跑就抓出剩下 6 处（`appointment_database` 2、`responder` 4）。
+  漏掉了 `return HostService()`、`BookingService(x) if ... else BookingService()`、`_catalog()` 这类。
+  新守卫按正则扫全 `domain/`，第一次跑就抓出剩下 6 处（`booking_database` 2、`responder` 4）。
   守卫 `tests/test_runtime_cache.py` 8 条：缓存淘汰/LRU/stop 清理、服务共用一个 router、
   **服务里不许再定义 close()**、**服务不许自建 DatabaseRouter**、**domain 不许实例化服务**、
   **build_live_deps 不许新建 engine**。都做过“改回旧写法就红”的验证。
@@ -218,7 +218,7 @@
   pytest 当场报 `AttributeError`，方法已恢复。教训：按"接收者变量名"grep 会漏掉别名调用，
   删方法前先跑测试或者按**方法名**全局搜。最终保留 `record_behavior` / `get_user_behaviors` /
   `get_user_preferences` 三个方法，都是被真实调用且只做转发的。
-  **结论：留着这一层**（不消掉）—— 它和 `appointment_service` / `host_service` 同形，
+  **结论：留着这一层**（不消掉）—— 它和 `booking_service` / `host_service` 同形，
   是 domain 的数据门面；删掉会让 `domain/user_behavior` 的 `behavior_db` 直接吃 repo，
   把 db 依赖推进领域层，而收益只是少一个 70 行的文件。
   **368 passed**；真机：预约落单 → `user_behaviors` +1、`user_preferences` +4 行、
@@ -258,7 +258,7 @@
   56 个文件、6 条**锚定**替换规则（`from agents.` / `agents/` / `` `agents` `` / `"agents"` / 箭头）；
   **裸 `agents` 不动** —— 它是英文常用词，全局替换会改坏散文（如 "user-behavior agents to understand…"）。
   漏网的 4 处全部靠 `grep` 复查抓到，并且都是"非路径形态"：
-  `tests/test_architecture.py` 的字符串前缀 `"agents.appointment"` / `"agents.factual"`、
+  `tests/test_architecture.py` 的字符串前缀 `"agents.booking"` / `"agents.factual"`、
   一个混血元组 `("from agents", "import domain")`、`tools/gen_factual_golden.py` 的注释、
   `.cursor` 里一句英文散文。**教训：锚定规则只能覆盖"路径形态"，剩下的必须人工过。**
   顺带修 README 里过期的 `348 passed`（实际 367）。
@@ -277,7 +277,7 @@
   真机四轮（营业时间 / 档期 / 预约 / 确认）全对，天气行正常追加。
 
 - [x] **P1 · MCP 归位**（2026-12-04 结构标准化第 1 步）——
-  `domain/appointment/weather_client.py` → `adapters/mcp/weather_client.py`；
+  `domain/booking/weather_client.py` → `adapters/mcp/weather_client.py`；
   `mcp-server/weather_server.py` → `mcp_servers/weather/server.py`；
   新增 `config/mcp_servers.py`（`ServerSpec`：脚本路径、调用超时、env 白名单），
   客户端不再自己拼 `parents[2]` 路径 —— 那正是"一搬家就指错、还被业务层吞掉"的根源。
@@ -365,7 +365,7 @@
 
 - [x] **import 收尾检查** —— 抽查"同一文件是否重复 import `config.speakers` / `config.host_types`"，
   找到 5 处（都是上一轮 AST 重写留下的：一行只有枚举、一行只有函数），合并成一行：
-  `appointment_processor`、`graph/text.py`、`chat_handler_graph`、`game_catalog_service`、
+  `booking_processor`、`graph/text.py`、`chat_handler_graph`、`game_catalog_service`、
   `test_host_type`（后者把函数内的局部 import 提到文件头）。
   顺带删掉 `graph/demo.py` 里从没用过的 `REPLY_ASSISTANT`（它只是跟着那行一起搬过来的）。
   全仓再扫一遍：**顶层重复 import 0 处**；另有 34 处是同模块的函数内 lazy import，
@@ -436,7 +436,7 @@
 
 - [x] **#23 · 主持类型可选清单收成一份** —— `config/constants.py: host_type_choices(style)`，
   三种形状（`or` 追问 / `plain` 说明规则 / `enum` 给模型），顺序跟着 `HostType` 走。
-  四处硬写改成调用：`message_builder` 追问、`appointment_processor` 规则说明、
+  四处硬写改成调用：`message_builder` 追问、`booking_processor` 规则说明、
   `input_parser` 解析提示、`nlu.SYSTEM_PROMPT`。
   守护：`domain/` 与 `graph/` 里出现「专业主持人、店员带玩」即失败。
   **真机抓到一个 bug**：`f` 前缀加在了 dict 的 key 上（`f"host_type": "…{host_type_choices()}…"`），
@@ -456,9 +456,9 @@
 - [x] **改名 + 删死状态 + 修一处漏接** ——
   ① `domain/common/parsing.py` → `values.py`（`parsing` 和 `graph/parse/` 撞名，
   一个是"认槽值"一个是"认时间形状"，同名会让人以为是同一套）；
-  ② 删 `busy_periods_dict` + `AppointmentDatabase.update_memory_schedule()`（**只写不读**：
+  ② 删 `busy_periods_dict` + `BookingDatabase.update_memory_schedule()`（**只写不读**：
   往全局 dict 里 append 不带日期的 `"15:00"`，跨天就错，且没有任何读方）——
-  连带 2 个调用点（`commit.py`、`appointment_processor.py`）和 4 个测试替身；
+  连带 2 个调用点（`commit.py`、`booking_processor.py`）和 4 个测试替身；
   忙闲真正来源是 `hosts.get_host_schedules()`（DB），没丢功能；
   ③ **修自己的漏接**：上一轮加了 `wording.game_fields_many()`，但 `responder.py` 还在手写
   `prefix + game_fields(game)` 循环 —— 现在真接上了，真机复验「有阿瓦隆和血染吗」两行都对。
@@ -470,7 +470,7 @@
   **common = 会随用户说法演进的判断与转换**。新增守卫
   `test_config_holds_configuration_not_understanding`（config 不许再长出这两个函数）。
 
-- [x] **#4 · 拆掉 `factual` → `appointment` 的跨域依赖** —— `is_status_question` 搬到
+- [x] **#4 · 拆掉 `factual` → `booking` 的跨域依赖** —— `is_status_question` 搬到
   `domain/common/text_rules.py`（实现原样搬，行为不变）；`message_builder` 改成转出，
   老 import 路径仍可用。新增 `tests/test_architecture.py`：两个领域**顶层**都不许 import 对方
   （函数里的 lazy import 不算 —— 那是"用到时才取"）。

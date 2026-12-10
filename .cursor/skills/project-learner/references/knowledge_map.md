@@ -1,4 +1,4 @@
-# 项目知识点地图 — Smart Appointment AI Agent
+# 项目知识点地图 — Boardgame Booking AI Agent
 
 总计 40 个知识点。真实面试题 ID 来自 `../interview-prep/references/real_interview_questions.md`。
 
@@ -27,8 +27,8 @@
 |----|--------|----------|----------|
 | D3.1 | book / commit 节点主流程 | `graph/nodes/booking.py`, `graph/nodes/commit.py` | RQ01 |
 | D3.2 | draft / booking / agreed_summary 字段设计 | `graph/state.py`, `docs/draft-lifecycle.md` | RQ01 |
-| D3.3 | 槽位抽取与归一 | `graph/nlu.py`, `domain/appointment/input_parser.py`, `graph/clock.py` | RQ11 |
-| D3.4 | AppointmentProcessor 组合校验 | `domain/appointment/appointment_processor.py` | RQ11 |
+| D3.3 | 槽位抽取与归一 | `graph/nlu.py`, `domain/booking/input_parser.py`, `graph/clock.py` | RQ11 |
+| D3.4 | BookingProcessor 组合校验 | `domain/booking/booking_processor.py` | RQ11 |
 | D3.5 | 推荐确认、取消与草稿守卫 | `graph/nodes/guard.py`, `graph/draft_policy.py` | RQ09, RQ11 |
 
 ## D4 RAG 知识库与分块策略
@@ -47,7 +47,7 @@
 |----|--------|----------|----------|
 | D5.1 | create_embedding_model 配置 | `config/model_provider.py` | RQ05 |
 | D5.2 | 相似度匹配流程 | `services/text_embedding.py` | RQ05 |
-| D5.3 | 主持人档案与档期推荐 | `services/host_service.py`, `domain/appointment/host_finder.py` | RQ04 |
+| D5.3 | 主持人档案与档期推荐 | `services/host_service.py`, `domain/booking/host_finder.py` | RQ04 |
 | D5.4 | embedding 缓存与性能成本 | `services/text_embedding.py`, `services/host_service.py` | RQ10 |
 
 ## D6 用户行为学习与主动推荐

@@ -35,28 +35,28 @@ class PatternAnalyzer:
         try:
             # 获取用户所有预约历史
             if self.behavior_service:
-                appointments = self.behavior_service.get_user_behaviors(
+                bookings = self.behavior_service.get_user_behaviors(
                     user_id=user_id,
-                    action_type='appointment'
+                    action_type="booking",
                 )
             else:
                 # 向后兼容
-                appointments = self.behavior_db.get_user_behaviors(
+                bookings = self.behavior_db.get_user_behaviors(
                     user_id=user_id,
-                    action_type='appointment'
+                    action_type="booking",
                 )
             
-            if not appointments:
+            if not bookings:
                 return None
             
             host_counts = {}
             game_counts = {}
             duration_counts = {}
 
-            for appointment in appointments:
-                data = appointment.get("action_data") or {}
+            for row in bookings:
+                data = row.get("action_data") or {}
 
-                host_id = appointment.get("host_id")
+                host_id = row.get("host_id")
                 if host_id:
                     host_counts[host_id] = host_counts.get(host_id, 0) + 1
 
@@ -76,8 +76,8 @@ class PatternAnalyzer:
                 "favorite_host_id": favorite_host,
                 "favorite_service": favorite_game,
                 'favorite_duration': favorite_duration,
-                'total_appointments': len(appointments),
-                'last_appointment_date': appointments[0]['created_at'] if appointments else None
+                'total_bookings': len(bookings),
+                'last_booking_date': bookings[0]['created_at'] if bookings else None
             }
             
         except Exception as e:
@@ -88,19 +88,19 @@ class PatternAnalyzer:
         """判断是否应该发送回访提醒"""
         try:
             preferences = self.analyze_user_preferences(user_id)
-            if not preferences or preferences['total_appointments'] < 2:
+            if not preferences or preferences['total_bookings'] < 2:
                 return False
             
-            last_appointment = preferences['last_appointment_date']
-            if not last_appointment:
+            last_booking = preferences['last_booking_date']
+            if not last_booking:
                 return False
             
             # 确保是datetime对象
-            if isinstance(last_appointment, str):
-                last_appointment = datetime.fromisoformat(last_appointment.replace('Z', '+00:00'))
+            if isinstance(last_booking, str):
+                last_booking = datetime.fromisoformat(last_booking.replace('Z', '+00:00'))
             
             # 计算距离上次预约的天数
-            days_since_last = (datetime.now() - last_appointment).days
+            days_since_last = (datetime.now() - last_booking).days
             
             # 如果超过阈值天数，则需要发送提醒
             return days_since_last >= days_threshold

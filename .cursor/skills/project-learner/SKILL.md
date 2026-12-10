@@ -1,9 +1,9 @@
 ---
 name: project-learner
-description: "Smart Appointment AI Agent（按摩房智能预约系统）项目知识点打卡/复习教练。按知识域选择或推荐知识点，结合源码与本地真实面试题库进行问答、追问、评分、参考答案讲解和进度记录。Use when user says '学习项目', '复习项目', '项目知识点打卡', '检验项目', '考我知识点', '预约系统复习', '按摩房项目复习', 'knowledge check', or wants guided project study."
+description: "Boardgame Booking AI Agent（桌游智能预约系统）项目知识点打卡/复习教练。按知识域选择或推荐知识点，结合源码与本地真实面试题库进行问答、追问、评分、参考答案讲解和进度记录。Use when user says '学习项目', '复习项目', '项目知识点打卡', '检验项目', '考我知识点', '预约系统复习', '桌游项目复习', 'knowledge check', or wants guided project study."
 ---
 
-# Project Learner — Smart Appointment AI Agent
+# Project Learner — Boardgame Booking AI Agent
 
 ## Role
 

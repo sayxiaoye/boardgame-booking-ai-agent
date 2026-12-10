@@ -72,7 +72,7 @@ class BaseScheduleRepository(ABC):
 
     @abstractmethod
     def add_schedule(self, host_id: int, start_time: datetime, end_time: datetime,
-                    status: str, appointment_id: Optional[int] = None) -> int:
+                    status: str, booking_id: Optional[int] = None) -> int:
         """添加排班"""
         pass
 
@@ -87,7 +87,7 @@ class BaseScheduleRepository(ABC):
         pass
 
     @abstractmethod
-    def update_schedule_status(self, schedule_id: int, status: str, appointment_id: Optional[int] = None) -> bool:
+    def update_schedule_status(self, schedule_id: int, status: str, booking_id: Optional[int] = None) -> bool:
         """更新排班状态"""
         pass
 

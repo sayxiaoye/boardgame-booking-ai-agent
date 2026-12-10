@@ -61,14 +61,14 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
         return [host for host in hosts if host_type in (host.get("host_types") or [])]
 
     def add_schedule(self, host_id: int, start_time: datetime, end_time: datetime,
-                    status: str, appointment_id: Optional[int] = None) -> int:
+                    status: str, booking_id: Optional[int] = None) -> int:
         with self.session_manager.session_scope() as session:
             schedule = HostSchedule(
                 host_id=host_id,
                 start_time=start_time,
                 end_time=end_time,
                 status=status,
-                appointment_id=appointment_id,
+                booking_id=booking_id,
             )
             session.add(schedule)
             session.flush()
@@ -95,14 +95,14 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
             ).first()
             return conflict is None
 
-    def update_schedule_status(self, schedule_id: int, status: str, appointment_id: Optional[int] = None) -> bool:
+    def update_schedule_status(self, schedule_id: int, status: str, booking_id: Optional[int] = None) -> bool:
         with self.session_manager.session_scope() as session:
             schedule = session.query(HostSchedule).filter(HostSchedule.id == schedule_id).first()
             if not schedule:
                 return False
             schedule.status = status
-            if appointment_id is not None:
-                schedule.appointment_id = appointment_id
+            if booking_id is not None:
+                schedule.booking_id = booking_id
             return True
 
     def delete_schedule(self, schedule_id: int) -> bool:
@@ -129,5 +129,5 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
             "start_time": schedule.start_time,
             "end_time": schedule.end_time,
             "status": schedule.status,
-            "appointment_id": schedule.appointment_id,
+            "booking_id": schedule.booking_id,
         }

@@ -42,7 +42,7 @@ class BehaviorRecorder:
         记录用户行为
         
         Args:
-            action_type: 行为类型 (appointment, consultation, cancel等)
+            action_type: 行为类型（booking / consultation / cancel 等）
             action_data: 行为相关数据
             host_id: 主持人ID
             session_id: 会话ID
@@ -77,14 +77,14 @@ class BehaviorRecorder:
             self.logger.error(f"记录用户行为失败: {str(e)}")
             return None
     
-    def record_appointment_behavior(self, appointment_data: Dict[str, Any],
+    def record_booking_behavior(self, booking_data: Dict[str, Any],
                                   host_id: int = None, session_id: str = None,
                                   user_id: str = None) -> Optional[int]:
         """
         记录预约行为的便捷方法
         
         Args:
-            appointment_data: 预约相关数据
+            booking_data: 预约相关数据
             host_id: 主持人ID
             session_id: 会话ID
             
@@ -92,8 +92,8 @@ class BehaviorRecorder:
             int: 行为记录ID
         """
         return self.record_behavior(
-            action_type='appointment',
-            action_data=appointment_data,
+            action_type="booking",
+            action_data=booking_data,
             host_id=host_id,
             session_id=session_id,
             user_id=user_id,
@@ -189,10 +189,10 @@ class BehaviorRecorder:
             return False
         
         # 根据不同行为类型进行验证
-        if action_type == 'appointment':
+        if action_type == "booking":
             required_fields = ['start_time', 'duration']
             return all(field in action_data for field in required_fields)
-        elif action_type == 'consultation':
+        elif action_type == "consultation":
             return 'query' in action_data or 'question' in action_data
         
         return True  # 其他类型默认有效

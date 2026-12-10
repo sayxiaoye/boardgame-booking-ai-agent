@@ -22,7 +22,7 @@ class HostSchedule(Base):
     start_time = Column(DateTime, nullable=False)
     end_time = Column(DateTime, nullable=False)
     status = Column(String, nullable=False)  # 'busy' or 'free'
-    appointment_id = Column(Integer, nullable=True)
+    booking_id = Column(Integer, nullable=True)
     host = relationship("Host", back_populates="schedules")
 
 
@@ -61,7 +61,7 @@ class UserBehavior(Base):
     __tablename__ = "user_behaviors"
     id = Column(Integer, primary_key=True)
     user_id = Column(String, nullable=False, default="default_user")
-    action_type = Column(String, nullable=False)  # 'appointment', 'consultation', 'inquiry'
+    action_type = Column(String, nullable=False)  # 'booking', 'consultation', ...
     action_data = Column(JSON, nullable=True)
     host_id = Column(Integer, ForeignKey("hosts.id"), nullable=True)
     session_id = Column(String, nullable=True)

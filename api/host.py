@@ -28,7 +28,7 @@ class ScheduleResponse(BaseModel):
     start_time: str
     end_time: str
     status: str
-    appointment_id: int | None = None
+    booking_id: int | None = None
 
 
 def _to_host_response(host: dict) -> HostResponse:
@@ -80,7 +80,7 @@ async def get_all_hosts_schedule(date: Optional[str] = None):
                     busy_periods.append({
                         "start": sched["start_time"].strftime("%H:%M") if hasattr(sched["start_time"], "strftime") else str(sched["start_time"]),
                         "end": sched["end_time"].strftime("%H:%M") if hasattr(sched["end_time"], "strftime") else str(sched["end_time"]),
-                        "appointment_id": sched.get("appointment_id"),
+                        "booking_id": sched.get("booking_id"),
                     })
             schedules_data.append({
                 "host_id": host["id"],
@@ -124,7 +124,7 @@ async def get_host_schedule(host_id: int):
                 start_time=sched["start_time"].strftime("%H:%M"),
                 end_time=sched["end_time"].strftime("%H:%M"),
                 status=sched["status"],
-                appointment_id=sched.get("appointment_id"),
+                booking_id=sched.get("booking_id"),
             )
             for sched in schedules
         ]
