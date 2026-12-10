@@ -78,14 +78,38 @@ def test_consultation_record_uses_current_user(monkeypatch):
             captured.update(kwargs)
             return True
 
-    monkeypatch.setattr(
-        "domain.user_behavior.facade.UserBehaviorFacade",
-        lambda: StubAgent(),
-    )
+    # 记录走 provider 的服务实例（不再每次 new 一个带 LLM 的 facade）
+    monkeypatch.setattr("services.provider.user_behavior", lambda *a, **k: StubAgent())
     processor = ConsultationProcessor(None, None, None, user_id="42")
     asyncio.run(processor._record_consultation_behavior("怎么玩", [], "session-42"))
     assert captured["user_id"] == "42"
     assert captured["action_type"] == "consultation"
+    assert captured["session_id"] == "session-42"
+
+
+def test_every_consultation_is_recorded_even_without_a_hit(monkeypatch):
+    """没检索到也要记：咨询确实发生过。以前只有 stream 那条死路径在记。"""
+    captured = []
+
+    class StubAgent:
+        def record_behavior(self, **kwargs):
+            captured.append(kwargs)
+            return True
+
+    monkeypatch.setattr("services.provider.user_behavior", lambda *a, **k: StubAgent())
+
+    class EmptyRetriever:
+        async def search_knowledge_with_meta(self, query, top_k=3):
+            return [], {"cut": 0.6, "best_score": 0.3}
+
+    processor = ConsultationProcessor(EmptyRetriever(), None, None, user_id="42")
+    asyncio.run(processor.process_consultation("火星上有矿吗", "session-9"))
+
+    assert len(captured) == 1, "一次咨询应该正好记一条"
+    assert captured[0]["action_type"] == "consultation"
+    assert captured[0]["session_id"] == "session-9"
+    assert captured[0]["action_data"]["question"] == "火星上有矿吗"
+    assert captured[0]["action_data"]["knowledge_docs_used"] == 0
 
 
 def test_anonymous_chat_is_rejected_before_agent_and_writes_nothing(client, monkeypatch):

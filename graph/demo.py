@@ -39,7 +39,7 @@ class Facts:
 
 
 class Consultant:
-    async def process_consultation(self, text: str) -> str:
+    async def process_consultation(self, text: str, session_id: str = "default_session") -> str:
         return f"{REPLY_CONSULT}场地费 50 元 / 小时，自助场不额外收主持费。"
 
 

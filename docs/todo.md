@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **5 项** · 已完成 **62 项** · 最后刷新 2026-12-09
+**状态**：未完成 **5 项** · 已完成 **63 项** · 最后刷新 2026-12-09
 
 ---
 
@@ -31,13 +31,20 @@
     短期：`fetch()` 失败不 `stop()`，只在 lifespan 停；
     彻底：`start()` 里起一个 owner task 独占 session（重连也在它里面），`fetch` 投递请求。
 
-- [ ] **2026/12/09_13:56:55 · 咨询行为没有记进库**（原 #34；LangGraph 迁移遗留）——
-  `_record_consultation_behavior` 只被 `process_consultation_stream` 调用，
-  而那个方法是**死代码**（全仓零调用）；图上走的是 `process_consultation`
-  （`graph/nodes/consult.py:179`），它不记行为。
-  证据：`user_behaviors` 里 `consultation` 的最近一条是 **2026-11-26**，之后再没写入过。
-  修法：在 `process_consultation` 生成回答后调用一次（约 2 行），并删掉死掉的 stream 方法；
-  顺带确认"没有检索到文档 / 空回答"时要不要记（建议记，咨询确实发生过）。
+- [ ] **2026/12/10_15:13:03 · 域外问题被当成闲聊，只回「好的。」** ——
+  真机：「火星上有矿吗？」→ `[REPLY][桌游助手]好的。`，用户什么信息都没得到。
+  **根因不在预约链路，在 NLU 的标签摆动 + `chat` 分支的空回答**：
+  - `split_fragments("火星上有矿吗？")` 把标点去掉 → `'火星上有矿吗'` → 模型判 `intent='chitchat'`、`clear=True`
+    → `route_next` 落到 `chat` → `classify.py:152` `text = "好的。" if intent == "chitchat"`；
+  - 同一句话**带问号**直接喂 `understand()` 却判 `intent='unclear'`（`missing=['intent']`）→ 会反问
+    「你是想预约、想咨询，还是查一下进度？」。**同一句话，标点一改结论就变**（`temperature=0` 也复现）。
+  **做法（按顺序）**：
+  ① `chat` 分支不允许回内容为零的话（「好的。」），至少要说清"这个我答不了 + 我能答什么"；
+  ② 域外问题应该兜到咨询链路（无命中就回 `EMPTY_ANSWER`"暂时没有相关资料"），
+     还是留在闲聊并说明边界？—— 二者选一，别两边都不管；
+  ③ 补评估集条目（`tools/eval_conversations.py` 的用例里加"域外问题"），把行为钉死，
+     否则这种随手一问就会漂移。
+  影响面：只是体验，不会落错单。
 
 - [ ] **2026/12/09_13:56:56 · 推荐能力的数据层残留**（原 #35）—— `db/models.py::UserRecommendation`
   （表 `user_recommendations`，库里 0 行）+ `user_behavior_repository.create_recommendation /
@@ -96,6 +103,21 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/09_13:56:55 · 咨询行为没记进库**（2026-12-09）——
+  根因：`_record_consultation_behavior` 只被 `process_consultation_stream` 调用，
+  而**那个方法全仓零调用方**（图里调的是非流式的 `process_consultation`），
+  所以 2026-11-26 之后 `user_behaviors` 再没出现过 `consultation` 记录。
+  修法：`process_consultation(user_input, session_id="default_session")` 三条出口都记 ——
+  命中（带 `knowledge_docs_used` / `categories`）、没命中（`docs=0`）、知识库故障三条都算"咨询发生过"；
+  `consult` 节点把 `state["session_id"]` 传下去；**删掉死方法** `process_consultation_stream`
+  （连带 `AsyncGenerator` / `REPLY_CONSULT` 两个没人用的 import）。
+  顺带：记录从 `UserBehaviorFacade()`（构造时建一个 LLM 客户端）改为 `provider.user_behavior()`。
+  守卫 `tests/test_personal_activity.py`：`test_consultation_record_uses_current_user`（改到 provider 的补丁点）
+  + 新增 `test_every_consultation_is_recorded_even_without_a_hit`；删掉记录调用即红。
+  **392 passed**；真机（登录用户 v60 两个问题）：
+  「你们几点关门」→ 行为 1 条 `docs=1 cats=['营业时间']`；
+  「你们支持开发票吗」→ 回复"暂时没有相关资料"，行为 1 条 `docs=0`。
 
 - [x] **2026/12/09_21:22:44 · 错误语义分开 + 增量索引**（2026-12-09）——
   **① 故障不再伪装成"没查到"**：`KnowledgeService.search_with_meta` 的 `except` 从

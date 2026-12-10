@@ -5,12 +5,11 @@
 """
 
 import logging
-from typing import AsyncGenerator, Dict, Any
+from typing import Dict, Any
 
 from .knowledge_retriever import KnowledgeRetriever
 from .consultation_classifier import ConsultationClassifier
 from .response_generator import ResponseGenerator
-from config.speakers import REPLY_CONSULT
 
 # 检索一条都没过阈值时的回答。宁可说没有，也不让模型就着空上下文编。
 EMPTY_ANSWER = "抱歉，这个问题店里暂时没有相关资料，建议直接致电门店确认。"
@@ -37,8 +36,13 @@ class ConsultationProcessor:
         # 最近一次检索的元信息，给上层做观测用（不参与回答逻辑）
         self.last_meta: Dict[str, Any] = {}
     
-    async def process_consultation(self, user_input: str) -> str:
-        """处理标准咨询"""
+    async def process_consultation(self, user_input: str, session_id: str = "default_session") -> str:
+        """处理标准咨询。
+
+        每一次真实发生的咨询都要记一条行为（`action_type="consultation"`）——
+        以前只在 `process_consultation_stream` 里记，而那个方法**全仓没有调用方**，
+        所以 2026-11-26 之后 `user_behaviors` 就再没出现过 consultation 记录。
+        """
         # 每轮先清空：没走知识库时，上层读到的必须是 None 而不是上一轮的分数
         self.last_meta = {}
         # 1. 检索知识（故障 ≠ 没查到）
@@ -51,6 +55,7 @@ class ConsultationProcessor:
         except KnowledgeUnavailable as exc:
             logger.warning("知识库不可用：%s", exc)
             self.last_meta = {"error": str(exc)}
+            await self._record_consultation_behavior(user_input, [], session_id)
             return UNAVAILABLE_ANSWER
         self.last_meta = {
             "kb_docs": len(knowledge_docs),
@@ -62,36 +67,24 @@ class ConsultationProcessor:
 
         # 2. 一条都没过阈值就别调模型 —— 没有依据的回答只会是编的
         if not knowledge_docs:
+            await self._record_consultation_behavior(user_input, [], session_id)
             return EMPTY_ANSWER
 
         # 3. 生成响应
         response = await self.response_generator.generate_response(user_input, knowledge_docs)
 
+        await self._record_consultation_behavior(user_input, knowledge_docs, session_id)
         return response
-    
-    async def process_consultation_stream(self, user_input: str, session_id: str) -> AsyncGenerator[str, None]:
-        """处理流式咨询"""
-        try:
-            # 1. 检索知识
-            knowledge_docs = await self.knowledge_retriever.search_knowledge(user_input, top_k=3)
-            
-            # 2. 生成响应
-            async for token in self.response_generator.generate_response_stream(user_input, knowledge_docs):
-                yield token
-            
-            # 3. 记录用户行为
-            await self._record_consultation_behavior(user_input, knowledge_docs, session_id)
-            
-        except Exception as e:
-            yield f"{REPLY_CONSULT}抱歉，处理您的问题时出现了错误：{str(e)}"
     
     async def _record_consultation_behavior(self, user_input: str, knowledge_docs: list, session_id: str):
         """记录咨询行为"""
         if not self.user_id:
             return
         try:
-            from domain.user_behavior.facade import UserBehaviorFacade
-            behavior = UserBehaviorFacade()
+            # 记行为不需要 LLM —— 直接走 provider 的服务实例（facade 会在构造时建一个模型）
+            from services import provider
+
+            behavior = provider.user_behavior()
             
             action_data = {
                 'question': user_input,

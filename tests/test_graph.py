@@ -50,7 +50,7 @@ class Consultant:
     def __init__(self):
         self.calls = []
 
-    async def process_consultation(self, text: str) -> str:
+    async def process_consultation(self, text: str, session_id: str = "default_session") -> str:
         self.calls.append(text)
         return "[REPLY][咨询助手]场地费 50 元 / 小时。"
 
@@ -808,7 +808,7 @@ def test_kb_answer_without_tag_gets_a_speaker():
     from graph.nodes.consult import make_consult_nodes
 
     class KB:
-        async def process_consultation(self, q):
+        async def process_consultation(self, q, session_id="default_session"):
             return "店里有 6 款桌游：血染钟楼、卡卡颂。"
 
     async def case():
@@ -1007,7 +1007,7 @@ def test_consult_lists_games_from_catalog_without_llm():
             calls.append(("facts", text))
             raise AssertionError("列举类问题不该走事实接口")
 
-        async def process_consultation(self, text):
+        async def process_consultation(self, text, session_id="default_session"):
             calls.append(("kb", text))
             raise AssertionError("列举类问题不该走向量检索")
 
@@ -1677,7 +1677,7 @@ def test_diagnostic_score_does_not_leak_from_the_previous_turn(monkeypatch):
         def __init__(self):
             self.last_meta = {}
 
-        async def process_consultation(self, text):
+        async def process_consultation(self, text, session_id="default_session"):
             self.last_meta = {"kb_docs": 1, "top_score": 0.91}
             return "[REPLY][咨询助手]阿瓦隆靠发言和投票博弈。"
 
