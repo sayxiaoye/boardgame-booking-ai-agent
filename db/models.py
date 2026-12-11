@@ -77,16 +77,3 @@ class UserPreference(Base):
     preference_value = Column(String, nullable=False)
     confidence_score = Column(Integer, default=1)
     last_updated = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
-
-
-class UserRecommendation(Base):
-    __tablename__ = "user_recommendations"
-    id = Column(Integer, primary_key=True)
-    user_id = Column(String, nullable=False, default="default_user")
-    recommendation_type = Column(String, nullable=False)
-    content = Column(Text, nullable=False)
-    host_id = Column(Integer, ForeignKey("hosts.id"), nullable=True)
-    is_sent = Column(Integer, default=0)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    sent_at = Column(DateTime, nullable=True)
-    host = relationship("Host")

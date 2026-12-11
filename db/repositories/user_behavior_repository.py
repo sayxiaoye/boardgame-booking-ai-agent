@@ -2,7 +2,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
 from ..base.interfaces import BaseUserBehaviorRepository
 from ..base.session_manager import SessionManager
-from ..models import UserBehavior, UserPreference, UserRecommendation, Host
+from ..models import UserBehavior, UserPreference, Host
 
 
 class UserBehaviorRepository(BaseUserBehaviorRepository):
@@ -191,70 +191,6 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             
             return [self._preference_to_dict(preference) for preference in preferences]
 
-    def create_recommendation(self, user_id: str, recommendation_type: str, content: str, 
-                            host_id: Optional[int] = None) -> int:
-        """
-        创建推荐
-        
-        Args:
-            user_id: 用户ID
-            recommendation_type: 推荐类型
-            content: 推荐内容
-            host_id: 相关主持人ID
-            
-        Returns:
-            新创建的推荐ID
-        """
-        with self.session_manager.session_scope() as session:
-            recommendation = UserRecommendation(
-                user_id=user_id,
-                recommendation_type=recommendation_type,
-                content=content,
-                host_id=host_id
-            )
-            session.add(recommendation)
-            session.flush()
-            return recommendation.id
-
-    def get_pending_recommendations(self, user_id: str) -> List[Dict[str, Any]]:
-        """
-        获取待发送的推荐
-        
-        Args:
-            user_id: 用户ID
-            
-        Returns:
-            待发送推荐列表
-        """
-        with self.session_manager.session_scope() as session:
-            recommendations = session.query(UserRecommendation).filter(
-                UserRecommendation.user_id == user_id,
-                UserRecommendation.is_sent == 0
-            ).order_by(UserRecommendation.created_at.desc()).all()
-            
-            return [self._recommendation_to_dict(recommendation) for recommendation in recommendations]
-
-    def mark_recommendation_sent(self, recommendation_id: int) -> bool:
-        """
-        标记推荐为已发送
-        
-        Args:
-            recommendation_id: 推荐ID
-            
-        Returns:
-            标记是否成功
-        """
-        with self.session_manager.session_scope() as session:
-            recommendation = session.query(UserRecommendation).filter(
-                UserRecommendation.id == recommendation_id
-            ).first()
-            
-            if recommendation:
-                recommendation.is_sent = 1
-                recommendation.sent_at = datetime.utcnow()
-                return True
-            return False
-
     def get_user_statistics(self, user_id: str, days_back: int = 30) -> Dict[str, Any]:
         """
         获取用户统计信息
@@ -380,18 +316,4 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             'preference_value': preference.preference_value,
             'confidence_score': preference.confidence_score,
             'last_updated': preference.last_updated
-        }
-
-    def _recommendation_to_dict(self, recommendation: UserRecommendation) -> Dict[str, Any]:
-        """将推荐对象转换为字典"""
-        return {
-            'id': recommendation.id,
-            'user_id': recommendation.user_id,
-            'recommendation_type': recommendation.recommendation_type,
-            'content': recommendation.content,
-            'host_id': recommendation.host_id,
-            'host_name': recommendation.host.name if recommendation.host else None,
-            'is_sent': bool(recommendation.is_sent),
-            'created_at': recommendation.created_at,
-            'sent_at': recommendation.sent_at
         }

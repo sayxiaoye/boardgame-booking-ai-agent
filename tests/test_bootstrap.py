@@ -107,3 +107,18 @@ def test_validate_rejects_unknown_host_type(monkeypatch):
     ])
     with pytest.raises(ValueError, match="主持类型未知"):
         seed_mod.validate()
+
+
+def test_new_database_has_no_recommendation_table(tmp_path):
+    """推荐能力的数据层已删除：新库不该再有 user_recommendations 这张空表。
+
+    原来它"既没实现（零调用），又占着一张表" —— 留着会给人一种"推荐功能存在"的错觉。
+    """
+    import sqlite3
+
+    from db.base.session_manager import SessionManager
+
+    path = tmp_path / "fresh.db"
+    SessionManager("sqlite:///" + path.as_posix())
+    tables = {r[0] for r in sqlite3.connect(path).execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "user_recommendations" not in tables

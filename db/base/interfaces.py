@@ -182,22 +182,6 @@ class BaseUserBehaviorRepository(ABC):
         pass
 
     @abstractmethod
-    def create_recommendation(self, user_id: str, recommendation_type: str, content: str,
-                            host_id: Optional[int] = None) -> int:
-        """创建推荐"""
-        pass
-
-    @abstractmethod
-    def get_pending_recommendations(self, user_id: str) -> List[Dict[str, Any]]:
-        """获取待发送的推荐"""
-        pass
-
-    @abstractmethod
-    def mark_recommendation_sent(self, recommendation_id: int) -> bool:
-        """标记推荐为已发送"""
-        pass
-
-    @abstractmethod
     def get_user_statistics(self, user_id: str, days_back: int = 30) -> Dict[str, Any]:
         """获取用户统计信息"""
         pass

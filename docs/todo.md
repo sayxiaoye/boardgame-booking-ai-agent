@@ -14,11 +14,19 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **3 项** · 已完成 **68 项** · 最后刷新 2026-12-11
+**状态**：未完成 **3 项** · 已完成 **69 项** · 最后刷新 2026-12-11
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
+
+- [ ] **2026/12/11_23:46:25 · 仓储接口里还有 4 个零调用方法（建议）** ——
+  用 AST 扫 `db/base/interfaces.py` 的 30 个方法，在 `db/` 之外**零调用**的有：
+  `update_host`、`delete_host`、`get_game_by_name`、`delete_schedule`（`delete_host` / `update_host`
+  原本只有已删的 `_fill_missing_genders` 在用）。和三处"推荐残留"同性质：有声明、有实现、没人用。
+  要么删（缩小 API 面），要么明确"这是给未来管理后台留的 CRUD"并写进 `db/base/interfaces.py` 的注释。
+  **注意**：`update_host` 现在是补性别唯一入口（已随 `_fill_missing_genders` 一起失去调用方），
+  如果哪天要"管理页改主持人"，它会被第一个用到 —— 删之前想清楚要不要留这个开口。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -45,13 +53,6 @@
   ③ 补评估集条目（`tools/eval_conversations.py` 的用例里加"域外问题"），把行为钉死，
      否则这种随手一问就会漂移。
   影响面：只是体验，不会落错单。
-
-- [ ] **2026/12/09_13:56:56 · 推荐能力的数据层残留**（原 #35）—— `db/models.py::UserRecommendation`
-  （表 `user_recommendations`，库里 0 行）+ `user_behavior_repository.create_recommendation /
-  get_pending_recommendations / mark_recommendation_sent` + `db/base/interfaces.py` 里的同名声明：
-  **全仓零调用**。A3 只删了调度层，没动这块（动 DB 模型要先确认迁移策略）。
-  要么一起删（新库不再建这张表），要么明确保留为"推荐功能的数据契约"。
-  目前是"既没实现，又占着一张表"。
 
 ---
 
@@ -90,6 +91,18 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/09_13:56:56 · 推荐能力的数据层残留**（2026-12-11）——
+  选择"一起删"：`db/models.py::UserRecommendation`（表 `user_recommendations`，开发库 0 行）、
+  仓储三个方法 `create_recommendation` / `get_pending_recommendations` / `mark_recommendation_sent`、
+  转换助手 `_recommendation_to_dict`、`db/base/interfaces.py` 里三处 `@abstractmethod`、
+  `db/__init__.py` 的导出，全部删除。
+  **注意区分**：`domain/booking` 里的 `is_recommendation` / `create_host_recommendation_message`
+  是"点名的主持人没空时换一位"的**另一种功能**，与本次删的数据层无关，保留。
+  **开发库**顺手 `DROP TABLE user_recommendations`（0 行），现在 8 张表与新库一致。
+  守卫 `tests/test_bootstrap.py::test_new_database_has_no_recommendation_table`
+  —— 把模型加回去立刻红（`assert 'user_recommendations' not in {…}`）。
+  **410 passed**；真机：咨询/预约/确认全通，日志无 error。
 
 - [x] **2026/12/11_14:05:24 + 13:45:00 · 种子数据移入 config/，读路径不再写库**（2026-12-11）——
   **数据**：`config/seed_hosts.py`(8) / `seed_games.py`(6) / `seed_knowledge.py`(13)，纯字面量，

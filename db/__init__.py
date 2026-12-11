@@ -13,7 +13,7 @@ from .repositories import HostRepository, GameRepository, KnowledgeRepository, U
 from .base import SessionManager
 from .models import (
     Base, Host, HostSchedule, Game,
-    KnowledgeDocument, User, UserBehavior, UserPreference, UserRecommendation
+    KnowledgeDocument, User, UserBehavior, UserPreference
 )
 
 __all__ = [
@@ -32,6 +32,5 @@ __all__ = [
     'KnowledgeDocument',
     'User',
     'UserBehavior',
-    'UserPreference',
-    'UserRecommendation'
+    'UserPreference'
 ]
