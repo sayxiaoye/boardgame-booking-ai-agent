@@ -78,7 +78,7 @@ def build_live_deps(
         from domain.consultant.response_generator import ResponseGenerator
 
         consultant = ConsultationProcessor(
-            KnowledgeRetriever(),
+            KnowledgeRetriever(llm),
             ConsultationClassifier(llm),
             ResponseGenerator(llm),
             user_id=None if user_id is None else str(user_id),

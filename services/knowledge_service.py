@@ -16,7 +16,10 @@ logger = logging.getLogger(__name__)
 # 0.6 是**初定的测试值**，不是上线参数。依据是 10 篇文档 / 16 个问题的实测分布：
 #   有答案的 8 个问题 top1 落在 0.763–0.864，没有答案的 8 个落在 0.452–0.577。
 # 文档变多、问题变长变委婉之后分布会移动，上线前要用真实问题重新标定。
-MIN_SCORE = 0.6
+# 0.60 → 0.55：`tools/eval_kb_retrieval.py` 在 48 条标注查询上实测，
+# 0.60 会挡掉 8 条该答的（"梅林是谁" 只有 0.456），而负例最高只到 0.536。
+# 0.55 之下再交给 `domain/consultant/knowledge_retriever.py` 的模型判官兜底。
+MIN_SCORE = 0.55
 
 
 class KnowledgeUnavailable(RuntimeError):

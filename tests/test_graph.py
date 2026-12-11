@@ -864,7 +864,7 @@ def test_search_drops_documents_below_threshold(monkeypatch):
 
     class FakeIndex:
         def search(self, query_array, k):
-            return [[0.82, 0.61, 0.58]], [[0, 1, 2]]
+            return [[0.82, 0.61, 0.52]], [[0, 1, 2]]
 
     class FakeDB:
         def get_document(self, doc_id):
@@ -879,7 +879,7 @@ def test_search_drops_documents_below_threshold(monkeypatch):
     svc.db = FakeDB()
 
     out = asyncio.run(svc.search("q", top_k=3))
-    assert [d["id"] for d in out] == [10, 11], "0.58 低于 MIN_SCORE 应被丢掉"
+    assert [d["id"] for d in out] == [10, 11], "0.52 低于 MIN_SCORE（0.55）应被丢掉"
 
     # 显式放宽阈值时三条都回来
     out_all = asyncio.run(svc.search("q", top_k=3, min_score=0.0))
