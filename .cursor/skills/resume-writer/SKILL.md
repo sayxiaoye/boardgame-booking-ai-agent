@@ -150,7 +150,7 @@ description: "基于 Boardgame Booking AI Agent（桌游智能预约系统）生
 | 维度 | 允许 | 禁止 |
 |------|------|------|
 | 业务场景 | 包装为真实桌游门店智能预约落地 | 编造公司名、真实营收或不存在客户 |
-| Agent 架构 | 强调 LangGraph 单图编排、领域模块拆分、统一入口 | 声称多 Agent 进程互调或 P2P 子 Agent 通信；沿用已删除的 TaskClassificationAgent 路径 |
+| Agent 架构 | 强调 LangGraph 单图编排、领域模块拆分、统一入口 | 声称多 Agent 进程互调或 P2P 子 Agent 通信；把分类/路由写成独立主控制器进程 |
 | 记忆功能 | 说已有会话状态和用户偏好数据基础，并按分层记忆方向设计 | 声称完整实现成熟商用级长期记忆系统 |
 | 自我沉淀 | 说基于用户行为分析做复盘和推荐闭环设计 | 空泛写"Agent 会自主学习"且无法解释数据来源 |
 | RAG/MCP | 说当前有 FAISS 知识库基础，可接入自研 Modular RAG MCP Server 作为知识层 | 把 RAG 说成 Agent 框架本身，或声称已完整生产集成 |

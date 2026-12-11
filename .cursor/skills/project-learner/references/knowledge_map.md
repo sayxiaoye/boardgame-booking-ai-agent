@@ -27,7 +27,7 @@
 |----|--------|----------|----------|
 | D3.1 | book / commit 节点主流程 | `graph/nodes/booking.py`, `graph/nodes/commit.py` | RQ01 |
 | D3.2 | draft / booking / agreed_summary 字段设计 | `graph/state.py`, `docs/draft-lifecycle.md` | RQ01 |
-| D3.3 | 槽位抽取与归一 | `graph/nlu.py`, `domain/booking/input_parser.py`, `graph/clock.py` | RQ11 |
+| D3.3 | 槽位抽取与归一 | `graph/nlu.py`, `graph/clock.py` | RQ11 |
 | D3.4 | BookingProcessor 组合校验 | `domain/booking/booking_processor.py` | RQ11 |
 | D3.5 | 推荐确认、取消与草稿守卫 | `graph/nodes/guard.py`, `graph/draft_policy.py` | RQ09, RQ11 |
 

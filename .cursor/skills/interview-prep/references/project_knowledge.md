@@ -41,7 +41,7 @@
 - `adapters/mcp/weather_client.py`: stdio MCP 客户端；session 在 lifespan 建，单次调用超时，失败返回空串。
 - `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_current_weather`，返回文本 content。
 - `config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有这一份。
-- `domain/booking/booking_processor.py::_attach_weather`: 落单成功后追加天气行；失败不影响预约结果。
+- `graph/nodes/commit.py`（`commit_write`）：落单成功后追加天气行；失败不影响预约结果。
 
 面试答题要点：
 - 只有一个 server、一个 tool，接入点是"落单成功后的附加文案"，不是模型的自主工具调用（没有 ToolNode 循环）。

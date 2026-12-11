@@ -4,11 +4,11 @@
 ----------------
 - `RULES` 是**有序表**：从上往下读，`match()` 只认第一条命中的 —— 顺序即优先级。
 - 判定细则（`_availability` / `_profile` / `_game` …）都在本文件里，因为都很短。
-- `classify_utterance()` 是唯一对外入口，签名与旧实现一致。
+- `classify_utterance()` 是唯一对外入口。
 
 为什么是表不是 if 链
 --------------------
-旧实现是一串 `if any(marker in text ...)`：谁写在前面谁赢，加一条规则看不见它会抢走谁。
+早期是一串 `if any(marker in text ...)`：谁写在前面谁赢，加一条规则看不见它会抢走谁。
 「璀璨宝石适合新手吗」被"存在性"抢答，就是这么来的 —— 修的时候只能靠再加一个长度守卫。
 
 表把**顺序写成数据**：改顺序 = 挪一行，看得见影响面。
@@ -285,7 +285,7 @@ RULES: Tuple[Tuple[str, Rule], ...] = (
 def match_with_rule(text: str, ctx: Context) -> Tuple[Optional[str], Dict[str, Any]]:
     """返回 (命中的规则名, 结果)。没命中任何规则时为 (None, {"kind": "none"})。
 
-    规则名只给测试和排查用，**不进**结果字典 —— 结果结构与旧实现保持一致。
+    规则名只给测试和排查用，**不进**结果字典。
     """
     normalized = (text or "").replace(" ", "")
     for name, rule in RULES:
@@ -315,7 +315,7 @@ def classify_utterance(
     host_names: Sequence[str],
     resolve_game: Callable[[str], Optional[Dict[str, Any]]],
 ) -> Dict[str, Any]:
-    """对外入口：签名与旧实现一致，调用方不用改。"""
+    """对外入口。"""
     return match(text, Context(host_names=host_names, resolve_game=resolve_game))
 
 

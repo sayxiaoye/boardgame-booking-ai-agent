@@ -60,9 +60,9 @@ class FactualResponder:
 
     # ------------------------------------------------------------------ 分派
 
-    async def reply(self, text: str, booking_context: Any = None) -> Optional[Answer]:
+    async def reply(self, text: str, draft: Any = None) -> Optional[Answer]:
         if is_status_question(text):
-            return Answer(await self._own_status(booking_context))
+            return Answer(self._own_status(draft))
         hosts = self._load_hosts()
         decision = classify_utterance(text, [host["name"] for host in hosts], self._resolve_game)
         kind = decision["kind"]
@@ -165,17 +165,10 @@ class FactualResponder:
                 return host
         return None
 
-    async def _own_status(self, booking_context: Any) -> str:
-        if booking_context is not None and hasattr(booking_context, "stream_status"):
-            chunks = []
-            async for token in booking_context.stream_status():
-                chunks.append(token)
-            return "".join(chunks)
+    def _own_status(self, draft: Any) -> str:
         from domain.booking.message_builder import MessageBuilder
 
-        history = {}
-        if booking_context is not None:
-            history = getattr(booking_context, "draft", None) or {}
+        history = draft if isinstance(draft, dict) else {}
         return f"{REPLY_BOOKING}{MessageBuilder().create_status_message(history, None)}"
 
     # ------------------------------------------------------------------ 算 + 交给文案层

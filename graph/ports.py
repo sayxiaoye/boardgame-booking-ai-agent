@@ -1,6 +1,6 @@
 """所有外部依赖的端口 + 一个把现有类接进来的工厂。
 
-这是旧实现（AgentExecutor + SentenceFlow）与 LangGraph 图之间唯一的接触面。
+领域能力（事实问答、预约规则、知识库、天气等）只通过这里注入图节点。
 以后想换模型、换库、换检索，只改这里。
 """
 
@@ -46,7 +46,6 @@ def build_live_deps(
     from domain.booking.booking_database import BookingDatabase
     from domain.booking.booking_processor import BookingProcessor
     from domain.booking.host_finder import HostFinder
-    from domain.booking.input_parser import InputParser
     from domain.booking.message_builder import MessageBuilder
     from adapters.mcp.weather_client import WeatherMcpClient
     from domain.factual.responder import FactualResponder
@@ -57,18 +56,9 @@ def build_live_deps(
     host_finder = HostFinder()
     catalog = GameCatalogService()
     database = BookingDatabase(user_id=None if user_id is None else str(user_id), db_path=db_path)
-    input_parser = InputParser(llm)
     weather_tool = weather if weather is not None else WeatherMcpClient()
 
-    processor = BookingProcessor(
-        input_parser,
-        host_finder,
-        message_builder,
-        database,
-        llm,
-        catalog=catalog,
-        weather_tool=weather_tool,
-    )
+    processor = BookingProcessor(catalog=catalog)
 
     consultant = None
     if knowledge:

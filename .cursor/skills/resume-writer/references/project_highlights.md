@@ -28,7 +28,6 @@
 
 **源码锚点**：
 - `domain/booking/booking_processor.py`
-- `domain/booking/input_parser.py`
 - `domain/booking/host_finder.py`
 - `domain/booking/booking_database.py`
 - `graph/nodes/booking.py`

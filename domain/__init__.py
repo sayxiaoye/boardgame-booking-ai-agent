@@ -1,10 +1,8 @@
-"""Agent 层的领域组件。
+"""领域组件。
 
-对话编排已经整体迁到 `graph/`（LangGraph），这里只保留：
-  · 被图调用的领域实现（预约 / 咨询 / 事实问答的子模块）
-  · 用户行为的门面（`user_behavior/facade.py`，偏后台，不在主图热路径）
-
-旧的预约/咨询/分类主控制器已删除 —— 它们的职责现在由 `graph` 的节点承担。
+对话编排在 `graph/`（LangGraph）。这里只保留：
+  · 被图调用的领域实现（预约 / 咨询 / 事实问答）
+  · 用户行为门面（`user_behavior/facade.py`，偏后台）
 """
 
 # 这里**不做重导出**：需要门面的人直接 `from domain.user_behavior.facade import

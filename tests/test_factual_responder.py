@@ -42,8 +42,8 @@ def _responder():
     return FactualResponder(hosts=HOSTS, catalog=Catalog())
 
 
-def _run(responder, text, agent=None) -> str:
-    answer = asyncio.run(responder.reply(text, agent))
+def _run(responder, text, draft=None) -> str:
+    answer = asyncio.run(responder.reply(text, draft))
     return answer.text if answer else ""
 
 

@@ -28,8 +28,8 @@ pytest tests/test_graph.py -q
 |---|---|---|
 | `state.py` | 状态契约 | 三层：session / turn / derived |
 | `pending.py` | 待答问题 | create / first / resolve / expire / read_answer |
-| `nlu.py` | 拆句 + 理解 | 复用旧 `sentence_flow` 的纯函数与提示词 |
-| `ports.py` | 端口 + 工厂 | 旧实现（AgentExecutor）与 LangGraph 图唯一的接触面 |
+| `nlu.py` | 拆句 + 理解 | 拆句、意图与槽位理解 |
+| `ports.py` | 端口 + 工厂 | 领域能力注入图节点的唯一入口 |
 | `text.py` | 回复文案 | `[REPLY][谁]` / `[THOUGHT][谁]` 统一收口 |
 | `nodes/` | 节点 | 按副作用拆分：entry / classify / booking / consult / commit / finish |
 | `graph.py` | 主图接线 | 11 个节点 + 条件边 + checkpointer |
@@ -106,6 +106,6 @@ Web 层已经切过来了：`api/chat_handler_graph.py`（`web/routes.py` 用它
 
 ## 现状
 
-- 本包是唯一的对话编排代码；旧编排实现已删除。
+- 本包是唯一的对话编排代码。
 - 主图与提交子图的 mermaid 由 `tools/graph_mermaid.py` 导出，`tests/test_architecture.py::test_graph_doc_matches_code` 钉住不许落后。
 - 回归以 `pytest`（单测 + 架构守卫）和 `pytest -m smoke`（真模型冒烟）为准；对话级评估见 `tools/eval_conversations.py`。

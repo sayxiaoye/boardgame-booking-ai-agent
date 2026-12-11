@@ -1,7 +1,6 @@
 """NLU：拆句 + 逐片段理解 + 检索查询拼装。
 
-最初这三个纯函数放在 `domain/task_classification/sentence_flow.py` 里，
-迁移时直接 import 复用。现在旧模块已删除，它们归这里 —— 只有一份实现。
+拆句与理解的纯函数集中在此 —— 只有一份实现。
 """
 
 from __future__ import annotations
