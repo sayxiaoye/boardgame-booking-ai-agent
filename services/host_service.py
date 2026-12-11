@@ -3,7 +3,6 @@ import threading
 from typing import List, Dict, Any, Optional
 
 from db.db_router import DatabaseRouter, shared_router
-from db.repositories.host_repository import hosts_version
 
 logger = logging.getLogger(__name__)
 
@@ -121,18 +120,21 @@ class HostService:
         """全部主持人（进程内缓存，返回副本 —— 调用方改了也污染不到缓存）。
 
         **冷启动才做种子检查**：`initialize_default_hosts()` 每次都查一次库
-        （种子检查 + 补性别），放在热路径上等于没缓存。
+        （种子检查），放在热路径上等于没缓存。
         """
-        cached = HostService._hosts_cache.get(self._dsn)
-        if cached is not None and cached[0] == hosts_version():
+        repo = self.db.hosts
+        key = repo.cache_key()          # 哪个库
+        version = repo.version()        # 这份名单有没有过期
+        cached = HostService._hosts_cache.get(key)
+        if cached is not None and cached[0] == version:
             return [dict(host) for host in cached[1]]
 
         with HostService._cache_lock:
-            cached = HostService._hosts_cache.get(self._dsn)
-            if cached is None or cached[0] != hosts_version():
-                self.initialize_default_hosts()      # 种子检查/补性别，可能自己就写了库
-                cached = (hosts_version(), self.db.hosts.get_all_hosts())
-                HostService._hosts_cache[self._dsn] = cached
+            cached = HostService._hosts_cache.get(key)
+            if cached is None or cached[0] != repo.version():
+                self.initialize_default_hosts()      # 种子检查，可能自己就写了库
+                cached = (repo.version(), repo.get_all_hosts())
+                HostService._hosts_cache[key] = cached
         return [dict(host) for host in cached[1]]
 
     def get_host_by_name(self, name: str) -> Optional[Dict[str, Any]]:

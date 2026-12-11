@@ -11,13 +11,6 @@ import pytest
 from domain.factual import hours
 
 
-@pytest.fixture(autouse=True)
-def _fresh_cache():
-    hours.invalidate()
-    yield
-    hours.invalidate()
-
-
 @pytest.mark.parametrize(
     "text,expected",
     [
@@ -40,51 +33,35 @@ def test_reads_from_the_knowledge_base():
     assert hours.label() == "12:00–22:00"
 
 
-def test_label_follows_the_cache():
-    hours._cache = (9, 21)
-    assert hours.label() == "09:00–21:00"
+def test_label_uses_the_given_hours():
+    assert hours.label(9, 21) == "09:00–21:00"
+
+
+def test_a_knowledge_change_is_visible_on_the_next_call(monkeypatch):
+    """改了知识，**下一次调用**就要变 —— 这正是删掉缓存的理由。
+
+    有缓存时这条只能靠"谁写谁清"保证；没有缓存，它是结构上成立的。
+    """
+    monkeypatch.setattr(hours, "_knowledge_texts", lambda: ["营业时间 9:00 到 21:00"])
+    assert hours.opening_hours() == (9, 21)
+
+    monkeypatch.setattr(hours, "_knowledge_texts", lambda: ["营业时间 11:00 到 23:00"])
+    assert hours.opening_hours() == (11, 23), "同一个进程内必须立刻看到新值"
 
 
 def test_schedule_stops_hardcoding_the_hours(monkeypatch):
     """把营业时间改成 9–21，11:00 就该算"不在营业时间"。"""
     from datetime import datetime
 
-    from domain.factual.schedule import outside_business_hours
+    import domain.factual.schedule as schedule
 
     eleven = datetime(2026, 11, 24, 11, 0)
-    assert outside_business_hours(eleven) is True      # 12 点才开门
+    assert schedule.outside_business_hours(eleven) is True      # 12 点才开门
 
-    monkeypatch.setattr(hours, "_cache", (9, 21))
-    assert outside_business_hours(eleven) is False     # 改成 9 点开门后，11 点在营业内
+    monkeypatch.setattr(schedule, "opening_hours", lambda: (9, 21))
+    assert schedule.outside_business_hours(eleven) is False     # 改成 9 点开门后，11 点在营业内
 
 
-def test_knowledge_writes_invalidate_hours():
-    """谁写知识，谁负责清营业时间缓存。
-
-    缓存失效**不能**从 `KnowledgeService` 里反向触发（那会变成 `services → domain`），
-    所以它落在写操作的 API 层。这条守卫防的是"新加了一个写接口，忘了清缓存" ——
-    那种情况下用户改完营业时间，前台还会按旧时间算半小时。
-    """
-    import ast
-    from pathlib import Path
-
-    source = (Path(__file__).resolve().parents[1] / "api" / "knowledge.py").read_text(encoding="utf-8")
-    writers = {"add_document", "update_document", "delete_document"}
-
-    checked, missing = 0, []
-    for fn in ast.walk(ast.parse(source)):
-        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        called = {getattr(c.func, "attr", None) for c in ast.walk(fn) if isinstance(c, ast.Call)}
-        if not (called & writers):
-            continue
-        checked += 1
-        clears = any(
-            isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "invalidate"
-            for c in ast.walk(fn)
-        )
-        if not clears:
-            missing.append(fn.name)
-
-    assert checked >= 3, f"只找到 {checked} 个写接口 —— 守卫本身失效了（接口改名了？）"
-    assert not missing, f"这些写接口忘了清营业时间缓存：{missing}"
+def test_unreadable_knowledge_falls_back_to_default(monkeypatch):
+    monkeypatch.setattr(hours, "_knowledge_texts", lambda: [])
+    assert hours.opening_hours() == hours.DEFAULT

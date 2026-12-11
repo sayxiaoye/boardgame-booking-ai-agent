@@ -29,7 +29,7 @@ pytest tests/test_graph.py -q
 | `state.py` | 状态契约 | 三层：session / turn / derived |
 | `pending.py` | 待答问题 | create / first / resolve / expire / read_answer |
 | `nlu.py` | 拆句 + 理解 | 复用旧 `sentence_flow` 的纯函数与提示词 |
-| `ports.py` | 端口 + 工厂 | 旧世界与新图唯一的接触面 |
+| `ports.py` | 端口 + 工厂 | 旧实现（AgentExecutor）与 LangGraph 图唯一的接触面 |
 | `text.py` | 回复文案 | `[REPLY][谁]` / `[THOUGHT][谁]` 统一收口 |
 | `nodes/` | 节点 | 按副作用拆分：entry / classify / booking / consult / commit / finish |
 | `graph.py` | 主图接线 | 11 个节点 + 条件边 + checkpointer |

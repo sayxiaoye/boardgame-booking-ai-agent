@@ -110,3 +110,29 @@ def test_cache_is_keyed_per_database(tmp_path):
 
     assert len(HostService._hosts_cache) == 2, "两个库应当各占一格缓存"
     assert a._dsn in HostService._hosts_cache and b._dsn in HostService._hosts_cache
+
+
+def test_version_is_counted_per_database(tmp_path):
+    """写 A 库不该让 B 库的名单作废（版本号以前是全局一个数）。"""
+    a = HostService("sqlite:///" + (tmp_path / "a.db").as_posix())
+    b = HostService("sqlite:///" + (tmp_path / "b.db").as_posix())
+    a.get_all_hosts()
+    b.get_all_hosts()
+
+    before_a, before_b = a.db.hosts.version(), b.db.hosts.version()
+    a.db.hosts.add_host("新人", ["pro_host"], "x", "男")
+
+    assert a.db.hosts.version() == before_a + 1, "A 库自己必须涨"
+    assert b.db.hosts.version() == before_b, "B 库不该被牵连"
+
+
+def test_default_hosts_have_gender(tmp_path):
+    """种子数据自带性别（与"老库补列"无关，跟着主持人一起走）。"""
+    service = HostService("sqlite:///" + (tmp_path / "hosts2.db").as_posix())
+    service.initialize_default_hosts()
+    hosts = {host["name"]: host["gender"] for host in service.get_all_hosts()}
+    assert hosts["陈屿"] == "男"
+    assert hosts["林可"] == "女"
+    assert hosts["苏晚"] == "女"
+    assert hosts["许清"] == "女"
+    assert set(hosts.values()) <= {"男", "女"}

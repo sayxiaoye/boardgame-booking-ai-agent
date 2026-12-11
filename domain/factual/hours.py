@@ -8,9 +8,13 @@
 
 解析失败就用默认 12:00–22:00 并打 warning —— 一条写坏的知识不该把整店的档期算错。
 
-**为什么在 domain 而不是 services**：这里住着两个"判断"（解析成什么、读不到用什么默认），
-以及一个"知识改了要立刻生效"的策略。`services/` 只做 I/O，判断归 `domain/`。
-需要读知识库时通过 `KnowledgeService`（`domain → services`，方向朝下）。
+**为什么在 domain 而不是 services**：这里住着两个"判断"（解析成什么、读不到用什么默认）。
+`services/` 只做 I/O，判断归 `domain/`。需要读知识库时通过 `KnowledgeService`（方向朝下）。
+
+**为什么没有缓存**：这里曾经有一份进程内缓存 + `invalidate()`，靠 API 写接口记得调。
+实测一次 `search_by_category` 只要 **0.45 ms**（按分类精确查，不走向量），
+而缓存要配一整套失效机制（知识可能被另一个进程、脚本或后台任务改），维护成本远大于收益。
+缓存的第一原则是"重建成本 ≫ 失效风险成本" —— 这里不成立，所以直接每次现算。
 """
 
 from __future__ import annotations
@@ -30,9 +34,6 @@ _RANGE = re.compile(
     r"(?:到|至|–|—|－|-|~|〜)\s*"
     r"(\d{1,2})\s*(?:[:：]\s*(\d{2}))?\s*(?:点)?"
 )
-
-_cache: Optional[Tuple[int, int]] = None
-
 
 def _parse(text: str) -> Optional[Tuple[int, int]]:
     match = _RANGE.search(text or "")
@@ -58,19 +59,14 @@ def _knowledge_texts() -> List[str]:
 
 
 def opening_hours() -> Tuple[int, int]:
-    """(开门小时, 关门小时)。进程内缓存一次。"""
-    global _cache
-    if _cache is None:
-        for text in _knowledge_texts():
-            parsed = _parse(text)
-            if parsed:
-                _cache = parsed
-                logger.info("营业时间取自知识库：%s:00–%s:00", *_cache)
-                break
-        else:
-            logger.warning("知识库里没有可解析的营业时间，暂用默认 %s–%s", *DEFAULT)
-            _cache = DEFAULT
-    return _cache
+    """(开门小时, 关门小时)。每次现查（0.45 ms），不做缓存。"""
+    for text in _knowledge_texts():
+        parsed = _parse(text)
+        if parsed:
+            logger.debug("营业时间取自知识库：%s:00–%s:00", *parsed)
+            return parsed
+    logger.warning("知识库里没有可解析的营业时间，暂用默认 %s–%s", *DEFAULT)
+    return DEFAULT
 
 
 def label(open_hour: Optional[int] = None, close_hour: Optional[int] = None) -> str:
@@ -78,14 +74,3 @@ def label(open_hour: Optional[int] = None, close_hour: Optional[int] = None) -> 
     if open_hour is None or close_hour is None:
         open_hour, close_hour = opening_hours()
     return f"{open_hour:02d}:00–{close_hour:02d}:00"
-
-
-def invalidate() -> None:
-    """知识改了之后调用。
-
-    **调用点在写操作的那一层**（`api/knowledge.py` 的增删改），不在这里自动挂钩：
-    `services/` 不许 import `domain/`，所以缓存失效不能从 `KnowledgeService` 里反向触发。
-    守卫测试 `test_knowledge_writes_invalidate_hours` 钉住"谁写谁清"。
-    """
-    global _cache
-    _cache = None

@@ -5,7 +5,6 @@ from fastapi import APIRouter, HTTPException, Request
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 
-from domain.factual import hours
 
 router = APIRouter(prefix="/api/knowledge", tags=["知识库管理"])
 
@@ -105,7 +104,6 @@ async def add_knowledge(item: KnowledgeItem, request: Request):
             category=item.category,
             keywords=item.keywords,
         )
-        hours.invalidate()  # 营业时间那条知识可能刚被改
         return {
             "status": "success",
             "message": "知识条目添加成功",
@@ -128,7 +126,6 @@ async def update_knowledge(knowledge_id: int, item: KnowledgeItem, request: Requ
         )
         if not result:
             raise HTTPException(status_code=404, detail="知识条目不存在")
-        hours.invalidate()  # 营业时间那条知识可能刚被改
         return {
             "status": "success",
             "message": "知识条目更新成功",
@@ -148,7 +145,6 @@ async def delete_knowledge(knowledge_id: int, request: Request):
         result = await knowledge_service.delete_document(knowledge_id)
         if not result:
             raise HTTPException(status_code=404, detail="知识条目不存在")
-        hours.invalidate()  # 营业时间那条知识可能刚被删
         return {
             "status": "success",
             "message": "知识条目删除成功"

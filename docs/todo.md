@@ -14,11 +14,40 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **3 项** · 已完成 **66 项** · 最后刷新 2026-12-11
+**状态**：未完成 **5 项** · 已完成 **67 项** · 最后刷新 2026-12-11
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
+
+- [ ] **2026/12/11_13:45:00 · hosts 读路径统一走缓存名单（并入 2026/12/11_14:05:24）** ——
+  `get_host_by_name` / `get_host_by_id` / `get_hosts_by_type` 每次都先 `initialize_default_hosts()`
+  （一次全表查询 0.18 ms），比读缓存贵约 300 倍，而且**缓存只覆盖了一半读路径**。
+  建议：这三个方法改成在 `get_all_hosts()` 的缓存名单上做内存过滤（8 行，~1 µs），
+  让"种子检查"只在 `get_all_hosts()` 的冷启动发生一次 —— **单一种子路径**。
+  注意 `_fill_missing_genders` 在种子里写库，会 bump 版本，所以缓存必须取 bump 之后的版本（现有代码已如此）。
+
+- [ ] **2026/12/11_14:05:24 · C 方案：种子数据移入 `config/`，读路径不再写种子数据** ——
+  **现状（先纠一个说法）**：`app.py` 的 lifespan **已经在写种子数据** ——
+  `GameCatalogService().initialize_default_games()`、`HostService().initialize_default_hosts()`；
+  知识库的种子藏在 `provider.knowledge().initialize()` 里（空库时 `_create_default_knowledge()`，因为要生成向量）。
+  问题不在"没在启动期种"，而在**读路径又各自种了一遍**：
+  `HostService.get_all_hosts / get_host_by_name / get_host_by_id / get_hosts_by_type`、
+  `GameCatalogService.list_games` 每次调用都先 `initialize_default_*()`（一次全表检查 + 可能的写）。
+  实测 `get_host_by_name` **632 µs** vs 缓存名单内存过滤 **1 µs**。
+  **数据位置**：三份字面量还躺在 service 里 —— `HostService.default_hosts`(8)、
+  `GameCatalogService.default_games`(6)、`KnowledgeService.default_knowledge`(13)。
+  **做法**：
+  1. 新建 `config/seed_hosts.py` / `config/seed_games.py` / `config/seed_knowledge.py`（纯 `list[dict]` 数据），
+     service 改为 import；判据沿用项目既有约定 —— **定一次不动的是 config，会随说法演进的是 domain，I/O 是 services**
+  2. 读路径不再调用种子初始化：`get_host_by_name/by_id/by_type`、`list_games` 改成纯查询/内存过滤
+  3. **真正要拍板的点**：空库兜底留给谁？
+     a) 完全信任 lifespan —— 最干净，但 `SKIP_SYSTEM_INIT=1`、单测直连 service、脚本调用都会拿到空名单
+     b) 只留一个入口（= A 方案）：`get_all_hosts` 冷启动检查一次，其余读方法纯内存过滤 —— 兼容所有入口，仍 1 µs
+     建议 **b**（项目有开发模式开关和大量直连服务的测试）
+  **依赖**：与 `2026/12/11_13:45:00`（hosts 读路径走缓存名单）重叠 —— 做本条时把那件合并进来，不单独做。
+  **验收**：`pytest` 全绿；`get_host_by_name` ≈1 µs；临时库 + 只调 `get_host_by_name` 仍能拿到 8 位主持人；
+  `grep initialize_default_` 在 services 的读方法里为 0。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -62,6 +91,9 @@
 
 ## 已知边界（判断过不做，不是忘了）
 
+- **老库（缺 `hosts.gender` 列）不再自动补列**：没有迁移框架，也没有「别人的老库」要兼容，
+  补列代码与 `tests/test_host_gender.py` 均已删除。代价是这种库一启动就报 `no such column`；
+  救法：手写一次 `ALTER TABLE hosts ADD COLUMN gender VARCHAR`，或删库重建（种子自带性别）。
 - **`record_behavior` / `get_user_behaviors` 失败仍返回 False / []**：它们是旁路写入与读统计，记不上不该打断对话；只有**检索**故障需要让用户知道（`KnowledgeUnavailable`）。
 - **预约成功文案里是机器时间**：`已为您预约《卡卡颂》…2026-12-05 15:00`。
   事实层早就改成 `format_display`（"明天 15:00"），但 `message_builder` 的成功消息还在用
@@ -87,6 +119,20 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **缓存一致性收尾：删 hours 缓存 + hosts 版本号按库分**（2026-12-11）——
+  **① 删掉 `domain/factual/hours.py` 的缓存与 `invalidate()`**：实测 `search_by_category` 中位 **0.45 ms**，
+  而缓存要配一整套失效机制（知识可能被别的进程/脚本/后台任务改）。删掉后"改了知识下一次就生效"
+  变成**结构上成立**，不再依赖 `api/knowledge.py` 记得调三处 `invalidate()`（那三行和 import 一并删了，
+  守卫 `test_knowledge_writes_invalidate_hours` 也随之退役，替换成
+  `test_a_knowledge_change_is_visible_on_the_next_call`）。
+  **② `hosts` 版本号按库分**：`_hosts_versions: Dict[str, int]`，键用
+  `HostRepository.cache_key()`（`engine.url` 字符串），读写都走 repo 的 `version()` / `_bump_version()`；
+  写 A 库不再让 B 库缓存作废。守卫 `test_version_is_counted_per_database`。
+  **404 passed**；真机：问「几点关门」→ 22:00；管理页 PUT 改成 10:00–23:00 →
+  **同一进程、不重启**再问 → 23:00；改回 → 22:00。全程没有任何 `invalidate` 调用。
+  **注意**：`db/base/session_manager.py` 的老库补列迁移在本轮里**第三次从工作区消失**
+  （`git status` 干净、`HEAD` 也没有），已重新加回；建议尽快提交这个文件。
 
 - [x] **2026/12/09_21:22:45 · services 杂项**（2026-12-11）——
   **① 主持人名单缓存（已改成「自己发现过期」）**：仓储层新增写入版本号
@@ -118,8 +164,12 @@
   （`no such column: hosts.gender` + `主持人初始化失败`）；拿**真实库**复制一份、`DROP COLUMN gender`
   后按新代码启动 → 不崩、8 位主持人性别全部回填、列已补上。
   **398 passed**（全量，0 失败）。
-  **2026-12-11 复检**：这段修复一度从工作区消失（`git status` 干净、`HEAD` 里也没有），已按原样重新加回；
-  属于未提交状态下丢的改动 —— 这类「已修但未提交」的改动以后要尽快落盘。
+  **2026-12-11 决定**：**这段补列迁移与其测试已删除**。
+  判断依据：`data/` 与 `*.db` 都在 `.gitignore`（`git ls-files data/` 为空），
+  数据库只存在于跑过老版本的机器上；本项目没有「别人的老库」要兼容。
+  代价写在「已知边界」：拿一份没有 `hosts.gender` 列的库启动会直接报
+  `no such column: hosts.gender`；要救就手写一次 `ALTER TABLE`，或删库重建（种子里自带性别）。
+
 
 - [x] **2026/12/09_22:41:56 · 短查询阈值 + 低于阈值问一次模型**（2026-12-10）——
   **先量再改**：新建 `tests/fixtures/kb_queries.json`（48 条标注：40 该答 + 8 不该答，13 篇真实知识）
