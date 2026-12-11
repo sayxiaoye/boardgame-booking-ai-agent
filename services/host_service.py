@@ -1,6 +1,9 @@
-from typing import List, Dict, Any, Optional
-from db.db_router import DatabaseRouter, shared_router
 import logging
+import threading
+from typing import List, Dict, Any, Optional
+
+from db.db_router import DatabaseRouter, shared_router
+from db.repositories.host_repository import hosts_version
 
 logger = logging.getLogger(__name__)
 
@@ -13,18 +16,23 @@ class HostService:
     出现"咨询说没有、预约说有"。
     """
 
-    _hosts_cache: Optional[List[Dict[str, Any]]] = None
+    # 键是库（dsn），值是 (写入版本号, 名单)。按库分开是因为同一个进程里
+    # 测试会开好几个临时库；不带版本号则"别人写了库"永远看不见。
+    _hosts_cache: Dict[str, Any] = {}
+    _cache_lock = threading.RLock()
 
     @classmethod
     def invalidate_cache(cls) -> None:
-        """增删改主持人之后调用。
+        """强制下次读库。
 
-        本服务没有写接口；如果有人直接改库（或以后加了管理接口），记得调一次，
-        否则进程内会一直是旧名单。
+        正常不需要调：仓储层写主持人时会自动 +1 版本号，缓存自己会发现过期。
+        只有"绕过仓储直接改库文件"这种场景才需要手动清。
         """
-        cls._hosts_cache = None
+        with cls._cache_lock:
+            cls._hosts_cache.clear()
 
     def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
+        self._dsn = db_path
         self.db = router or shared_router(db_path)
         # 陈屿与林可的专长故意接近，供指定主持人没空时做相似推荐
         self.default_hosts = [
@@ -115,12 +123,17 @@ class HostService:
         **冷启动才做种子检查**：`initialize_default_hosts()` 每次都查一次库
         （种子检查 + 补性别），放在热路径上等于没缓存。
         """
-        cached = HostService._hosts_cache
-        if cached is None:
-            self.initialize_default_hosts()
-            cached = self.db.hosts.get_all_hosts()
-            HostService._hosts_cache = cached
-        return [dict(host) for host in cached]
+        cached = HostService._hosts_cache.get(self._dsn)
+        if cached is not None and cached[0] == hosts_version():
+            return [dict(host) for host in cached[1]]
+
+        with HostService._cache_lock:
+            cached = HostService._hosts_cache.get(self._dsn)
+            if cached is None or cached[0] != hosts_version():
+                self.initialize_default_hosts()      # 种子检查/补性别，可能自己就写了库
+                cached = (hosts_version(), self.db.hosts.get_all_hosts())
+                HostService._hosts_cache[self._dsn] = cached
+        return [dict(host) for host in cached[1]]
 
     def get_host_by_name(self, name: str) -> Optional[Dict[str, Any]]:
         self.initialize_default_hosts()

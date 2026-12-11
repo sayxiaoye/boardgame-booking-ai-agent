@@ -14,18 +14,11 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **5 项** · 已完成 **64 项** · 最后刷新 2026-12-10
+**状态**：未完成 **3 项** · 已完成 **66 项** · 最后刷新 2026-12-11
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
-
-- [ ] **2026/12/10_23:36:30 · `test_host_gender` 既有失败（hosts.gender 列不存在）** ——
-  `tests/test_host_gender.py::test_existing_hosts_without_gender_column_are_backfilled` 在**未改动的干净工作区**
-  也失败（已用 `git stash` 复验）：`sqlite3.OperationalError: no such column: hosts.gender`。
-  调用链在补列之前就按新模型 `SELECT hosts.gender` 了 —— 老库（没有 gender 列）一开就崩，
-  而这条测试正是守这个迁移路径的。是改名 `appointment → booking` 那轮带出来的回归，不是本轮引入。
-  待查：`db/` 里的性别补列逻辑（`_backfill`/`ALTER TABLE`）是否还被调用、顺序对不对。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -59,13 +52,6 @@
   **全仓零调用**。A3 只删了调度层，没动这块（动 DB 模型要先确认迁移策略）。
   要么一起删（新库不再建这张表），要么明确保留为"推荐功能的数据契约"。
   目前是"既没实现，又占着一张表"。
-
-- [ ] **2026/12/09_21:22:45 · services 杂项（低优先）** ——
-  ① `host_service._hosts_cache` 类级缓存无锁，失效靠调用方记得调 `invalidate_cache()`；
-  ② `booking_service.save_booking` 自助场次 `return True` 但不写任何记录，
-     `booking_id = int(time.time()*1000)` 是伪 ID；
-  ③ `text_embedding.py:1` 还留着化石注释 `# utils/embedding_matcher.py`，
-     `embed_input(model=, timeout=600, dimensions=)` 三个参数从不使用。
 
 ---
 
@@ -101,6 +87,39 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/09_21:22:45 · services 杂项**（2026-12-11）——
+  **① 主持人名单缓存（已改成「自己发现过期」）**：仓储层新增写入版本号
+  （`db/repositories/host_repository.py` 的 `hosts_version()` / `_bump_hosts_version()`，
+  `add_host` / `update_host` / `delete_host` 各 +1）；`HostService.get_all_hosts()` 比对版本，
+  不一致就重读 —— 不再要求调用方「记得调 invalidate_cache()」（那个方法留着，只给「绕过仓储直接改库」用）。
+  同时缓存从「全进程一格」改成**按 dsn 分格**（以前两个库会共用一个 slot），并加 `RLock` 防并发重建。
+  守卫：写库后**不手动失效**也能读到新人；缓存每个库一格（结构守卫，故意改回单格即红）。
+  **② 预约单号（改成真 id）**：`save_booking` 先插档期拿到 `schedule_id`，再用它回填 `booking_id`，
+  删掉 `int(time.time()*1000)`（毫秒时间戳伪单号，同毫秒会撞、库里对不上任何行）；
+  自助分支加注释说清「**不占档期，但预约事实记在 `user_behaviors(action_type=booking)`**」。
+  （原条目写「自助 return True 但不写任何记录」**不成立**：`BookingDatabase.save_booking` 一直会记行为。）
+  守卫 `tests/test_booking_write.py` 2 条：单号 == 档期行 id 且 < 10^10；自助不写档期但行为表有一单（含时长/人数）。
+  **③ embedding 化石注释与废参数**：`services/text_embedding.py` 已在「Embedding: reuse + async」那轮清理干净，
+  本次复核查无 `# utils/embedding_matcher.py`、`embed_input` 只剩 `input_text` 一个参数 —— 无需再改。
+  **402 passed**；真机：预约血染+陈屿 → 档期 `id=3, booking_id=3` ✓；预约璀璨宝石+自助 →
+  **没有新增档期行**，行为表出现一单（`game=璀璨宝石 2026-12-13 10:00 人数=3 host_id=None`）。
+
+- [x] **2026/12/10_23:36:30 · 老库缺 hosts.gender 一开就崩**（2026-12-11）——
+  根因：改名那轮（`3834887 appointment → booking`）把 `SessionManager._ensure_host_gender_column()`
+  连同它的调用一起删了。`create_all` **只建缺的表，不给已有的表加列**，于是老库
+  （升级前建的、hosts 没有 gender 列）一按新模型 `SELECT hosts.gender` 就 `No such column`，
+  `initialize_default_hosts` 吞掉异常后返回空名单 —— 服务"能起来"但主持人全没了。
+  修法：把补列方法原样恢复进 `db/base/session_manager.py`（`create_all` 之后立刻执行；
+  非 SQLite 跳过；先查 `sqlite_master` 有没有 hosts，再 `PRAGMA table_info` 看有没有 gender，
+  缺了才 `ALTER TABLE hosts ADD COLUMN gender VARCHAR`）。回填本来就还在：
+  `HostService._fill_missing_genders()` 按默认名单补齐。
+  **验证**：`tests/test_host_gender.py` 2 条通过；把调用删掉立刻复现生产报错
+  （`no such column: hosts.gender` + `主持人初始化失败`）；拿**真实库**复制一份、`DROP COLUMN gender`
+  后按新代码启动 → 不崩、8 位主持人性别全部回填、列已补上。
+  **398 passed**（全量，0 失败）。
+  **2026-12-11 复检**：这段修复一度从工作区消失（`git status` 干净、`HEAD` 里也没有），已按原样重新加回；
+  属于未提交状态下丢的改动 —— 这类「已修但未提交」的改动以后要尽快落盘。
 
 - [x] **2026/12/09_22:41:56 · 短查询阈值 + 低于阈值问一次模型**（2026-12-10）——
   **先量再改**：新建 `tests/fixtures/kb_queries.json`（48 条标注：40 该答 + 8 不该答，13 篇真实知识）

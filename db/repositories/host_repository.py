@@ -4,6 +4,21 @@ from ..base.interfaces import BaseHostRepository, BaseScheduleRepository
 from ..base.session_manager import SessionManager
 from ..models import Host, HostSchedule
 
+# 主持人名单的**写入版本号**。
+# `HostService` 在进程内缓存整张名单（热路径不查库），于是"别人改了库"它看不见。
+# 以前靠调用方记得调 `invalidate_cache()` —— 忘了就是"咨询说没有、预约说有"。
+# 现在写方法自己 +1，读的时候比对版本，过期就重读：不需要谁记得。
+_hosts_version = 0
+
+
+def hosts_version() -> int:
+    return _hosts_version
+
+
+def _bump_hosts_version() -> None:
+    global _hosts_version
+    _hosts_version += 1
+
 
 class HostRepository(BaseHostRepository, BaseScheduleRepository):
     """主持人信息与排班的数据访问对象"""
@@ -16,6 +31,7 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
             host = Host(name=name, host_types=host_types or [], specialty=specialty, gender=gender)
             session.add(host)
             session.flush()
+            _bump_hosts_version()
             return host.id
 
     def get_host_by_id(self, host_id: int) -> Optional[Dict[str, Any]]:
@@ -46,6 +62,7 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
             for key, value in updates.items():
                 if hasattr(host, key):
                     setattr(host, key, value)
+            _bump_hosts_version()
             return True
 
     def delete_host(self, host_id: int) -> bool:
@@ -54,6 +71,7 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
             if not host:
                 return False
             session.delete(host)
+            _bump_hosts_version()
             return True
 
     def get_hosts_by_type(self, host_type: str) -> List[Dict[str, Any]]:

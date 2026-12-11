@@ -75,3 +75,38 @@ def test_the_two_callers_share_one_source(monkeypatch):
 
     assert names == {h["name"] for h in hosts}
     assert calls["n"] == 0
+
+
+def test_writes_invalidate_the_cache_by_themselves(tmp_path):
+    """写库自动失效：不需要任何调用方"记得调 invalidate_cache()"。
+
+    以前缓存只有一个 None/非 None 的布尔状态，谁写了库没人知道，
+    只能靠注释提醒 —— 忘了就是"咨询说没有、预约说有"。
+    """
+    url = "sqlite:///" + (tmp_path / "a.db").as_posix()
+    service = HostService(url)
+    before = service.get_all_hosts()          # 预热
+    assert "临时主持人" not in [h["name"] for h in before]
+
+    service.db.hosts.add_host("临时主持人", ["pro_host"], "测试", "男")
+
+    after = [h["name"] for h in HostService(url).get_all_hosts()]
+    assert "临时主持人" in after, "写完之后下一次读必须能看见（不靠手动失效）"
+
+
+def test_cache_is_keyed_per_database(tmp_path):
+    """缓存按库分开。
+
+    这是**结构守卫**而不是行为断言，说清楚为什么：版本号只能挡住"内容过期"
+    （有人写库 → 版本变了 → 重读），挡不住"两个库共用一格"——
+    两个库内容完全一样时，谁也发现不了，直到某天一边加了人、另一边跟着变。
+    所以直接看缓存里是不是每个库一格。
+    """
+    HostService.invalidate_cache()
+    a = HostService("sqlite:///" + (tmp_path / "a.db").as_posix())
+    b = HostService("sqlite:///" + (tmp_path / "b.db").as_posix())
+    a.get_all_hosts()
+    b.get_all_hosts()
+
+    assert len(HostService._hosts_cache) == 2, "两个库应当各占一格缓存"
+    assert a._dsn in HostService._hosts_cache and b._dsn in HostService._hosts_cache
