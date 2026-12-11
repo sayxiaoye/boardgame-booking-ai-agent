@@ -15,8 +15,6 @@ from starlette.middleware.sessions import SessionMiddleware
 from config.session_secret import require_session_secret
 from config import fingerprint
 from services.knowledge_service import KnowledgeService
-from services.host_service import HostService
-from services.game_catalog_service import GameCatalogService
 from typing import List, Optional
 import logging
 import asyncio
@@ -57,21 +55,19 @@ async def initialize_system(application: FastAPI):
     try:
         logger.info("🚀 正在初始化智能预约系统...")
         
-        # 初始化知识库服务：**挂到 state 上**，管理页和以后的其他消费者共用这一份。
-        # 以前是建完就丢（局部变量），等于白建 + 白建索引。
-        logger.info("📚 初始化知识库服务...")
         from services import provider
 
-        # 用 provider 那一个实例：管理页、咨询链路、营业时间读的都是同一份索引
+        # **先写种子再初始化索引**：反过来的话，空库会先报一次"知识表为空"的假警报。
+        # 种子只在空表时写，所以已有数据库这一步是空转（要不要打日志由 seed_all 自己决定）。
+        from bootstrap.seed import seed_all
+
+        await seed_all()
+
+        # 初始化知识库服务：**挂到 state 上**，管理页和以后的其他消费者共用这一份。
+        logger.info("📚 初始化知识库服务...")
         application.state.knowledge_service = provider.knowledge()
         await application.state.knowledge_service.initialize()
         
-        # 这两处只是"播种默认数据"：用完就释放，别把引擎留着（同上，建完就丢等于泄漏）
-        logger.info("初始化游戏目录...")
-        GameCatalogService().initialize_default_games()
-
-        logger.info("初始化主持人数据...")
-        HostService().initialize_default_hosts()
         
         # 预热对话运行时：把 checkpointer 连接先建好，别让第一个用户请求承担这笔开销
         logger.info("💬 预热对话运行时...")

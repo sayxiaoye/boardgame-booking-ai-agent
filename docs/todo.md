@@ -14,40 +14,11 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **5 项** · 已完成 **67 项** · 最后刷新 2026-12-11
+**状态**：未完成 **3 项** · 已完成 **68 项** · 最后刷新 2026-12-11
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
-
-- [ ] **2026/12/11_13:45:00 · hosts 读路径统一走缓存名单（并入 2026/12/11_14:05:24）** ——
-  `get_host_by_name` / `get_host_by_id` / `get_hosts_by_type` 每次都先 `initialize_default_hosts()`
-  （一次全表查询 0.18 ms），比读缓存贵约 300 倍，而且**缓存只覆盖了一半读路径**。
-  建议：这三个方法改成在 `get_all_hosts()` 的缓存名单上做内存过滤（8 行，~1 µs），
-  让"种子检查"只在 `get_all_hosts()` 的冷启动发生一次 —— **单一种子路径**。
-  注意 `_fill_missing_genders` 在种子里写库，会 bump 版本，所以缓存必须取 bump 之后的版本（现有代码已如此）。
-
-- [ ] **2026/12/11_14:05:24 · C 方案：种子数据移入 `config/`，读路径不再写种子数据** ——
-  **现状（先纠一个说法）**：`app.py` 的 lifespan **已经在写种子数据** ——
-  `GameCatalogService().initialize_default_games()`、`HostService().initialize_default_hosts()`；
-  知识库的种子藏在 `provider.knowledge().initialize()` 里（空库时 `_create_default_knowledge()`，因为要生成向量）。
-  问题不在"没在启动期种"，而在**读路径又各自种了一遍**：
-  `HostService.get_all_hosts / get_host_by_name / get_host_by_id / get_hosts_by_type`、
-  `GameCatalogService.list_games` 每次调用都先 `initialize_default_*()`（一次全表检查 + 可能的写）。
-  实测 `get_host_by_name` **632 µs** vs 缓存名单内存过滤 **1 µs**。
-  **数据位置**：三份字面量还躺在 service 里 —— `HostService.default_hosts`(8)、
-  `GameCatalogService.default_games`(6)、`KnowledgeService.default_knowledge`(13)。
-  **做法**：
-  1. 新建 `config/seed_hosts.py` / `config/seed_games.py` / `config/seed_knowledge.py`（纯 `list[dict]` 数据），
-     service 改为 import；判据沿用项目既有约定 —— **定一次不动的是 config，会随说法演进的是 domain，I/O 是 services**
-  2. 读路径不再调用种子初始化：`get_host_by_name/by_id/by_type`、`list_games` 改成纯查询/内存过滤
-  3. **真正要拍板的点**：空库兜底留给谁？
-     a) 完全信任 lifespan —— 最干净，但 `SKIP_SYSTEM_INIT=1`、单测直连 service、脚本调用都会拿到空名单
-     b) 只留一个入口（= A 方案）：`get_all_hosts` 冷启动检查一次，其余读方法纯内存过滤 —— 兼容所有入口，仍 1 µs
-     建议 **b**（项目有开发模式开关和大量直连服务的测试）
-  **依赖**：与 `2026/12/11_13:45:00`（hosts 读路径走缓存名单）重叠 —— 做本条时把那件合并进来，不单独做。
-  **验收**：`pytest` 全绿；`get_host_by_name` ≈1 µs；临时库 + 只调 `get_host_by_name` 仍能拿到 8 位主持人；
-  `grep initialize_default_` 在 services 的读方法里为 0。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -119,6 +90,27 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/11_14:05:24 + 13:45:00 · 种子数据移入 config/，读路径不再写库**（2026-12-11）——
+  **数据**：`config/seed_hosts.py`(8) / `seed_games.py`(6) / `seed_knowledge.py`(13)，纯字面量，
+  主持类型引用 `HostType.PRO_HOST.value` 等常量（写错立刻报错，而不是裸字符串）。
+  **执行**：新增 `bootstrap/seed.py` —— `validate()`（重名、性别、人数区间、主持类型、知识字段）+
+  `seed_hosts()` / `seed_games()` / `async seed_knowledge()` + `seed_all()`；**只在空表时写**、幂等；
+  知识走 `service.add_document()`（而不是直接写仓储），这样向量与索引代次都由服务负责。
+  原 `HostService._fill_missing_genders`（按名字补性别）**判断为不需要，直接删除** —— 老库兼容已在本轮前面砍掉，
+  新库种子自带性别；保留它只会诱导"库里有半份数据也能凑合"的假设。
+  **services 变纯 I/O**：删掉三个 `default_*` 字面量、`initialize_default_*`、
+  `KnowledgeService._create_default_knowledge`；`get_host_by_name/by_id/by_type` 改成在缓存名单上内存过滤；
+  `list_games` 纯查询；空表时只记 error（"是否漏了 bootstrap.seed_all()"），不写库。
+  **app.py**：`await seed_all()` **在** `knowledge_service.initialize()` **之前** ——
+  两者职责不同：种子写数据行，`initialize()` 建 FAISS 索引并把 `initialized` 置真
+  （`search_with_meta` 有这个守卫：未初始化直接返回空）。顺序反过来空库会先报一次"知识表为空"的假警报。
+  **测试**：5 个文件补显式种子（booking_rules / booking_write / host_cache / knowledge_semantics / knowledge_freshness）；
+  新增 `tests/test_bootstrap.py` 7 条：种子模块只有字面量（塞个函数就红）、services 无种子痕迹（AST）、
+  主持人/游戏幂等、知识幂等、**读路径不写库**（空库读出空表且库里仍为 0）、两条校验。
+  **效果**：`get_host_by_name` **646 µs → 1 µs**；`409 passed`。
+  **真机**：把 `data/boardgame_booking.db` 移走重启 → 日志 `主持人种子已写入：8 位 / 游戏目录种子已写入：6 款 /
+  知识种子已写入：13 条` → 咨询「几点关门」答 22:00、预约血染+陈屿、确认成功；恢复原库后数据完好。
 
 - [x] **缓存一致性收尾：删 hours 缓存 + hosts 版本号按库分**（2026-12-11）——
   **① 删掉 `domain/factual/hours.py` 的缓存与 `invalidate()`**：实测 `search_by_category` 中位 **0.45 ms**，

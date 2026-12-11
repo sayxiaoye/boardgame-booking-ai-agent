@@ -11,73 +11,9 @@ class GameCatalogService:
 
     def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
         self.db = router or shared_router(db_path)
-        self.default_games = [
-            {
-                "name": "血染钟楼",
-                "min_players": 5,
-                "max_players": 12,
-                "duration_min": 90,
-                "needs_host": True,
-                "allowed_host_types": ["pro_host"],
-            },
-            {
-                "name": "卡卡颂",
-                "min_players": 2,
-                "max_players": 5,
-                "duration_min": 45,
-                "needs_host": False,
-                "allowed_host_types": ["self_play", "staff_guide"],
-            },
-            {
-                "name": "晴日岛",
-                "min_players": 2,
-                "max_players": 4,
-                "duration_min": 60,
-                "needs_host": False,
-                "allowed_host_types": ["self_play", "staff_guide", "pro_host"],
-            },
-            {
-                "name": "阿瓦隆",
-                "min_players": 5,
-                "max_players": 10,
-                "duration_min": 45,
-                "needs_host": True,
-                "allowed_host_types": ["pro_host", "staff_guide"],
-            },
-            {
-                "name": "璀璨宝石",
-                "min_players": 2,
-                "max_players": 4,
-                "duration_min": 30,
-                "needs_host": False,
-                "allowed_host_types": ["self_play", "staff_guide"],
-            },
-            {
-                "name": "恐龙小镇",
-                "min_players": 2,
-                "max_players": 5,
-                "duration_min": 40,
-                "needs_host": True,
-                "allowed_host_types": ["kids_host"],
-            },
-        ]
-
-    def initialize_default_games(self) -> bool:
-        try:
-            existing = self.db.games.get_all_games()
-            if existing:
-                logger.info("数据库中已有 %s 款游戏，跳过初始化", len(existing))
-                return True
-            for game in self.default_games:
-                self.db.games.add_game(**game)
-            logger.info("游戏目录初始化完成，共 %s 款", len(self.default_games))
-            return True
-        except Exception as exc:
-            logger.error("游戏目录初始化失败: %s", exc)
-            return False
 
     def list_games(self) -> List[Dict[str, Any]]:
-        self.initialize_default_games()
+        """读路径不写库：种子由 `bootstrap.seed_all()` 在启动期写入。"""
         return self.db.games.get_all_games()
 
     def list_game_names(self) -> List[str]:

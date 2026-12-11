@@ -30,7 +30,10 @@ def _service(tmp_path: Path) -> BookingService:
 
 def test_booking_id_is_the_schedule_row(tmp_path: Path):
     url = "sqlite:///" + (tmp_path / "b.db").as_posix()
+    from bootstrap.seed import seed_hosts
+
     host_service = HostService(url)
+    seed_hosts(host_service.db)
     host = host_service.get_host_by_name("陈屿")
 
     svc = BookingService(url)

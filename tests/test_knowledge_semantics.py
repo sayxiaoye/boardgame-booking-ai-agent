@@ -35,6 +35,9 @@ def service(tmp_path, monkeypatch):
     monkeypatch.setattr(ks, "embed_input", _embed)
     svc = KnowledgeService(f"sqlite:///{tmp_path / 'kb.db'}")
     asyncio.run(svc.initialize())
+    # 种子现在只在启动期写（读路径不写库），测试里要显式种一次
+    from bootstrap.seed import seed_knowledge
+    asyncio.run(seed_knowledge(svc))
     return svc
 
 

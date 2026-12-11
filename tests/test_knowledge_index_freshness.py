@@ -34,8 +34,11 @@ def test_a_write_in_one_instance_is_visible_to_another(tmp_path, monkeypatch):
     monkeypatch.setattr(ks, "embed_input", _fake_embed)
     dsn = f"sqlite:///{tmp_path / 'kb.db'}"
 
+    from bootstrap.seed import seed_knowledge
+
     writer = KnowledgeService(dsn)
-    asyncio.run(writer.initialize())          # 播种默认知识 + 建索引
+    asyncio.run(writer.initialize())
+    asyncio.run(seed_knowledge(writer))       # 种子只在启动期写，测试里显式种
 
     reader = KnowledgeService(dsn)
     asyncio.run(reader.initialize())          # reader 的索引此刻已经落后于后续写入
@@ -51,8 +54,11 @@ def test_reader_without_the_write_still_reports_nothing_to_find(tmp_path, monkey
     monkeypatch.setattr(ks, "embed_input", _fake_embed)
     dsn = f"sqlite:///{tmp_path / 'kb2.db'}"
 
+    from bootstrap.seed import seed_knowledge
+
     service = KnowledgeService(dsn)
     asyncio.run(service.initialize())
+    asyncio.run(seed_knowledge(service))
 
     docs, meta = asyncio.run(service.search_with_meta("停车", top_k=3, min_score=0.99))
     assert docs == []

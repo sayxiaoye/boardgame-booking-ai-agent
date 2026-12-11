@@ -128,8 +128,10 @@ def test_version_is_counted_per_database(tmp_path):
 
 def test_default_hosts_have_gender(tmp_path):
     """种子数据自带性别（与"老库补列"无关，跟着主持人一起走）。"""
+    from bootstrap.seed import seed_hosts
+
     service = HostService("sqlite:///" + (tmp_path / "hosts2.db").as_posix())
-    service.initialize_default_hosts()
+    seed_hosts(service.db)
     hosts = {host["name"]: host["gender"] for host in service.get_all_hosts()}
     assert hosts["陈屿"] == "男"
     assert hosts["林可"] == "女"

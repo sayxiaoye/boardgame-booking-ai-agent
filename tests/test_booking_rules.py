@@ -15,10 +15,12 @@ def _db_url(tmp_path: Path) -> str:
 
 def _processor(tmp_path: Path) -> BookingProcessor:
     db_url = _db_url(tmp_path)
+    from bootstrap.seed import seed_games, seed_hosts
+
     catalog = GameCatalogService(db_url)
     hosts = HostService(db_url)
-    catalog.initialize_default_games()
-    hosts.initialize_default_hosts()
+    seed_games(catalog.db)
+    seed_hosts(hosts.db)
     return BookingProcessor(catalog=catalog, host_service=hosts)
 
 
@@ -124,7 +126,8 @@ def test_self_play_save_does_not_occupy_host(tmp_path):
     from datetime import datetime
 
     db_url = _db_url(tmp_path)
-    HostService(db_url).initialize_default_hosts()
+    from bootstrap.seed import seed_hosts
+    seed_hosts(HostService(db_url).db)
     database = BookingDatabase(user_id=None, db_path=db_url)
     draft = {
         "game": "卡卡颂",
