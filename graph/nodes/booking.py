@@ -29,9 +29,17 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
         out: Dict[str, Any] = {"cursor": state.get("cursor", 0) + 1, "touched_booking": True}
 
         if intent == "cancel":
+            # **只取消"这次填写"**。已经落单的预约存在数据库里（`host_schedules` 的 busy 行），
+            # 这里既没有能力释放它、也不该声称取消 —— 说"预约已取消"会让用户以为档期放开了。
+            # 也不能顺着往下走：那会立刻再问一遍"想玩哪款"，等于取消完又强行开单。
             out["draft"] = {}
             out["booking"] = {}
-            out["replies"] = push(state, line(SPEAKER_BOOKING, "预约已取消。"))
+            out["stop_reason"] = "cancelled"
+            out["replies"] = push(
+                state,
+                line(SPEAKER_BOOKING,
+                     "已取消本次填写；之前已经落单的预约不受影响，需要改约请提前 2 小时联系门店。"),
+            )
             return out
 
         if intent == "slot":

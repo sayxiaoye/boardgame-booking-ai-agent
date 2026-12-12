@@ -186,6 +186,58 @@ def test_cancel_mid_clarification_clears_pending():
     asyncio.run(case())
 
 
+def test_commit_check_stops_when_the_turn_already_ended():
+    """`book → commit` 是无条件边：取消后必须由 `commit_check` 认 stop_reason 才停得住。
+
+    （只断言行文是不够的 —— 用户会看到"已取消本次填写"后面紧跟一串"想玩哪款/几位/几点"。）
+    """
+    from graph.nodes.commit import make_commit_nodes
+
+    nodes = make_commit_nodes(deps(ScriptedChatModel(script={"*": J()})))
+    out = asyncio.run(nodes["commit_check"]({"touched_booking": True, "stop_reason": "cancelled", "draft": {}}))
+    assert out["commit_action"] == "end"
+
+
+def test_cancel_after_a_saved_booking_does_not_claim_it_was_cancelled():
+    """取消只针对"这次填写"：文案不能声称已落单的预约被取消，也不能取消完又开一单。
+
+    真机 bug（2026-12-12 00:29 记录）：落单后说「取消」→ 回「预约已取消。」，
+    但 `host_schedules` 那行仍是 busy，档期永远占着。B 方案（bookings 表）之前，
+    这里只能如实说"本次填写已取消"。
+    """
+
+    async def case():
+        db = FakeDB()
+        slots = {
+            "game": "卡卡颂",
+            "player_count": 4,
+            "host_type": "self_play",
+            "duration": "90分钟",
+            "start_time": "2026-11-28 15:00",
+        }
+        llm = ScriptedChatModel(script={
+            "取消": J(intent="cancel"),
+            "*": J(intent="slot", slots=slots),
+        })
+        app = build_app(deps(llm, db=db))
+        c = cfg("cancel-text")
+
+        await say(app, c, "帮我预约周六3点，卡卡颂，4个人，自助，90分钟")
+        done = await say(app, c, "确认")
+        assert "预约成功" in done["replies"][0]
+
+        out = await say(app, c, "取消")
+        text = out["replies"][0]
+        assert "已取消本次填写" in text
+        assert "预约已取消" not in text, "不能声称已落单的预约被取消了"
+        assert len(out["replies"]) == 1, "取消之后不该紧接着问新单的槽位"
+        assert not out.get("ask"), f"取消之后不该再问槽位，但问了：{out.get('ask')!r}"
+        assert out["stop_reason"] == "cancelled"
+        assert len(db.rows) == 1, "数据层此刻还没有释放档期的能力（B 方案才做）"
+
+    asyncio.run(case())
+
+
 # ------------------------------------------------------------------ 5
 def test_summary_then_write():
     async def case():

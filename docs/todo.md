@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **3 项** · 已完成 **69 项** · 最后刷新 2026-12-11
+**状态**：未完成 **4 项** · 已完成 **70 项** · 最后刷新 2026-12-12
 
 ---
 
@@ -27,6 +27,24 @@
   要么删（缩小 API 面），要么明确"这是给未来管理后台留的 CRUD"并写进 `db/base/interfaces.py` 的注释。
   **注意**：`update_host` 现在是补性别唯一入口（已随 `_fill_missing_genders` 一起失去调用方），
   如果哪天要"管理页改主持人"，它会被第一个用到 —— 删之前想清楚要不要留这个开口。
+
+- [ ] **2026/12/12_11:55:58 · B 方案：建 `bookings` 表，实现真正的取消**（依赖 A，已拍板两点） ——
+  **拍板**：① 取消后档期用 `host_schedules.status='cancelled'`（留痕，且 `is_host_available` 只认 `busy`，
+  所以天然释放）；② `user_behaviors` 是否瘦身**待定** —— 先做 bookings，之后再单独分析行为表。
+  **表结构**（`db/models.py::Booking`，`create_all` 会自动建表，**不需要删库、不需要 ALTER**）：
+  `id` / `user_id`(NOT NULL) / `session_id` / `game` / `game_id` / `host_type` / `host_id`(自助 NULL) /
+  `host_name`(落单时快照) / `player_count` / `start_time` / `end_time` / `duration_minutes` /
+  `status`(booked|cancelled) / `schedule_id`(自助 NULL) / `created_at` / `cancelled_at` / `cancel_reason`；
+  索引 `(user_id, start_time DESC)`、`(status, start_time)`。
+  **必须一起处理的三点**：① `save_booking` 现在写档期和写预约是两个事务 → 要在仓储层合并成
+  一个 `session_scope`；② 落单时把 `user_id` / `session_id` 传下去（`BookingDatabase` 已有 `user_id`）；
+  ③ `host_schedules.booking_id` 语义从"档期自身 id"改为 `bookings.id`（历史两行不追改）。
+  **取消分支**：`intent=cancel` 时先尝试"取消最近一单 `booked` 且未开局的"（按 `user_id` 查），
+  成功则 `bookings.status='cancelled'` + 档期 `status='cancelled'`，失败才回 A 的那句"已取消本次填写"。
+  **顺带覆盖**：自助单也会进 `bookings`（`host_id`/`schedule_id` 为 NULL），"我的预约"终于跨会话可查；
+  `create_status_message` 改成读表，`last_saved` 可退役。
+  **已知限制**：NLU 目前把「我要取消明天下午的预约」判成 `slot`（会开始新建一单）——
+  真机已复现，本条要一起修 NLU 提示词或加规则，否则取消入口根本走不到。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -91,6 +109,18 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/12_00:29:00 · 取消的止血（a）**（2026-12-12）——
+  真机 bug：落单后说「取消」→ 回「预约已取消。」，但 `host_schedules` 那行仍 `busy`。
+  **本次只做止血**（B 方案见下一条待办）：
+  ① `graph/nodes/booking.py` 的 `intent == "cancel"` 文案改为
+  「已取消本次填写；之前已经落单的预约不受影响，需要改约请提前 2 小时联系门店。」——
+  不再声称取消已落单的预约；
+  ② 顺手发现一个结构问题：`book → commit` 是**无条件边**，只在 book 里设 `stop_reason` 停不住，
+  取消后仍会紧接一串"想玩哪款/几位/几点"。修法是在 `commit_check` 入口认 `stop_reason` → `commit_action="end"`。
+  守卫两条：`test_cancel_after_a_saved_booking_does_not_claim_it_was_cancelled`（文案 + 不该再问槽位）、
+  `test_commit_check_stops_when_the_turn_already_ended`（去掉短路即红：`assert 'ask' == 'end'`）。
+  **412 passed**；真机：落单 → 「取消」→ 只回一条如实文案，不再追问，档期仍 busy（符合 A 的边界）。
 
 - [x] **2026/12/09_13:56:56 · 推荐能力的数据层残留**（2026-12-11）——
   选择"一起删"：`db/models.py::UserRecommendation`（表 `user_recommendations`，开发库 0 行）、

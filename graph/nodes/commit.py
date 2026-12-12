@@ -36,6 +36,11 @@ def missing_slots(draft: Dict[str, Any]) -> List[str]:
 
 def make_commit_nodes(deps) -> Dict[str, Any]:
     async def commit_check(state: State) -> Dict[str, Any]:
+        # 本轮已经被显式结束（用户取消 / 澄清已问出 / 草稿守卫问过话）：
+        # 别再往下要槽位。`book` 到 `commit` 是**无条件边**，光在 book 里设 stop_reason 不够。
+        if state.get("stop_reason"):
+            return {"commit_action": "end"}
+
         if not state.get("touched_booking"):
             return {"commit_action": "end"}
 
