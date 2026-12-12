@@ -26,6 +26,17 @@ class TimeConfig:
         return beijing_now
     
     @classmethod
+    def now_naive(cls) -> datetime:
+        """当前北京时间，**去掉 tzinfo**。
+
+        `now()` 返回带时区的值（给人看、写日志）；
+        但数据库的 `DateTime` 列不带时区，读出来是 naive 的 ——
+        拿它做减法（"距离开局还有多久"）必须两边同口径，否则 aware/naive 相减直接抛 TypeError。
+        所以凡是**和库里的时间比较/相减**，用这个。
+        """
+        return cls.now().replace(tzinfo=None)
+
+    @classmethod
     def today(cls) -> datetime:
         """获取今天的日期（北京时间）"""
         return cls.now().replace(hour=0, minute=0, second=0, microsecond=0)

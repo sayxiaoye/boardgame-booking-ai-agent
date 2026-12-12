@@ -13,7 +13,7 @@ os.environ["SKIP_SYSTEM_INIT"] = "1"
 from domain.booking.booking_database import BookingDatabase
 from domain.consultant.consultation_processor import ConsultationProcessor
 from db.base.session_manager import SessionManager
-from db.models import User, UserBehavior, UserPreference
+from db.models import Booking, User, UserBehavior, UserPreference
 from services.user_behavior_service import UserBehaviorService
 
 
@@ -39,6 +39,7 @@ def _cleanup(usernames):
         if user_ids:
             session.query(UserBehavior).filter(UserBehavior.user_id.in_(user_ids)).delete(synchronize_session=False)
             session.query(UserPreference).filter(UserPreference.user_id.in_(user_ids)).delete(synchronize_session=False)
+            session.query(Booking).filter(Booking.user_id.in_(user_ids)).delete(synchronize_session=False)
             session.query(User).filter(User.id.in_([user.id for user in users])).delete(synchronize_session=False)
 
 

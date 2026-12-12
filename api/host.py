@@ -107,6 +107,11 @@ async def get_all_hosts_schedule_today():
 
 @router.get("/{host_id}/schedule", response_model=List[ScheduleResponse], summary="获取主持人排班")
 async def get_host_schedule(host_id: int):
+    """只返回被预约占用（busy）的档期。
+
+    已取消的档期要保留（审计/追溯），但**不对前端展示** —— 否则用户会看到一个"已取消却仍占着"
+    的时间段，和"取消后这段时间放出来了"直接矛盾。排班页只关心"谁被占了"。
+    """
     try:
         from services.host_service import HostService
         from config.time_config import time_config
@@ -117,6 +122,7 @@ async def get_host_schedule(host_id: int):
             raise HTTPException(status_code=404, detail="主持人不存在")
 
         schedules = host_service.get_host_schedules(host_id, time_config.today())
+        schedules = [sched for sched in schedules if sched.get("status") == "busy"]
         return [
             ScheduleResponse(
                 id=sched["id"],

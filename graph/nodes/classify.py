@@ -143,7 +143,13 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
         )
 
         if intent == "status":
-            if builder is not None:
+            # 先查数据库（跨会话有效）；库里没有、但用户手里还有草稿时，才说草稿
+            database = getattr(deps, "database", None)
+            upcoming = database.get_upcoming_bookings() if database is not None else []
+            if upcoming and builder is not None:
+                text = builder.create_upcoming_list_message(upcoming)
+                out = {"cursor": cursor, "replies": push(state, line(SPEAKER_BOOKING, text))}
+            elif builder is not None:
                 text = builder.create_status_message(state.get("draft") or {}, state.get("last_saved"))
                 out = {"cursor": cursor, "replies": push(state, line(SPEAKER_BOOKING, text))}
             else:

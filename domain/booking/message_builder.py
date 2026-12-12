@@ -45,6 +45,56 @@ class MessageBuilder:
         summary = self._booking_summary(draft)
         return f"\n{summary}这场是自助，不安排主持人。预约成功！\n"
 
+    def create_upcoming_list_message(self, bookings: List[Dict[str, Any]]) -> str:
+        """我的预约（读库，跨会话有效）。"""
+        if not bookings:
+            return "当前没有进行中的预约。"
+        nl = chr(10)
+        lines = [f"{i}. {self._cancel_line(b)}" for i, b in enumerate(bookings, start=1)]
+        body = nl.join(lines)
+        if len(bookings) == 1:
+            return f"你有一个进行中的预约：{nl}{body}"
+        return f"你有 {len(bookings)} 个进行中的预约：{nl}{body}"
+
+    # ── 取消（只描述数据库里真实发生的事，不猜、不夸大）──────────────
+
+    def _cancel_line(self, booking: Dict[str, Any]) -> str:
+        when = time_config.format_display(booking.get("start_time"))
+        bits = [f"《{booking.get('game') or '桌游'}》", when]
+        if booking.get("player_count"):
+            bits.append(f"{booking['player_count']}人")
+        host = booking.get("host_name")
+        if host:
+            bits.append(f"主持人{host}")
+        elif booking.get("host_type") == "self_play":
+            bits.append("自助")
+        return "，".join(bits)
+
+    def create_cancel_success_message(self, bookings: List[Dict[str, Any]]) -> str:
+        if len(bookings) == 1:
+            return f"已取消：{self._cancel_line(bookings[0])}。这段时间已经放出来了。"
+        lines = "；".join(self._cancel_line(b) for b in bookings)
+        return f"已取消 {len(bookings)} 个预约：{lines}。这些时间都已经放出来了。"
+
+    def create_cancel_too_late_message(self, bookings: List[Dict[str, Any]]) -> str:
+        lines = "；".join(self._cancel_line(b) for b in bookings)
+        return ("距开局不足 2 小时，不能在这里取消了：" + lines +
+                "。麻烦直接致电门店，我们人工帮您处理。")
+
+    def create_cancel_candidates_message(self, candidates: List[Dict[str, Any]]) -> str:
+        """多条未开局：**不猜**，列出来让用户指。"""
+        nl = chr(10)
+        lines = [f"{i}. {self._cancel_line(b)}" for i, b in enumerate(candidates, start=1)]
+        body = nl.join(lines)
+        return (f"你还有 {len(candidates)} 个未开始的预约：{nl}{body}{nl}"
+                "要取消哪一个？也可以说「两个都取消」。")
+
+    def create_no_booking_message(self) -> str:
+        return "当前没有未开始的预约可以取消。"
+
+    def create_cancel_not_found_message(self) -> str:
+        return "没找到对应这一单，可以再说一下是哪一个（例如「取消第一个」）。"
+
     def create_host_recommendation_message(self, original_host: Dict[str, Any],
                                            recommended_host: Dict[str, Any],
                                            draft: Dict[str, Any],

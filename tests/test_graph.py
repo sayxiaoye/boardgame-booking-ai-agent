@@ -58,10 +58,31 @@ class Consultant:
 class FakeDB:
     def __init__(self):
         self.rows = []
+        self.cancelled = []
 
     def save_booking(self, host_id, start, end, history, session_id):
         self.rows.append({"host_id": host_id, "start": str(start), "history": dict(history)})
         return True
+
+    def get_upcoming_bookings(self):
+        return []
+
+    def cancel_booking(self, booking_ids=None):
+        """取消：把要取消的"单"记下来，返回成功报告（真正的库逻辑在 test_booking_write）。"""
+        if not self.rows:
+            return {"status": "no_booking", "cancelled": [], "too_late": [], "candidates": [], "not_found": []}
+        row = self.rows[-1]
+        history = row.get("history") or {}
+        target = {
+            "id": len(self.cancelled) + 1,
+            "game": history.get("game"),
+            "start_time": row.get("start"),
+            "player_count": history.get("player_count"),
+            "host_name": history.get("host_name"),
+            "host_type": history.get("host_type"),
+        }
+        self.cancelled.append(target)
+        return {"status": "ok", "cancelled": [target], "too_late": [], "candidates": [], "not_found": []}
 
 
 def deps(llm, *, consultant=None, db=None, processor=None, factual=None, catalog=None) -> Deps:
@@ -186,6 +207,35 @@ def test_cancel_mid_clarification_clears_pending():
     asyncio.run(case())
 
 
+def test_multi_candidate_cancel_lists_them_and_stops():
+    """两条未开始的单：列出来问，并且**本轮必须停住** —— 不能接着问"想玩哪款"。"""
+    from datetime import datetime
+
+    class TwoUpcomingDB(FakeDB):
+        def cancel_booking(self, booking_ids=None):
+            return {
+                "status": "needs_choice", "cancelled": [], "too_late": [], "not_found": [],
+                "candidates": [
+                    {"id": 1, "game": "血染钟楼", "start_time": datetime(2026, 12, 13, 15, 0),
+                     "player_count": 6, "host_name": "陈屿", "host_type": "pro_host"},
+                    {"id": 2, "game": "卡卡颂", "start_time": datetime(2026, 12, 14, 14, 0),
+                     "player_count": 4, "host_type": "self_play"},
+                ],
+            }
+
+    async def case():
+        app = build_app(deps(ScriptedChatModel(script={"*": J(intent="cancel")}), db=TwoUpcomingDB()))
+        out = await say(app, cfg("multi"), "取消")
+        text = out["replies"][0]
+        assert "2 个未开始的预约" in text
+        assert "血染钟楼" in text and "卡卡颂" in text
+        assert not out.get("ask"), f"列完候选不该接着问槽位：{out.get('ask')!r}"
+        assert out["stop_reason"] == "clarify_asked"
+        assert out["pending"], "候选要挂在 pending 上，等用户说取消哪一个"
+
+    asyncio.run(case())
+
+
 def test_commit_check_stops_when_the_turn_already_ended():
     """`book → commit` 是无条件边：取消后必须由 `commit_check` 认 stop_reason 才停得住。
 
@@ -198,29 +248,46 @@ def test_commit_check_stops_when_the_turn_already_ended():
     assert out["commit_action"] == "end"
 
 
-def test_cancel_after_a_saved_booking_does_not_claim_it_was_cancelled():
-    """取消只针对"这次填写"：文案不能声称已落单的预约被取消，也不能取消完又开一单。
-
-    真机 bug（2026-12-12 00:29 记录）：落单后说「取消」→ 回「预约已取消。」，
-    但 `host_schedules` 那行仍是 busy，档期永远占着。B 方案（bookings 表）之前，
-    这里只能如实说"本次填写已取消"。
-    """
+def test_cancel_with_a_draft_only_clears_the_draft():
+    """还在填写时取消：只放弃这次填写，不碰数据库、也不声称取消了已落单的预约。"""
 
     async def case():
         db = FakeDB()
-        slots = {
-            "game": "卡卡颂",
-            "player_count": 4,
-            "host_type": "self_play",
-            "duration": "90分钟",
-            "start_time": "2026-11-28 15:00",
-        }
+        slots = {"game": "卡卡颂", "player_count": 4, "host_type": "self_play",
+                 "duration": "90分钟", "start_time": "2026-11-28 15:00"}
         llm = ScriptedChatModel(script={
             "取消": J(intent="cancel"),
             "*": J(intent="slot", slots=slots),
         })
         app = build_app(deps(llm, db=db))
-        c = cfg("cancel-text")
+        c = cfg("cancel-draft")
+
+        await say(app, c, "帮我预约周六3点，卡卡颂，4个人，自助，90分钟")
+        out = await say(app, c, "取消")
+
+        text = out["replies"][0]
+        assert "这次填写先取消" in text or "已取消本次填写" in text
+        assert "预约已取消" not in text
+        assert out["draft"] == {}
+        assert db.cancelled == [], "还在填草稿时不该动数据库"
+        assert not out.get("ask"), "取消之后不该紧接着问新单的槽位"
+
+    asyncio.run(case())
+
+
+def test_cancel_after_a_booking_cancels_the_real_one():
+    """落单之后取消：走 BookingDatabase 真取消，回复说的是这一单，不是"已经取消了"。"""
+
+    async def case():
+        db = FakeDB()
+        slots = {"game": "卡卡颂", "player_count": 4, "host_type": "self_play",
+                 "duration": "90分钟", "start_time": "2026-11-28 15:00"}
+        llm = ScriptedChatModel(script={
+            "取消": J(intent="cancel"),
+            "*": J(intent="slot", slots=slots),
+        })
+        app = build_app(deps(llm, db=db))
+        c = cfg("cancel-real")
 
         await say(app, c, "帮我预约周六3点，卡卡颂，4个人，自助，90分钟")
         done = await say(app, c, "确认")
@@ -228,14 +295,24 @@ def test_cancel_after_a_saved_booking_does_not_claim_it_was_cancelled():
 
         out = await say(app, c, "取消")
         text = out["replies"][0]
-        assert "已取消本次填写" in text
-        assert "预约已取消" not in text, "不能声称已落单的预约被取消了"
-        assert len(out["replies"]) == 1, "取消之后不该紧接着问新单的槽位"
-        assert not out.get("ask"), f"取消之后不该再问槽位，但问了：{out.get('ask')!r}"
+        assert "已取消：" in text, text
+        assert "已取消本次填写" not in text
+        assert len(db.cancelled) == 1, "必须真的调一次取消"
         assert out["stop_reason"] == "cancelled"
-        assert len(db.rows) == 1, "数据层此刻还没有释放档期的能力（B 方案才做）"
 
     asyncio.run(case())
+
+
+def test_commit_check_stops_when_the_turn_already_ended():
+    """`book → commit` 是无条件边：取消后必须由 `commit_check` 认 stop_reason 才停得住。
+
+    （只断言行文是不够的 —— 用户会看到"已取消本次填写"后面紧跟一串"想玩哪款/几位/几点"。）
+    """
+    from graph.nodes.commit import make_commit_nodes
+
+    nodes = make_commit_nodes(deps(ScriptedChatModel(script={"*": J()})))
+    out = asyncio.run(nodes["commit_check"]({"touched_booking": True, "stop_reason": "cancelled", "draft": {}}))
+    assert out["commit_action"] == "end"
 
 
 # ------------------------------------------------------------------ 5

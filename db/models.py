@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, Integer, String, DateTime, ForeignKey, Text, JSON
+from sqlalchemy import Boolean, Column, Index, Integer, String, DateTime, ForeignKey, Text, JSON
 from sqlalchemy.orm import declarative_base, relationship
 from datetime import datetime
 
@@ -77,3 +77,39 @@ class UserPreference(Base):
     preference_value = Column(String, nullable=False)
     confidence_score = Column(Integer, default=1)
     last_updated = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Booking(Base):
+    """一次预约的**事实**（`host_schedules` 只是它占用的时间块）。
+
+    为什么单独一张表而不是给 `host_schedules` 加列：
+    - 档期行回答"这个主持人的这段时间被占了"，预约行回答"谁、约了什么、现在什么状态"；
+    - 自助单不占主持人档期，但同样是一次真实预约 —— 它只能存在于这张表里；
+    - 加列要 `ALTER TABLE`（`create_all` 不会做），新建表不用。
+
+    `status`：`booked` / `cancelled`（`completed` 暂不引入，按时间推断）。
+    """
+
+    __tablename__ = "bookings"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String, nullable=False)          # 谁的单：查询与取消都靠它
+    game = Column(String, nullable=False)
+    game_id = Column(Integer, nullable=True)
+    host_type = Column(String, nullable=True)         # pro_host / staff_guide / self_play / kids_host
+    host_id = Column(Integer, nullable=True)          # 实际主持人；自助为 NULL
+    host_name = Column(String, nullable=True)         # 落单时的名字快照
+    player_count = Column(Integer, nullable=True)
+    start_time = Column(DateTime, nullable=False)
+    end_time = Column(DateTime, nullable=False)
+    duration_minutes = Column(Integer, nullable=True)
+    status = Column(String, nullable=False, default="booked")
+    schedule_id = Column(Integer, nullable=True)      # 占用的 host_schedules.id；自助为 NULL
+    created_at = Column(DateTime, default=datetime.utcnow)
+    cancelled_at = Column(DateTime, nullable=True)
+    cancel_reason = Column(String, nullable=True)     # user_cancel / store_cancel
+
+    __table_args__ = (
+        Index("ix_bookings_user_start", "user_id", "start_time"),
+        Index("ix_bookings_status_start", "status", "start_time"),
+    )

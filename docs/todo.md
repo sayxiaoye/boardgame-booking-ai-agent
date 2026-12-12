@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **4 项** · 已完成 **70 项** · 最后刷新 2026-12-12
+**状态**：未完成 **5 项** · 已完成 **71 项** · 最后刷新 2026-12-12
 
 ---
 
@@ -28,23 +28,37 @@
   **注意**：`update_host` 现在是补性别唯一入口（已随 `_fill_missing_genders` 一起失去调用方），
   如果哪天要"管理页改主持人"，它会被第一个用到 —— 删之前想清楚要不要留这个开口。
 
-- [ ] **2026/12/12_11:55:58 · B 方案：建 `bookings` 表，实现真正的取消**（依赖 A，已拍板两点） ——
-  **拍板**：① 取消后档期用 `host_schedules.status='cancelled'`（留痕，且 `is_host_available` 只认 `busy`，
-  所以天然释放）；② `user_behaviors` 是否瘦身**待定** —— 先做 bookings，之后再单独分析行为表。
-  **表结构**（`db/models.py::Booking`，`create_all` 会自动建表，**不需要删库、不需要 ALTER**）：
-  `id` / `user_id`(NOT NULL) / `session_id` / `game` / `game_id` / `host_type` / `host_id`(自助 NULL) /
-  `host_name`(落单时快照) / `player_count` / `start_time` / `end_time` / `duration_minutes` /
-  `status`(booked|cancelled) / `schedule_id`(自助 NULL) / `created_at` / `cancelled_at` / `cancel_reason`；
-  索引 `(user_id, start_time DESC)`、`(status, start_time)`。
-  **必须一起处理的三点**：① `save_booking` 现在写档期和写预约是两个事务 → 要在仓储层合并成
-  一个 `session_scope`；② 落单时把 `user_id` / `session_id` 传下去（`BookingDatabase` 已有 `user_id`）；
-  ③ `host_schedules.booking_id` 语义从"档期自身 id"改为 `bookings.id`（历史两行不追改）。
-  **取消分支**：`intent=cancel` 时先尝试"取消最近一单 `booked` 且未开局的"（按 `user_id` 查），
-  成功则 `bookings.status='cancelled'` + 档期 `status='cancelled'`，失败才回 A 的那句"已取消本次填写"。
-  **顺带覆盖**：自助单也会进 `bookings`（`host_id`/`schedule_id` 为 NULL），"我的预约"终于跨会话可查；
-  `create_status_message` 改成读表，`last_saved` 可退役。
-  **已知限制**：NLU 目前把「我要取消明天下午的预约」判成 `slot`（会开始新建一单）——
-  真机已复现，本条要一起修 NLU 提示词或加规则，否则取消入口根本走不到。
+- [ ] **2026/12/12_13:38:36 · 改名 `state.session_id → user_key`，并打通 `conversation_id`** ——
+  **事实**：`state["session_id"]` 的值是 `user-<id>`（就是用户键）；真正区分对话的 `conversation_id`
+  在 `ProcessUserInput_stream(..., conversation_id="default")` 签名里有，但 `web/routes.py` 没传、
+  `ChatRequest` 没这个字段、前端只发 `{message}` —— 结果**每个用户只有一条 thread** `conv-<id>-default`，
+  `/chat/reset` 删的也是它。字段名与语义不符，而且掩盖了"多会话不可用"。
+  **步骤**：① `graph/state.py` `session_id → user_key`（同步 `commit.py:209`、`consult.py:180`）；
+  ② `web/routes.py::ChatRequest` 加 `conversation_id`，两个端点透传；
+  ③ `api/chat_handler_graph.py` 把 `conversation_id` 放进 state，删 `build_live_deps(session_id=...)` 死参数；
+  ④ 前端 `index.html` 用 `crypto.randomUUID()` 存 `sessionStorage`，"新对话"换 id、`/chat/reset` 带上；
+  ⑤ `user_behaviors.session_id` 同源改或停止写入（与行为表瘦身一起定）。
+  **验收**：同用户开两个新对话互不串 pending/draft；`/chat/reset` 只清当前；`grep -rn '"session_id"' graph/ api/ domain/` 为 0。
+  **与 B 的关系**：独立，B 不依赖它（`bookings` 不存会话列）。
+
+- [ ] **2026/12/12_12:03:45 · NLU 判不出「取消预约」意图（B 的前置）** ——
+  **真机复现**（2026-12-12，独立用户）：
+  - 「我要取消明天下午的预约」→ `intent=slot`，直接开始新建一单（回"请确认预约…"）
+  - 「取消吧，别约了」→ 同样判成 `slot`
+  - 只有**落单后单独说「取消」**才会命中 `booking.py` 的 `intent=cancel` 分支
+  **根因**：`graph/nlu.py` 的 `SYSTEM_PROMPT` 只把 `status` 描述成"我的预约/进度/还能取消吗"，
+  `cancel` 没有任何描述性说明；模型看到"取消 + 时间"就倾向 `slot`（把时间当槽位）。
+  **修法方向**（先拿评估集说话，别直接改提示词）：
+  ① 给 `cancel` 补一句判据（"要撤销某一单 → cancel；问某一单状态 → status"）；
+  ② 现有 `tests/fixtures/conversations.json` 里补"取消/退订/不去了"等说法，跑 `tools/eval_conversations.py`；
+  ③ 只有在评估集上稳定后才改提示词，避免修好取消、弄坏预约。
+  **还要能解析"取消哪一单"**：序号（"第2个"）、多选（"两个都取消"）、时间（"明天下午那个"）、
+  游戏名（"血染那单"）。输出结构化目标（序号列表），**不要用词表猜数字** ——
+  候选列表由 B 的多单追问放在 `pending(known=...)` 里，见设计稿 §4.2。
+  **现在它是多候选取消的唯一阻塞**：B 已实现"列出候选 + 挂 pending(choice)"，
+  但"取消第一个"没人解析（真机「取消」也会时而判成 unclear）。
+  **注意**：`intent=cancel` 与"取消本次填写"是同一入口，B 方案做完后它要能区分
+  "取消已落单的一单"和"放弃当前填写"——判定依据是**有没有未完成 draft**。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -81,6 +95,9 @@
 
 ## 已知边界（判断过不做，不是忘了）
 
+- **`tests/test_personal_activity.py` 会写开发库**：它用真实 app + 默认 DSN 跑 `/chat/stream`，
+  落单会写进 `data/boardgame_booking.db`。目前靠 `finally` 里的 `_cleanup` 删（已补上 `bookings`），
+  但根因是"测试没指向临时库"；要彻底治得给 DSN 加环境变量或依赖注入，代价不小，先记着。
 - **老库（缺 `hosts.gender` 列）不再自动补列**：没有迁移框架，也没有「别人的老库」要兼容，
   补列代码与 `tests/test_host_gender.py` 均已删除。代价是这种库一启动就报 `no such column`；
   救法：手写一次 `ALTER TABLE hosts ADD COLUMN gender VARCHAR`，或删库重建（种子自带性别）。
@@ -109,6 +126,29 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/12_11:55:58 · B 方案：`bookings` 表 + 真取消**（2026-12-12）——
+  **数据层**：`db/models.py::Booking`（17 个字段 + 两个索引）、`db/repositories/booking_repository.py`
+  （`create_with_schedule` / `get` / `get_by_user` / `get_upcoming` / `cancel`，取消用条件更新
+  `WHERE status='booked'`）、`db_router.bookings` 挂上。
+  **单事务**：`BookingService.save_booking` 走 `create_with_schedule` —— `bookings` 与
+  `host_schedules(busy, booking_id=booking.id)` 一个 `session_scope`；失败一起回滚
+  （测试 `test_failed_schedule_insert_leaves_no_booking` 用 monkeypatch 造了档期插入失败）。
+  **取消规则**：`cancel_booking(user_id, ids)` —— 无单 → `no_booking`；多条且没指定 → `needs_choice`
+  （**一单都不取消**）；指定 → 逐单校验归属与 `MIN_CANCEL_LEAD=2h`（初定值），
+  能取消的置 `cancelled` 并释放档期，不足 2 小时的进 `too_late`。
+  **展示**：`api/host.py` 四个排班接口一律只返回 `busy`（`cancelled` 只保留在库里，不对前端展示）；`classify.status` 改成先读库（跨会话），`last_saved` 仅兜底。
+  **文案**：`message_builder` 新增 6 条（进行中列表 / 取消成功 / 太晚 / 候选列表 / 没有可取消 / 没找到）。
+  **顺手修的两个**：① `needs_choice` 原来 `stop_reason=""`，会接着问"想玩哪款"→ 改成 `clarify_asked`
+  （守卫 `test_multi_candidate_cancel_lists_them_and_stops`，改回即红）；② `entry` 里摘要在等"确认"时
+  说"取消/算了"→ 只放弃本次填写，不再当成"不确认"重问一遍。
+  **测试**：`tests/test_booking_cancel.py` 10 条（原子性/自助无档期/取消释放/重复取消/2 小时/多候选不猜/
+  批量/别人的单/跨会话读库）+ 图级 2 条。**424 passed**。
+  **真机**：落单 → 「取消」→ 回"已取消：…这段时间已经放出来了"，库里 `bookings.status=cancelled`、
+  档期 `cancelled`、`is_host_available` 立刻 `True`；2 小时内 → 拒绝并让致电；多条 → 列出候选（见下）。
+  **老库验证**：真实库副本 `DROP TABLE bookings` 后用新代码打开 → 表与两个索引自动建回，原有数据不动。
+  **未完成**：① 多候选的"下一句选择"（"取消第一个"）要等 NLU 给结构化目标 —— 见 `2026/12/12_12:03:45`；
+  ② `commit_write` 还没把 `booking.id` 写回 state（目前没有消费者，先不加）。
 
 - [x] **2026/12/12_00:29:00 · 取消的止血（a）**（2026-12-12）——
   真机 bug：落单后说「取消」→ 回「预约已取消。」，但 `host_schedules` 那行仍 `busy`。

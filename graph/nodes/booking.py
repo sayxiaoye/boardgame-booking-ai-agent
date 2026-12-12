@@ -29,17 +29,69 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
         out: Dict[str, Any] = {"cursor": state.get("cursor", 0) + 1, "touched_booking": True}
 
         if intent == "cancel":
-            # **只取消"这次填写"**。已经落单的预约存在数据库里（`host_schedules` 的 busy 行），
-            # 这里既没有能力释放它、也不该声称取消 —— 说"预约已取消"会让用户以为档期放开了。
-            # 也不能顺着往下走：那会立刻再问一遍"想玩哪款"，等于取消完又强行开单。
+            # 两种取消，语义不同，先分清：
+            #   1) 正在填写（草稿非空）→ 只放弃这次填写，不碰数据库
+            #   2) 没有草稿 → 真的取消一单，走 BookingDatabase → bookings 表
+            if draft:
+                out["draft"] = {}
+                out["booking"] = {}
+                out["stop_reason"] = "cancelled"
+                out["replies"] = push(
+                    state,
+                    line(SPEAKER_BOOKING,
+                         "已取消本次填写；之前已经落单的预约不受影响，需要改约请提前 2 小时联系门店。"),
+                )
+                return out
+
+            database = getattr(deps, "database", None)
+            builder = getattr(deps, "message_builder", None)
+            if database is None or builder is None:
+                out["stop_reason"] = "cancelled"
+                out["replies"] = push(state, line(SPEAKER_BOOKING, "现在没法查询预约，请稍后再试。"))
+                return out
+
+            # 用户可能直接指定了目标（NLU 给结构化序号时才会出现，见 docs/bookings-table.md §4.2）
+            targets = (item.get("slots") or {}).get("cancel_targets") or None
+            report = database.cancel_booking(targets)
+            status = report.get("status")
+
+            out["stop_reason"] = "cancelled"
             out["draft"] = {}
             out["booking"] = {}
-            out["stop_reason"] = "cancelled"
-            out["replies"] = push(
-                state,
-                line(SPEAKER_BOOKING,
-                     "已取消本次填写；之前已经落单的预约不受影响，需要改约请提前 2 小时联系门店。"),
-            )
+
+            if status == "ok":
+                out["replies"] = push(state, line(SPEAKER_BOOKING,
+                                                  builder.create_cancel_success_message(report["cancelled"])))
+            elif status == "partial":
+                text = builder.create_cancel_success_message(report["cancelled"])
+                text += builder.create_cancel_too_late_message(report["too_late"])
+                out["replies"] = push(state, line(SPEAKER_BOOKING, text))
+            elif status == "too_late":
+                out["replies"] = push(state, line(SPEAKER_BOOKING,
+                                                  builder.create_cancel_too_late_message(report["too_late"])))
+            elif status == "needs_choice":
+                text = builder.create_cancel_candidates_message(report["candidates"])
+                out["replies"] = push(state, line(SPEAKER_BOOKING, text))
+                # 把候选挂在 pending 上：下一句"取消第一个"能拿它对照（NLU 给序号后生效）
+                pq = new_pending(
+                    source="booking",
+                    original_question="取消哪一个预约",
+                    missing=[],
+                    expected="choice",
+                    turn=state.get("turn_no", 0),
+                    text=line(SPEAKER_BOOKING, text),
+                    known={"cancel_candidates": [b["id"] for b in report["candidates"]]},
+                )
+                out["pending"] = upsert(state.get("pending") or {}, pq, drop_sources=("booking",))
+                # 本轮到此为止：问题已经问出去了，别再让 commit 接着问"想玩哪款"
+                out["stop_reason"] = "clarify_asked"
+            elif status == "no_booking":
+                out["replies"] = push(state, line(SPEAKER_BOOKING, builder.create_no_booking_message()))
+            elif status == "not_found":
+                out["replies"] = push(state, line(SPEAKER_BOOKING,
+                                                 builder.create_cancel_not_found_message()))
+            else:
+                out["replies"] = push(state, line(SPEAKER_BOOKING, "现在没法查询预约，请稍后再试。"))
             return out
 
         if intent == "slot":

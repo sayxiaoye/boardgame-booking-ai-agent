@@ -9,7 +9,7 @@ from typing import Any, Dict
 
 from graph.clock import normalize_time, now_iso
 from graph.parse.time import CLOCK, candidate_days
-from graph.pending import expire, first, read_answer, resolve, upsert
+from graph.pending import expire, first, looks_like_cancel, read_answer, resolve, upsert
 from graph.state import State
 from config.speakers import SPEAKER_ASSISTANT, SPEAKER_BOOKING
 from graph.text import line
@@ -91,11 +91,23 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
 
         source = head.get("source")
 
+        # 摘要在等"确认"时，用户说"取消/算了" —— 他要放弃的是**这次填写**，
+        # 不是回答"不确认"（那样会重新问一遍摘要，看起来像没听懂）。
+        if head.get("expected") == "yes_no" and looks_like_cancel(state.get("user_input", "")):
+            out["pending"] = {}
+            out["draft"] = {}
+            out["booking"] = {}
+            out["stop_reason"] = "cancelled"
+            out["replies"] = [line(SPEAKER_ASSISTANT,
+                                   "好的，这次填写先取消；之前已经落单的预约不受影响。")]
+            return out
+
         if "__cancel__" in answer:
-            # 用户明确放弃：只清 pending，不动已填的槽，整轮到此为止
+            # 用户明确放弃的是**这次填写**（他正在回答一条追问）：只清 pending，不动数据库。
+            # 文案不能说"预约已取消" —— 已落单的单在这里没有任何变化。
             out["pending"] = {}
             out["stop_reason"] = "cancelled"
-            out["replies"] = [line(SPEAKER_ASSISTANT, "好的，已取消。")]
+            out["replies"] = [line(SPEAKER_ASSISTANT, "好的，这次填写先取消；已经落单的预约不受影响。")]
             return out
 
         out["pending"] = resolve(pending, head["id"])

@@ -7,12 +7,18 @@
 3. 提供预约相关的数据服务
 """
 
-from typing import Dict, Any, List, Optional
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+from config.time_config import time_config
 from db.db_router import DatabaseRouter, shared_router
+
 import logging
 
 logger = logging.getLogger(__name__)
+
+# 提前多久以上才允许在对话里取消（**初定值，不是上线设定**）。
+MIN_CANCEL_LEAD = timedelta(hours=2)
 
 
 class BookingService:
@@ -21,43 +27,88 @@ class BookingService:
     def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
         self.db_router = router or shared_router(db_path)
         self.host_repo = self.db_router.hosts
+        self.booking_repo = self.db_router.bookings
 
     def save_booking(self, host_id, start_time: datetime,
                         end_time: datetime, draft: Dict[str, Any],
-                        session_id: str) -> bool:
-        """保存预约。
+                        session_id: str, user_id: Optional[str] = None) -> bool:
+        """保存预约：**一个事务**里写 `bookings`（+ 带主持人时占档期）。
 
-        - **带主持人**：写一条 `host_schedules`（status=busy）占住档期。
-        - **自助场次**：不占任何主持人档期，所以这里不写档期表 ——
-          预约事实由 `BookingDatabase` 记进 `user_behaviors(action_type="booking")`
-          （含游戏、人数、起止时间），查询/推荐都从那里读。
+        - 带主持人：`bookings` + `host_schedules(status=busy)`，档期的 `booking_id` 指向预约 id
+        - 自助场次：只写 `bookings`（`host_id` / `schedule_id` 为 NULL）——
+          预约事实不再只寄存在 `user_behaviors` 里，跨会话也能查到
+
+        `session_id` 目前没进库（见设计稿 `docs/bookings-table.md` §8.5），参数保留是为了不破坏调用点。
         """
         try:
-            if host_id in (None, "", "None"):
-                logger.info(
-                    "自助场次已确认（不占档期）：游戏=%s，时间=%s 到 %s",
-                    draft.get("game"), start_time, end_time,
-                )
-                return True
-
-            # 预约单号 = 档期行自己的 id。
-            # 以前是 `int(time.time()*1000)`：看着像单号，其实是个毫秒时间戳，
-            # 同一毫秒两单还会撞；而且和库里任何一行都对不上，查不到"这单是哪条档期"。
-            schedule_id = self.host_repo.add_schedule(
-                host_id=int(host_id),
+            booking_id = self.booking_repo.create_with_schedule(
+                user_id=str(user_id or "anonymous"),
+                draft=draft or {},
                 start_time=start_time,
                 end_time=end_time,
-                status="busy",
+                host_id=None if host_id in (None, "", "None") else int(host_id),
             )
-            self.host_repo.update_schedule_status(schedule_id, "busy", booking_id=schedule_id)
             logger.info(
-                "预约已保存：档期ID=%s, 主持人ID=%s, 时间=%s 到 %s",
-                schedule_id, host_id, start_time, end_time,
+                "预约已保存：预约ID=%s, 主持人ID=%s, 时间=%s 到 %s",
+                booking_id, host_id, start_time, end_time,
             )
             return True
         except Exception as exc:
             logger.error("保存预约失败：%s", exc)
             return False
+
+    def get_upcoming_bookings(self, user_id: str, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+        """该用户未开局、未取消的单（按开局时间升序）。"""
+        return self.booking_repo.get_upcoming(str(user_id), now or time_config.now_naive())
+
+    def cancel_booking(self, user_id: str, booking_ids: Optional[List[int]] = None,
+                       now: Optional[datetime] = None) -> Dict[str, Any]:
+        """取消预约，返回"该怎么说"所需的全部信息。
+
+        语义（**不猜**）：
+        - 没有未开局的单 → `status="no_booking"`
+        - 有多条且没指定 → `status="needs_choice"`，把候选带回去让上层列举追问（**一单都不取消**）
+        - 指定了 ids → 逐单校验：不属于该用户的算 `not_found`，不足 `MIN_CANCEL_LEAD` 的进 `too_late`
+
+        2 小时是**初定值**（`MIN_CANCEL_LEAD`），不是上线设定。
+        """
+        now = now or time_config.now_naive()
+        upcoming = self.booking_repo.get_upcoming(str(user_id), now)
+        by_id = {b["id"]: b for b in upcoming}
+
+        if booking_ids is None:
+            if not upcoming:
+                return {"status": "no_booking", "cancelled": [], "too_late": [],
+                        "candidates": [], "not_found": []}
+            if len(upcoming) > 1:
+                return {"status": "needs_choice", "cancelled": [], "too_late": [],
+                        "candidates": upcoming, "not_found": []}
+            booking_ids = [upcoming[0]["id"]]
+
+        cancelled, too_late, not_found = [], [], []
+        for booking_id in booking_ids:
+            booking = by_id.get(int(booking_id))
+            if booking is None:
+                not_found.append(int(booking_id))
+                continue
+            if booking["start_time"] - now < MIN_CANCEL_LEAD:
+                too_late.append(booking)
+                continue
+            if self.booking_repo.cancel(int(booking_id), now):
+                cancelled.append(booking)
+            else:
+                not_found.append(int(booking_id))
+
+        if cancelled and not too_late:
+            status = "ok"
+        elif cancelled and too_late:
+            status = "partial"
+        elif too_late and not cancelled:
+            status = "too_late"
+        else:
+            status = "not_found"
+        return {"status": status, "cancelled": cancelled, "too_late": too_late,
+                "candidates": upcoming, "not_found": not_found}
 
     def get_host_by_id(self, host_id: int) -> Optional[Dict[str, Any]]:
         try:

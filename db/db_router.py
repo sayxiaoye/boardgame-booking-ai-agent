@@ -1,5 +1,8 @@
 from .base import SessionManager
-from .repositories import HostRepository, GameRepository, KnowledgeRepository, UserBehaviorRepository, UserRepository
+from .repositories import (
+    BookingRepository, GameRepository, HostRepository, KnowledgeRepository,
+    UserBehaviorRepository, UserRepository,
+)
 from typing import Optional
 
 
@@ -27,6 +30,12 @@ class DatabaseRouter:
         self.knowledge_repo = KnowledgeRepository(self.session_manager)
         self.user_behavior_repo = UserBehaviorRepository(self.session_manager)
         self.user_repo = UserRepository(self.session_manager)
+        self.booking_repo = BookingRepository(self.session_manager)
+
+    @property
+    def bookings(self) -> BookingRepository:
+        """获取预约事实仓库"""
+        return self.booking_repo
 
     @property
     def hosts(self) -> HostRepository:

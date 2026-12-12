@@ -6,7 +6,7 @@
 """
 
 from db.db_router import DEFAULT_DSN
-from typing import Dict, Any
+from typing import Dict, Any, List
 from datetime import datetime
 from config.time_config import time_config
 
@@ -43,7 +43,8 @@ class BookingDatabase:
         """保存预约信息到数据库"""
         try:
             success = self.booking_service.save_booking(
-                host_id, start_time, end_time, draft, session_id
+                host_id, start_time, end_time, draft, session_id,
+                user_id=self.user_id,
             )
             if success:
                 self._record_user_behavior(start_time, end_time, host_id, draft, session_id)
@@ -51,6 +52,28 @@ class BookingDatabase:
         except Exception as exc:
             print(f"保存预约信息到数据库失败：{exc}")
             return False
+
+    def get_upcoming_bookings(self) -> List[Dict[str, Any]]:
+        """"我的预约"：库里查，跨会话有效（不再依赖 state 里的 last_saved）。"""
+        if not self.user_id:
+            return []
+        try:
+            return self.booking_service.get_upcoming_bookings(self.user_id)
+        except Exception as exc:
+            print(f"查询进行中预约失败：{exc}")
+            return []
+
+    def cancel_booking(self, booking_ids=None) -> Dict[str, Any]:
+        """取消预约。`booking_ids=None` 时：只有一条就直接取消，多条返回候选让上层追问。"""
+        if not self.user_id:
+            return {"status": "not_logged_in", "cancelled": [], "too_late": [],
+                    "candidates": [], "not_found": []}
+        try:
+            return self.booking_service.cancel_booking(self.user_id, booking_ids)
+        except Exception as exc:
+            print(f"取消预约失败：{exc}")
+            return {"status": "error", "cancelled": [], "too_late": [],
+                    "candidates": [], "not_found": [], "error": str(exc)}
 
     def _record_user_behavior(self, start_time: datetime, end_time: datetime,
                             host_id, draft: Dict[str, Any],
