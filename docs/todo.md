@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **3 项** · 已完成 **76 项** · 最后刷新 2026-12-13
+**状态**：未完成 **3 项** · 已完成 **77 项** · 最后刷新 2026-12-13
 
 ---
 
@@ -92,6 +92,29 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/13_19:56:32 · 测试/评估不许写开发库（B 方案）+ 清理 304 个账号**（2026-12-13）——
+  **触发**：`users` 表 306 行，其中 295 个是 `cookie-xxxxxxxx`（`display_name` 全是「小林」）。
+  查代码纠正了上一轮的错误猜测（"页面匿名访问就建一个"）：应用里**没有**访客注册路径，
+  真正来源是 `tests/test_auth_session.py` 用**真 app + 默认 DSN** 注册，**每跑一次 pytest 就多一个**
+  （实测 294 → 295）；`tools/eval_conversations.py` 也在写（`user_behaviors = 'eval'` 78 行）。
+  **B 方案三件事**：
+  ①**隔离**：`tests/conftest.py` 新增 `app_client` 夹具（`auth_service.shared_router` 指到 `tmp_path`），
+     `test_auth_session` 改用它；
+  ②**守卫**：`pytest_sessionfinish` 比对开发库 `users/bookings/user_behaviors/turn_diagnostics/user_preferences`
+     行数，变了就打印并 `exitstatus=1`。反证：把测试改回真库 → `users: 305 → 306`、退出码 **1**；还原后 0；
+  ③**清数据**：删 304 个账号（保留 `DJ`/D酒红、`太一`）+ 连带行（行为 6、诊断 34、偏好 17）；
+     额外清掉 `user_behaviors='eval'` 78 行、`turn_diagnostics` 孤儿 51 行（含 `user_id IS NULL`）。
+  **顺带修的根因**：`build_live_deps(db_path=...)` 原本**只覆盖一半依赖** ——
+  `ConsultationProcessor` 里 `provider.user_behavior()` 没带 dsn，咨询链路照样写开发库
+  （实测评估跑完 12 → 17 行）。已让 `ConsultationProcessor` 接 `db_path` 并由 ports 传下去；
+  `tools/eval_conversations.py` 改为**复制开发库做工作副本**再跑（要真实数据，不能空库）。
+  **验证**：`pytest 442 passed` 且跑前跑后开发库行数一致；
+  `eval_conversations --runs 1` → **34/34** 且开发库 `user_behaviors` **17 → 17**（修前是 +5）；
+  最终开发库：`users 2 · bookings 0 · user_behaviors 12 · turn_diagnostics 12 · user_preferences 5`。
+  备份：`data/backup-20261213-194804.db`。
+  **约定（写在这儿免得第四次）**：测试与工具一律不许写 `data/boardgame_booking.db`；
+  需要真数据就**复制副本**，需要假数据就用 Fake/Stub。
 
 - [x] **2026/12/13_19:15:41 · 「那人明天有空吗」被判成 slot**（2026-12-13）——
   **根因**：上一轮给 slot 加的规则是"**带出至少一个槽位值**（…时间…）即可"，而「明天」就是时间

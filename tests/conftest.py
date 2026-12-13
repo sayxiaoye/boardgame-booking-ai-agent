@@ -10,6 +10,8 @@
 from __future__ import annotations
 
 from datetime import datetime
+from pathlib import Path
+from typing import Dict
 
 import pytest
 
@@ -34,3 +36,74 @@ def _diagnostics_in_tmp(tmp_path, monkeypatch):
 
     monkeypatch.setattr(diagnostics, "DB_PATH", str(tmp_path / "turn_diagnostics.db"))
     return tmp_path
+
+
+@pytest.fixture
+def app_client(tmp_path, monkeypatch):
+    """真的 FastAPI app，但库指到 tmp_path —— 测试永远不写开发库。
+
+    只隔离 auth 用的那个入口（`services.auth_service.shared_router`）：
+    那正是注册/登录落库的地方；其余 provider 在 `SKIP_SYSTEM_INIT=1` 下不会被初始化。
+    需要更多端点时，把 provider 的工厂也按同样方式 monkeypatch 到同一个 dsn。
+    """
+    from fastapi.testclient import TestClient
+
+    from db.db_router import DatabaseRouter
+    from services import auth_service
+
+    dsn = f"sqlite:///{(tmp_path / 'app-test.db').as_posix()}"
+    router = DatabaseRouter(dsn)
+    monkeypatch.setattr(auth_service, "shared_router", lambda *args, **kwargs: router)
+    import app as app_module
+
+    with TestClient(app_module.app) as client:
+        yield client
+    router.close()
+
+
+# ── 开发库守卫：测试不许写 data/boardgame_booking.db ──────────────────────
+# 来由：`test_auth_session` 用真 app + 默认 DSN 注册用户，每跑一次 pytest
+# 就多一个 `cookie-xxxxxxxx` 账号，攒到 295 个才发现。
+# 光修一个测试不够 —— 这里统一拦：整轮测试前后，开发库这几张表的行数必须一致。
+DEV_DB = Path(__file__).resolve().parents[1] / "data" / "boardgame_booking.db"
+WATCHED_TABLES = ("users", "bookings", "user_behaviors", "turn_diagnostics", "user_preferences")
+_DEV_SNAPSHOT: Dict[str, int] = {}
+
+
+def _count_dev_tables() -> Dict[str, int]:
+    if not DEV_DB.exists():
+        return {}
+    import sqlite3
+
+    counts: Dict[str, int] = {}
+    with sqlite3.connect(DEV_DB) as conn:
+        existing = {
+            row[0]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        for table in WATCHED_TABLES:
+            if table in existing:
+                counts[table] = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+    return counts
+
+
+def pytest_configure(config):
+    _DEV_SNAPSHOT.clear()
+    _DEV_SNAPSHOT.update(_count_dev_tables())
+
+
+def pytest_sessionfinish(session, exitstatus):
+    after = _count_dev_tables()
+    dirty = {
+        table: (before, after.get(table))
+        for table, before in _DEV_SNAPSHOT.items()
+        if after.get(table) != before
+    }
+    if dirty:
+        print("")
+        print("[开发库被写脏] 测试前后行数不一致：")
+        for table, (before, now) in dirty.items():
+            print(f"  {table}: {before} → {now}")
+        print("  有测试在用真 app / 默认 DSN 写 data/boardgame_booking.db。")
+        print("  用 `app_client` 夹具（临时库），或自己 monkeypatch 数据源。")
+        session.exitstatus = 1

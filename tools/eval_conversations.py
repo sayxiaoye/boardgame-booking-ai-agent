@@ -31,6 +31,27 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+DEV_DB = ROOT / "data" / "boardgame_booking.db"
+
+
+def _copy_dev_db():
+    """把开发库复制成临时工作库，评估只写副本。
+
+    为什么是副本而不是空库：评估要真实的主持人、知识库、游戏目录，
+    空库跑出来的分数没有意义；副本既能带真实数据，又不会留痕。
+    （不这么做的话，每跑一次评估就往开发库塞几十行 user_behaviors = 'eval'。）
+    """
+    import shutil
+    import tempfile
+
+    if not DEV_DB.exists():
+        return DEV_DB
+    work_dir = Path(tempfile.mkdtemp(prefix="eval-db-"))
+    target = work_dir / "eval.db"
+    shutil.copy2(DEV_DB, target)
+    return target
+
 sys.path.insert(0, str(ROOT))
 
 CORPUS = ROOT / "tests" / "fixtures" / "conversations.json"
@@ -191,8 +212,15 @@ async def main() -> int:
         async def fetch(self, city: str = "Beijing") -> str:
             return "北京今天天气晴朗，温度适宜，适合出行"
 
+    # 用开发库的**副本**跑：评估会落单/取消，直接写开发库就是污染
+    work_db = _copy_dev_db()
     try:
-        deps = build_live_deps(user_id="eval", session_id="eval", weather=_StubWeather())
+        deps = build_live_deps(
+            user_id="eval",
+            session_id="eval",
+            db_path=f"sqlite:///{work_db.as_posix()}",
+            weather=_StubWeather(),
+        )
     except Exception as exc:
         print(f"跳过：拿不到真实依赖（{exc}）")
         return 0

@@ -72,6 +72,7 @@ def build_live_deps(
             ConsultationClassifier(llm),
             ResponseGenerator(llm),
             user_id=None if user_id is None else str(user_id),
+            db_path=db_path,
         )
 
     def _time_parser(text: str):

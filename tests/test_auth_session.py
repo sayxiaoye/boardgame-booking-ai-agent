@@ -5,17 +5,14 @@ import uuid
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
 os.environ["SKIP_SYSTEM_INIT"] = "1"
 
 
 @pytest.fixture
-def client():
-    import app as app_module
-
-    with TestClient(app_module.app) as test_client:
-        yield test_client
+def client(app_client):
+    """真 app + 临时库（见 conftest.app_client）—— 不许写开发库。"""
+    return app_client
 
 
 def test_env_example_has_placeholder_session_secret():

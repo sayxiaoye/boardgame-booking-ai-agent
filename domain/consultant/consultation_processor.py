@@ -28,11 +28,15 @@ class ConsultationProcessor:
     def __init__(self, knowledge_retriever: KnowledgeRetriever, 
                  consultation_classifier: ConsultationClassifier,
                  response_generator: ResponseGenerator,
-                 user_id: str = None):
+                 user_id: str = None,
+                 db_path: str = None):
         self.knowledge_retriever = knowledge_retriever
         self.consultation_classifier = consultation_classifier
         self.response_generator = response_generator
         self.user_id = None if user_id is None else str(user_id)
+        # 记行为要落到**同一份库**：不传就用进程默认库。
+        # 评估/测试传了自己的工作库，这里不跟着传就会把脏数据写进开发库。
+        self.db_path = db_path
         # 最近一次检索的元信息，给上层做观测用（不参与回答逻辑）
         self.last_meta: Dict[str, Any] = {}
     
@@ -84,7 +88,7 @@ class ConsultationProcessor:
             # 记行为不需要 LLM —— 直接走 provider 的服务实例（facade 会在构造时建一个模型）
             from services import provider
 
-            behavior = provider.user_behavior()
+            behavior = provider.user_behavior(self.db_path) if self.db_path else provider.user_behavior()
             
             action_data = {
                 'question': user_input,
