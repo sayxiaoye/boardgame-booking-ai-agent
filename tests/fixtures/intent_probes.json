@@ -1,0 +1,190 @@
+{
+  "_readme": [
+    "意图边界探针：每条只测「这句话被判成哪个意图」，不跑状态机。",
+    "和 conversations.json 的分工：那边断言对话走成什么样，这边专测最小对立对。",
+    "why 写清这条在考什么边界 —— 没有 why 的用例不该加进来。"
+  ],
+  "probes": [
+    {
+      "text": "你们几点关门",
+      "intent": "question",
+      "why": "问门店事实，不是问自己那一单"
+    },
+    {
+      "text": "血染钟楼几个人玩",
+      "intent": "question",
+      "why": "问游戏事实"
+    },
+    {
+      "text": "那人明天有空吗",
+      "intent": "question",
+      "why": "有人名+时间，但问的是别人有没有空（容易被判 slot）"
+    },
+    {
+      "text": "火星上有水吗",
+      "intent": "question",
+      "why": "域外事实问题，不能落闲聊"
+    },
+    {
+      "text": "怎么收费",
+      "intent": "question",
+      "why": "问规则"
+    },
+    {
+      "text": "还能取消吗",
+      "intent": "status",
+      "why": "问规则/状态，不是执行取消（最贵的一对边界）"
+    },
+    {
+      "text": "我约上了吗",
+      "intent": "status",
+      "why": "问自己那一单的进度"
+    },
+    {
+      "text": "我那一单几点开始",
+      "intent": "status",
+      "why": "问自己那一单的细节"
+    },
+    {
+      "text": "我要预约",
+      "intent": "slot",
+      "why": "明确要新建"
+    },
+    {
+      "text": "4个人，明天三点",
+      "intent": "slot",
+      "why": "只给槽位值"
+    },
+    {
+      "text": "换成阿瓦隆",
+      "intent": "slot",
+      "why": "改单也是给槽位值"
+    },
+    {
+      "text": "取消吧",
+      "intent": "cancel",
+      "why": "要执行取消"
+    },
+    {
+      "text": "退订",
+      "intent": "cancel",
+      "why": "同义不同词"
+    },
+    {
+      "text": "不去了",
+      "intent": "cancel",
+      "why": "口语否定"
+    },
+    {
+      "text": "明天那单取消掉",
+      "intent": "cancel",
+      "why": "带时间也要判成取消"
+    },
+    {
+      "text": "继续",
+      "intent": "slot",
+      "why": "resume 在 understand() 里被**折叠成不带槽的 slot**（nlu.py 里显式改写，缺什么交给 commit 去问）—— 这里断言的是折叠后的对外契约；只想推进，没给新信息"
+    },
+    {
+      "text": "下一步吧",
+      "intent": "slot",
+      "why": "resume 在 understand() 里被**折叠成不带槽的 slot**（nlu.py 里显式改写，缺什么交给 commit 去问）—— 这里断言的是折叠后的对外契约；同上，换说法"
+    },
+    {
+      "text": "你好",
+      "intent": "chitchat",
+      "why": "纯打招呼"
+    },
+    {
+      "text": "谢谢",
+      "intent": "chitchat",
+      "why": "客套"
+    },
+    {
+      "text": "行",
+      "intent": "agree_host",
+      "clarification": "陈屿那个时间没空，换林可可以吗？",
+      "why": "只同意换人，不是确认整单"
+    },
+    {
+      "text": "不要了，换个人",
+      "intent": "reject_host",
+      "clarification": "陈屿那个时间没空，换林可可以吗？",
+      "why": "拒绝推荐的人"
+    },
+    {
+      "text": "确认",
+      "intent": "agree_summary",
+      "clarification": "请确认：《血染钟楼》4人，明天15:00，主持陈屿。",
+      "why": "确认整单"
+    },
+    {
+      "text": "不对",
+      "intent": "reject_summary",
+      "clarification": "请确认：《血染钟楼》4人，明天15:00，主持陈屿。",
+      "why": "否掉整单"
+    },
+    {
+      "text": "取消第一个",
+      "intent": "cancel",
+      "cancel_targets": [
+        1
+      ],
+      "clarification": "你还有 2 个未开始的预约：\n1. 《血染钟楼》，明天 15:00\n2. 《卡卡颂》，后天 14:00\n要取消哪一个？",
+      "why": "候选选择必须给序号，不能当成放弃填写"
+    },
+    {
+      "text": "两个都取消",
+      "intent": "cancel",
+      "cancel_targets": [
+        1,
+        2
+      ],
+      "clarification": "你还有 2 个未开始的预约：\n1. 《血染钟楼》，明天 15:00\n2. 《卡卡颂》，后天 14:00\n要取消哪一个？",
+      "why": "全部取消的表述"
+    },
+    {
+      "text": "取消卡卡颂那单",
+      "intent": "cancel",
+      "cancel_targets": [
+        2
+      ],
+      "clarification": "你还有 2 个未开始的预约：\n1. 《血染钟楼》，明天 15:00\n2. 《卡卡颂》，后天 14:00\n要取消哪一个？",
+      "why": "用名字指代，仍要落到序号"
+    },
+    {
+      "text": "继续",
+      "intent": "slot",
+      "clarification": "请问您想预约哪一天呢？",
+      "why": "resume 在 understand() 里被**折叠成不带槽的 slot**（nlu.py 里显式改写，缺什么交给 commit 去问）—— 这里断言的是折叠后的对外契约；在回答追问、但没给任何槽位值 —— 这是催流程，不是给信息"
+    },
+    {
+      "text": "继续吧",
+      "intent": "slot",
+      "clarification": "请问您想玩哪款桌游？",
+      "why": "resume 在 understand() 里被**折叠成不带槽的 slot**（nlu.py 里显式改写，缺什么交给 commit 去问）—— 这里断言的是折叠后的对外契约；同上，换说法"
+    },
+    {
+      "text": "接着弄",
+      "intent": "slot",
+      "clarification": "请问一共几位玩家？",
+      "why": "resume 在 understand() 里被**折叠成不带槽的 slot**（nlu.py 里显式改写，缺什么交给 commit 去问）—— 这里断言的是折叠后的对外契约；同上，口语"
+    },
+    {
+      "text": "然后呢",
+      "intent": "slot",
+      "clarification": "请问需要哪种主持？",
+      "why": "resume 在 understand() 里被**折叠成不带槽的 slot**（nlu.py 里显式改写，缺什么交给 commit 去问）—— 这里断言的是折叠后的对外契约；同上，反问式催促"
+    },
+    {
+      "text": "明天下午三点，4个人",
+      "intent": "slot",
+      "why": "对照：带出槽位值就必须是 slot，别被 resume 抢走"
+    },
+    {
+      "text": "我要改成6个人",
+      "intent": "slot",
+      "why": "对照：改单也是给槽位值"
+    }
+  ]
+}

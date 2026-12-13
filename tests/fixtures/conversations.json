@@ -499,6 +499,41 @@
           "预约已取消"
         ]
       }
+    },
+    {
+      "name": "域外问题不落闲聊（如实说没有资料）",
+      "given": {},
+      "said": [
+        "火星上有矿吗？"
+      ],
+      "expect": {
+        "draft_empty": true,
+        "replies_all": [
+          "暂时没有相关资料"
+        ],
+        "replies_none": [
+          "好的。"
+        ]
+      }
+    },
+    {
+      "name": "闲聊不只回一句好的",
+      "given": {},
+      "said": [
+        "你好"
+      ],
+      "expect": {
+        "draft_empty": true,
+        "replies_none": [
+          "好的。"
+        ],
+        "replies_any": [
+          [
+            "我可以帮你",
+            "预约"
+          ]
+        ]
+      }
     }
   ]
 }

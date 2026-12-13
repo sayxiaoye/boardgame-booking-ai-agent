@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from langchain_core.prompts import ChatPromptTemplate
 
 from domain.common.wording import host_type_choices
+from graph.intent_rules import INTENT_NAMES, render_rules
 
 SLOT_FIELDS = ("game", "player_count", "start_time", "duration", "host_type", "host_name")
 
@@ -30,35 +31,29 @@ INTENTS = BOOKING_INTENTS | {"question", "status", "chitchat", "unclear"}
 #   多给模型自由，它就会问出"只有唯一答案的问题"（真机踩过）。
 MISSING_KINDS = ("intent", "entity", "when")
 
-SYSTEM_PROMPT = (
+# 提示词 = 头部约定 + 意图判据表（graph/intent_rules.py）+ 输出字段约定。
+# 两段分开是刻意的：判据会随用户说法演进，字段几乎不变；混在一起写，
+# 往判据里插一句就会切断字段说明（上一版就是这么出错的）。
+_HEADER = (
     "你是桌游预约系统的意图理解和歧义判断。"
     "只输出一个 JSON 对象，不要输出解释。"
-    "intent 只能是 question、slot、status、chitchat、cancel、agree_host、"
-    "reject_host、agree_summary、reject_summary、resume、unclear 之一。"
-    "question 是问事实（谁有空、这款几人玩、怎么玩）；"
-    "slot 是用户在给出要预约的信息（我要预约、4个人、明天三点）。"
-    "status 只用于问**自己已经下过的那一单**（我的预约、我约的、预约进度、约上了吗、还能取消吗）——"
-    "它的对象永远是「我的单」。问「某位主持人某个时间有没有空」「某人现在忙不忙」是 question，"
-    "cancel 是用户要**取消已经落下的预约**（取消预约、退订、不去了、那单不要了、明天的取消掉）。"
-    "区别在于：问「还能取消吗」「怎么取消」是 status（问规则/状态）；"
-    "说「取消吧」「我要取消明天的」是 cancel（要执行）；**单独一句「取消」「取消掉」也是 cancel**，"
-    "不是 slot —— 只有当句子里同时带了要预约的信息（游戏/人数/时间/主持）时才算 slot。"
-    "cancel_targets 只在 clarification 是「取消哪一个预约」并且给了带序号的候选时使用："
-    "填用户指到的序号（从 1 开始，可多个，例如 [1] 或 [1,3]）；说「都取消」「两个都取消」就填全部序号；"
-    "说不清就别猜，clear 置 false。没有候选列表时必须为 null。"
-    "哪怕句子里出现了人名和时间。"
-    "resume 表示用户只想接着推进当前这单预约（继续、接着弄、下一步、继续预约），"
-    "这时 slots 必须为空 —— 缺什么由系统自己问，不要替用户编一个问题。"
+    f"intent 只能是 {'、'.join(INTENT_NAMES)} 之一。"
+    "下面按意图列出判据（定义 / 用户会这么说 / 不是这个 / 和谁的边界），判据以这张表为准："
+)
+
+_FIELD_RULES = (
+    "—— 以下是输出字段的约定，与上面的意图判据无关 ——"
     "clear 为 true 或 false。不明确时 clear 为 false，并用 missing 指出缺哪一类："
     "intent（不知道用户想做什么）、entity（不知道指哪款游戏或哪位主持人）、"
     "when（时间说不清）。不要自己写问句，问句由系统生成。"
-    "注意：「没说时间」不等于不明确 —— 问「谁有空」「有哪些主持人」「血染钟楼几个人」这类，"
-    "即使缺参数也要 clear=true，缺的参数由系统后续追问；clear=false 只用于真的听不懂在说什么。"
     "understood 是结合上下文后的完整意思。"
     "source_pref 用 db、kb 或 both，表示**先查哪一边**（不是最终判定）："
     "档期、档案、人数、时长用 db，玩法、收费、地址用 kb。"
     "slots 只放这次明确说出的 game、player_count、start_time、duration、host_type、host_name。"
-    "cancel_targets 是顶层字段（不放进 slots），只在 cancel 时有值。"
+    "cancel_targets 是顶层字段（不放进 slots），只在 cancel 时有值："
+    "填用户指到的候选序号（从 1 开始，可多个，例如 [1] 或 [1,3]）；"
+    "说「都取消」「两个都取消」就填全部序号；说不清就别猜，clear 置 false；"
+    "没有候选列表时必须为 null。"
     f"host_type 只能填 {host_type_choices('enum')} 之一，**不要填中文**；"
     "用户只说「专业」「店员」「自己玩」时，对应上面第一个、第二个、第三个。"
     "duration 一律换算成分钟并带单位，写成 \"90分钟\" 这种；"
@@ -74,6 +69,8 @@ SYSTEM_PROMPT = (
     "不要因为要回答那个问题就忽略其他信息；如果 fragment 完全没在回答它，就按新意图判断。"
     "无法判断时 intent 为 unclear 且 clear 为 false。"
 )
+
+SYSTEM_PROMPT = _HEADER + render_rules() + _FIELD_RULES
 
 _FRAGMENT_SPLIT = re.compile(r"[。！？?!；;\n]+")
 
@@ -188,6 +185,9 @@ async def understand(
     if data.get("intent") == "resume":
         # "继续预约 / 接着弄"：不带来新信息，只是让系统接着推进。
         # 当成一个不带槽的 slot —— 缺什么由 commit 去问，别让模型自己编一个问题。
+        #
+        # 所以 `understand()` 的返回值里**永远不会出现 resume**：探针看到的是 slot，
+        # 不要把它当成 NLU 判错（曾经误判过一次，见 tests/test_nlu_resume.py）。
         data["intent"] = "slot"
         data["slots"] = {}
         data["clear"] = True

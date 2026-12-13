@@ -207,6 +207,19 @@ def test_cancel_mid_clarification_clears_pending():
     asyncio.run(case())
 
 
+def test_chitchat_reply_tells_the_user_what_the_assistant_can_do():
+    """闲聊不能只回「好的。」—— 用户看不出系统听懂了什么、也不会什么。"""
+
+    async def case():
+        app = build_app(deps(ScriptedChatModel(script={"*": J(intent="chitchat")})))
+        out = await say(app, cfg("chat"), "你好")
+        reply = out["replies"][0]
+        assert "好的。" not in reply
+        assert "预约" in reply, "至少要说明能帮上什么忙"
+
+    asyncio.run(case())
+
+
 def test_cancel_word_defers_to_nlu_when_a_real_booking_exists():
     """有未开局的单时，「取消第二个」不能被词表当成"放弃本次填写"。
 

@@ -155,7 +155,15 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
             else:
                 out = {"cursor": cursor, "replies": push(state, line(SPEAKER_ASSISTANT, "当前没有进行中的预约。"))}
         else:
-            text = "好的。" if intent == "chitchat" else unclear_text(item)
+            if intent == "chitchat":
+                # 闲聊也要回一句有信息量的话：说清这个助手能做什么。
+                # 之前只回「好的。」—— 用户看不出系统听懂了什么，也看不出它不会什么。
+                text = (
+                    "我在的～我可以帮你查主持人档期、预约桌位、介绍游戏玩法，"
+                    "或者看看你已经约上的那一单。"
+                )
+            else:
+                text = unclear_text(item)
             out = {"cursor": cursor, "replies": push(state, line(SPEAKER_ASSISTANT, text))}
 
         if restored is not None:
