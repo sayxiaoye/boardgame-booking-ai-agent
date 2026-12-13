@@ -492,6 +492,21 @@
         </div>
     </div>
     <script>
+        // 一次对话一个 id：存在 sessionStorage 里（刷新不丢），"清空对话"时换新的。
+        // 服务端用它拼 thread_id（conv-<user>-<conversation>），
+        // 所以同一用户开两个标签页 = 两条互不干扰的对话。
+        const CONV_KEY = 'boardgame.conversationId';
+        function newConversationId() {
+            const id = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID()
+                : 'c-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+            sessionStorage.setItem(CONV_KEY, id);
+            return id;
+        }
+        function conversationId() {
+            return sessionStorage.getItem(CONV_KEY) || newConversationId();
+        }
+
     const chatBox = document.getElementById('chat-box');
     const chatForm = document.getElementById('chat-form');
     const userInput = document.getElementById('user-input');
@@ -633,7 +648,7 @@
             const res = await fetch('/chat/stream', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({message: text})
+                body: JSON.stringify({message: text, conversation_id: conversationId()})
             });
 
             if (res.status === 401) {
@@ -697,7 +712,10 @@
 
         // 先重置服务端，再清屏幕。反过来的话用户会以为重开了，其实草稿还在。
         try {
-            const res = await fetch('/chat/reset', { method: 'POST' });
+            const res = await fetch(
+                '/chat/reset?conversation_id=' + encodeURIComponent(conversationId()),
+                { method: 'POST' }
+            );
             if (!res.ok) throw new Error('HTTP ' + res.status);
         } catch (err) {
             console.error('重置会话失败:', err);
@@ -707,6 +725,10 @@
             });
             return;
         }
+
+        // 换一条新的会话 id：旧 thread 已经删了，但换 id 能保证
+        // 即使删除失败也不会接着写回旧对话（下一条消息就是干净的 thread）
+        newConversationId();
 
         // 保留欢迎消息，只清除其他对话
         const welcomeMessage = chatBox.querySelector('.message.bot').cloneNode(true);

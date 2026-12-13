@@ -14,11 +14,22 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **3 项** · 已完成 **77 项** · 最后刷新 2026-12-13
+**状态**：未完成 **3 项** · 已完成 **78 项** · 最后刷新 2026-12-13
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
+
+- [ ] **2026/12/13_21:15:56 · 按 thread 前缀清 `data/checkpoints.db`**（22 MB）——
+  **事实**：`checkpoints.db` 有两张表 `checkpoints` / `writes`，共 **81 条 thread**，
+  `thread_id` 形如 `conv-<user_key>-<conversation_id>`；清理账号后这些 thread 全成了孤儿
+  （`conv-116-default` 之类，用户已经删了）。删用户不等于删 thread —— LangGraph 的检查点
+  跟 `users` 表没有任何关联。
+  **做法**：按前缀删，不按名字猜 —— ①`tools/prune_checkpoints.py --prefix conv-116- --dry-run`
+  先只统计每个 thread 的 checkpoint 数/字节；②确认后删 `writes` 再删 `checkpoints`（先子表）；
+  ③`VACUUM` 才真正把 22 MB 还回来（DELETE 只标记空闲页）。
+  **注意**：只删"用户已不存在"的前缀；`conv-1-`、`conv-2-`（DJ / 太一）要保留。
+  删之前复制一份 `checkpoints.db`（和账号清理一样，先备份再动手）。
 
 - [ ] **2026/12/11_23:46:25 · 仓储接口里还有 4 个零调用方法（建议）** ——
   用 AST 扫 `db/base/interfaces.py` 的 30 个方法，在 `db/` 之外**零调用**的有：
@@ -27,19 +38,6 @@
   要么删（缩小 API 面），要么明确"这是给未来管理后台留的 CRUD"并写进 `db/base/interfaces.py` 的注释。
   **注意**：`update_host` 现在是补性别唯一入口（已随 `_fill_missing_genders` 一起失去调用方），
   如果哪天要"管理页改主持人"，它会被第一个用到 —— 删之前想清楚要不要留这个开口。
-
-- [ ] **2026/12/12_13:38:36 · 改名 `state.session_id → user_key`，并打通 `conversation_id`** ——
-  **事实**：`state["session_id"]` 的值是 `user-<id>`（就是用户键）；真正区分对话的 `conversation_id`
-  在 `ProcessUserInput_stream(..., conversation_id="default")` 签名里有，但 `web/routes.py` 没传、
-  `ChatRequest` 没这个字段、前端只发 `{message}` —— 结果**每个用户只有一条 thread** `conv-<id>-default`，
-  `/chat/reset` 删的也是它。字段名与语义不符，而且掩盖了"多会话不可用"。
-  **步骤**：① `graph/state.py` `session_id → user_key`（同步 `commit.py:209`、`consult.py:180`）；
-  ② `web/routes.py::ChatRequest` 加 `conversation_id`，两个端点透传；
-  ③ `api/chat_handler_graph.py` 把 `conversation_id` 放进 state，删 `build_live_deps(session_id=...)` 死参数；
-  ④ 前端 `index.html` 用 `crypto.randomUUID()` 存 `sessionStorage`，"新对话"换 id、`/chat/reset` 带上；
-  ⑤ `user_behaviors.session_id` 同源改或停止写入（与行为表瘦身一起定）。
-  **验收**：同用户开两个新对话互不串 pending/draft；`/chat/reset` 只清当前；`grep -rn '"session_id"' graph/ api/ domain/` 为 0。
-  **与 B 的关系**：独立，B 不依赖它（`bookings` 不存会话列）。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -92,6 +90,23 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/13_21:15:56 · 改名 `session_id → user_key`，打通 `conversation_id`**（2026-12-13）——
+  **改前事实**：`state["session_id"]` 的值是 `user-<id>`（用户键），而真正区分对话的
+  `conversation_id` 只在 `ProcessUserInput_stream(..., conversation_id="default")` 签名里 ——
+  路由没传、前端没发，于是**每个用户只有一条 thread** `conv-<id>-default`，多开窗口必然串味。
+  **改动**：①`graph/state.py` 的 `session_id` 拆成 `user_key`（用户键）+ `conversation_id`（会话 id）；
+  ②`commit.py` / `consult.py` 改读 `conversation_id`（`user_behaviors.session_id` 那一列名不动，
+  但存的值现在是**会话 id**，语义终于对得上）；③`build_live_deps(session_id=...)` 是**死参数**
+  （声明了从未使用）→ 删除，6 处调用点同步收口；④`web/routes.py` 的 `ChatRequest` 加
+  `conversation_id`，`/chat/stream`、`/chat` 透传，`/chat/reset` 收 `?conversation_id=`；
+  ⑤前端 `index.html` 用 `crypto.randomUUID()` 存 `sessionStorage`，"清空对话"后**换新 id**
+  （即使删 thread 失败也不会写回旧对话）。
+  **验证**：`pytest 448 passed`（新增 `tests/test_conversation_id.py` 6 条：路由透传、缺省 default、
+  reset 只清当前、两条会话两个 thread、state 字段名守卫、`graph/` 里不许再读 `"session_id"`）。
+  两条反证都验过会红（去掉透传 / consult 改回读 session_id）。
+  **真机**：同用户 A/B 两条对话 —— A 填草稿并「确认」落单，B 全程看不到 A 的草稿（回"当前没有进行中的预约"）；
+  `reset B` 之后 A 的预约仍在。`grep -rn '"session_id"' graph/ api/ domain/` = **0**。
 
 - [x] **2026/12/13_19:56:32 · 测试/评估不许写开发库（B 方案）+ 清理 304 个账号**（2026-12-13）——
   **触发**：`users` 表 306 行，其中 295 个是 `cookie-xxxxxxxx`（`display_name` 全是「小林」）。

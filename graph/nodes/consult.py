@@ -177,7 +177,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
         if (not parts or detail == "both") and deps.consultant is not None:
             try:
                 kb_text = await deps.consultant.process_consultation(
-                    query, state.get("session_id") or "default_session"
+                    query, state.get("conversation_id") or "default"
                 )
             except Exception:
                 kb_text = None

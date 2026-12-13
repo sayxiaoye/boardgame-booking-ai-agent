@@ -15,7 +15,7 @@ from graph import build_app, build_live_deps, conv_thread_id
 
 
 async def main() -> None:
-    deps = build_live_deps(user_id="live-demo", session_id="live-demo-session")
+    deps = build_live_deps(user_id="live-demo")
     try:
         app = build_app(deps)
         cfg = {"configurable": {"thread_id": conv_thread_id("live-demo", "1")}, "recursion_limit": 80}
@@ -28,7 +28,9 @@ async def main() -> None:
 
         state = {}
         for i, text in enumerate(turns, 1):
-            state = await app.ainvoke({"user_input": text, "session_id": "live-demo-session"}, cfg)
+            state = await app.ainvoke(
+            {"user_input": text, "user_key": "live-demo", "conversation_id": "demo"}, cfg
+        )
             head = next(iter((state.get("pending") or {}).values()), None)
             print(f"\n=== 第 {i} 轮 ===")
             print(f"用户: {text}")

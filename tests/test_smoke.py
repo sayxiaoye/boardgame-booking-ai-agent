@@ -32,7 +32,7 @@ pytestmark = pytest.mark.smoke
 def deps():
     """整个模块共用一份依赖 —— 知识库索引只建一次，省时间也省额度。"""
     try:
-        return build_live_deps(user_id="smoke", session_id="smoke")
+        return build_live_deps(user_id="smoke")
     except Exception as exc:  # 没配模型 / 没网
         pytest.skip(f"模型或依赖没准备好，跳过冒烟：{exc}")
 

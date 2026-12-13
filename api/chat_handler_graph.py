@@ -90,11 +90,7 @@ class ChatRuntime:
             self.apps.move_to_end(key)      # LRU：刚来过
             return cached
 
-        deps = build_live_deps(
-            user_id=key,
-            session_id=f"user-{key}",
-            weather=self.weather,
-        )
+        deps = build_live_deps(user_id=key, weather=self.weather)
         self.apps[key] = build_app(deps, checkpointer=self.checkpointer)
         self._deps[key] = deps
         self._evict_beyond_limit()
@@ -160,7 +156,8 @@ async def ProcessUserInput_stream(
             app.ainvoke(
                 {
                     "user_input": user_input or "",
-                    "session_id": f"user-{key}",
+                    "user_key": key,
+                    "conversation_id": conversation_id,
                     "user_id": key,
                 },
                 config,

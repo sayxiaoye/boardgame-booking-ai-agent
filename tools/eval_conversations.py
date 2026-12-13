@@ -217,7 +217,6 @@ async def main() -> int:
     try:
         deps = build_live_deps(
             user_id="eval",
-            session_id="eval",
             db_path=f"sqlite:///{work_db.as_posix()}",
             weather=_StubWeather(),
         )

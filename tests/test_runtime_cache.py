@@ -149,7 +149,7 @@ def test_building_deps_creates_no_new_engine(monkeypatch):
     )
 
     build_live_deps(
-        user_id="probe", session_id="user-probe",
+        user_id="probe",
         knowledge=True, llm=RunnableLambda(lambda x: x),
     )
 

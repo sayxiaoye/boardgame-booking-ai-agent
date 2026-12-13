@@ -30,7 +30,6 @@ class Deps:
 
 def build_live_deps(
     user_id: Any,
-    session_id: str,
     llm: Any = None,
     db_path: Optional[str] = None,
     knowledge: bool = True,

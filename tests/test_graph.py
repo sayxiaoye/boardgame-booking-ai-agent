@@ -893,7 +893,7 @@ def test_live_deps_wire_every_port():
     """
     from graph import build_live_deps
 
-    d = build_live_deps(user_id="wire", session_id="wire", knowledge=False)
+    d = build_live_deps(user_id="wire", knowledge=False)
     for name in (
         "llm",
         "factual",

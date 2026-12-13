@@ -33,6 +33,9 @@ def _chat_runtime(request: Request) -> ChatRuntime:
 class ChatRequest(BaseModel):
     message: str
     state: str | None = None
+    # 一次对话一个 id（前端生成）。不传就是 "default" ——
+    # 那是"同一用户只有一个窗口"的老行为，传了才能真正多开。
+    conversation_id: str | None = None
 
 @router.get("/", response_class=HTMLResponse, summary="主页")
 async def read_root(request: Request):
@@ -57,21 +60,25 @@ async def chat_stream_endpoint(chat: ChatRequest, request: Request):
 
     async def token_generator():
         async for token in ProcessUserInput_stream(
-            chat.message, user_id=str(user["id"]), runtime=runtime
+            chat.message,
+            user_id=str(user["id"]),
+            runtime=runtime,
+            conversation_id=chat.conversation_id or "default",
         ):
             yield token
     return StreamingResponse(token_generator(), media_type="text/plain")
 
 @router.post("/chat/reset", summary="重置当前会话")
-async def chat_reset_endpoint(request: Request):
+async def chat_reset_endpoint(request: Request, conversation_id: str | None = None):
     """清空当前会话：聊天记录、未完成草稿、待回答的问题。
 
     只删这一条 thread 的检查点；`user_preferences` 和已落单的预约不受影响。
     """
     user = require_login(request)
     runtime = _chat_runtime(request)
-    ok = await runtime.reset_thread(str(user["id"]))
-    logger.info("会话已重置 user_id=%s ok=%s", user["id"], ok)
+    ok = await runtime.reset_thread(str(user["id"]), conversation_id or "default")
+    logger.info("会话已重置 user_id=%s conversation=%s ok=%s",
+                user["id"], conversation_id or "default", ok)
     return {"reset": ok}
 
 
@@ -85,7 +92,10 @@ async def chat_endpoint(chat: ChatRequest, request: Request):
 
     async def token_generator():
         async for token in ProcessUserInput_stream(
-            chat.message, user_id=str(user["id"]), runtime=runtime
+            chat.message,
+            user_id=str(user["id"]),
+            runtime=runtime,
+            conversation_id=chat.conversation_id or "default",
         ):
             yield token
     return StreamingResponse(token_generator(), media_type="text/plain")
