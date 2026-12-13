@@ -57,26 +57,6 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
             specialties = session.query(Host.specialty).distinct().all()
             return [item[0] for item in specialties if item[0]]
 
-    def update_host(self, host_id: int, **updates) -> bool:
-        with self.session_manager.session_scope() as session:
-            host = session.query(Host).filter(Host.id == host_id).first()
-            if not host:
-                return False
-            for key, value in updates.items():
-                if hasattr(host, key):
-                    setattr(host, key, value)
-            self._bump_version()
-            return True
-
-    def delete_host(self, host_id: int) -> bool:
-        with self.session_manager.session_scope() as session:
-            host = session.query(Host).filter(Host.id == host_id).first()
-            if not host:
-                return False
-            session.delete(host)
-            self._bump_version()
-            return True
-
     def get_hosts_by_type(self, host_type: str) -> List[Dict[str, Any]]:
         hosts = self.get_all_hosts()
         return [host for host in hosts if host_type in (host.get("host_types") or [])]
@@ -115,24 +95,6 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
                 HostSchedule.end_time > start_time,
             ).first()
             return conflict is None
-
-    def update_schedule_status(self, schedule_id: int, status: str, booking_id: Optional[int] = None) -> bool:
-        with self.session_manager.session_scope() as session:
-            schedule = session.query(HostSchedule).filter(HostSchedule.id == schedule_id).first()
-            if not schedule:
-                return False
-            schedule.status = status
-            if booking_id is not None:
-                schedule.booking_id = booking_id
-            return True
-
-    def delete_schedule(self, schedule_id: int) -> bool:
-        with self.session_manager.session_scope() as session:
-            schedule = session.query(HostSchedule).filter(HostSchedule.id == schedule_id).first()
-            if not schedule:
-                return False
-            session.delete(schedule)
-            return True
 
     def _host_to_dict(self, host: Host) -> Dict[str, Any]:
         return {

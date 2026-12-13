@@ -1,3 +1,13 @@
+"""数据访问层接口定义。
+
+**接口面越小越好**：只保留真有调用方的方法。
+新增写接口（update / delete）时必须同时有调用点和测试 —— 没有消费方的方法
+既不会被验证，也会让"这个系统能做什么"变模糊。`update_host`、`delete_host`、
+`get_game_by_name`、`delete_schedule` 就是这么攒起来、又被清掉的。
+管理后台真要做时按需加：加一个方法 + 一条测试，成本远低于留一个没人验证的方法。
+守卫在 `tests/test_repository_api_surface.py`。
+"""
+
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any, Optional
 from datetime import datetime
@@ -32,16 +42,6 @@ class BaseHostRepository(ABC):
         pass
 
     @abstractmethod
-    def update_host(self, host_id: int, **updates) -> bool:
-        """更新主持人信息"""
-        pass
-
-    @abstractmethod
-    def delete_host(self, host_id: int) -> bool:
-        """删除主持人"""
-        pass
-
-    @abstractmethod
     def get_hosts_by_type(self, host_type: str) -> List[Dict[str, Any]]:
         """根据主持类型获取主持人"""
         pass
@@ -59,11 +59,6 @@ class BaseGameRepository(ABC):
     @abstractmethod
     def get_all_games(self) -> List[Dict[str, Any]]:
         """获取全部游戏"""
-        pass
-
-    @abstractmethod
-    def get_game_by_name(self, name: str) -> Optional[Dict[str, Any]]:
-        """按名称获取游戏"""
         pass
 
 
@@ -84,16 +79,6 @@ class BaseScheduleRepository(ABC):
     @abstractmethod
     def is_host_available(self, host_id: int, start_time: datetime, end_time: datetime) -> bool:
         """检查主持人时间段是否可用"""
-        pass
-
-    @abstractmethod
-    def update_schedule_status(self, schedule_id: int, status: str, booking_id: Optional[int] = None) -> bool:
-        """更新排班状态"""
-        pass
-
-    @abstractmethod
-    def delete_schedule(self, schedule_id: int) -> bool:
-        """删除排班"""
         pass
 
 

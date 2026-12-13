@@ -14,30 +14,11 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **3 项** · 已完成 **78 项** · 最后刷新 2026-12-13
+**状态**：未完成 **1 项** · 已完成 **80 项** · 最后刷新 2026-12-13
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
-
-- [ ] **2026/12/13_21:15:56 · 按 thread 前缀清 `data/checkpoints.db`**（22 MB）——
-  **事实**：`checkpoints.db` 有两张表 `checkpoints` / `writes`，共 **81 条 thread**，
-  `thread_id` 形如 `conv-<user_key>-<conversation_id>`；清理账号后这些 thread 全成了孤儿
-  （`conv-116-default` 之类，用户已经删了）。删用户不等于删 thread —— LangGraph 的检查点
-  跟 `users` 表没有任何关联。
-  **做法**：按前缀删，不按名字猜 —— ①`tools/prune_checkpoints.py --prefix conv-116- --dry-run`
-  先只统计每个 thread 的 checkpoint 数/字节；②确认后删 `writes` 再删 `checkpoints`（先子表）；
-  ③`VACUUM` 才真正把 22 MB 还回来（DELETE 只标记空闲页）。
-  **注意**：只删"用户已不存在"的前缀；`conv-1-`、`conv-2-`（DJ / 太一）要保留。
-  删之前复制一份 `checkpoints.db`（和账号清理一样，先备份再动手）。
-
-- [ ] **2026/12/11_23:46:25 · 仓储接口里还有 4 个零调用方法（建议）** ——
-  用 AST 扫 `db/base/interfaces.py` 的 30 个方法，在 `db/` 之外**零调用**的有：
-  `update_host`、`delete_host`、`get_game_by_name`、`delete_schedule`（`delete_host` / `update_host`
-  原本只有已删的 `_fill_missing_genders` 在用）。和三处"推荐残留"同性质：有声明、有实现、没人用。
-  要么删（缩小 API 面），要么明确"这是给未来管理后台留的 CRUD"并写进 `db/base/interfaces.py` 的注释。
-  **注意**：`update_host` 现在是补性别唯一入口（已随 `_fill_missing_genders` 一起失去调用方），
-  如果哪天要"管理页改主持人"，它会被第一个用到 —— 删之前想清楚要不要留这个开口。
 
 - [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
   真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
@@ -91,6 +72,34 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/13_22:25:50 · 仓储接口的 5 个零调用方法清掉 + 立"有声明必须有调用方"的守卫**（2026-12-13）——
+  **扫描结论**：`interfaces.py` 26 个方法里，生产代码零调用的除了已知 4 个
+  （`update_host` / `delete_host` / `get_game_by_name` / `delete_schedule`），还有 **`update_schedule_status`**
+  （只在测试里出现过；而改档期状态实际是在 `booking_repository.cancel()` 里直接
+  `session.query(HostSchedule).update(...)` 做的 —— 这个方法被绕过去了）。
+  **处置**：5 个全部删除（抽象声明 + 实现），`db/repositories/game_repository.py` 顺带去掉未用的 `Optional`。
+  **理由写进 `db/base/interfaces.py` 的模块说明**：接口面越小越好；新增 update/delete 必须同时有调用点和测试；
+  管理后台真要做时按需加（加一个方法 + 一条测试，成本远低于留一个没人验证的方法）。
+  **守卫**：`tests/test_repository_api_surface.py` —— AST 解析 interfaces 的每个方法，
+  在全仓库生产目录里找 `name(` 调用（排除 `def` 行、注释、`tests/`），**有声明没调用方就红**；
+  另加一条"那 4 个不该被顺手加回来"。反证：塞一个 `a_method_nobody_calls` → 立刻报出来。
+  **验证**：`pytest 456 passed`；真机（新账号 n1）预约卡卡颂 → 确认 → 取消 → 「我的预约」全通，
+  库 `bookings.status=cancelled`、自助单不占档期；测试账号与 thread 已清。
+
+- [x] **2026/12/13_21:59:48 · 按 thread 前缀清 `checkpoints.db`**（2026-12-13）——
+  **做出来的工具**：`tools/prune_checkpoints.py` ——
+  `--orphans`（默认模式，按"thread 的主人还在不在"判定）/ `--prefix conv-116-`（精确到一条会话）；
+  **不带 `--apply` 就是 dry-run**；落盘前自动备份 `data/checkpoints-backup-<时间>.db`；`--vacuum` 回收文件空间。
+  `thread_id` 形如 `conv-<user_key>-<conversation_id>`，而 conversation_id 是 UUID 自带连字符，
+  所以解析用 `^conv-(\d+)-` 只取第一段数字 —— 这条有单测钉着，不然会误伤别人的会话。
+  **实测**：清理前 `80 thread / 21.6 MB`；`--orphans` 命中 **78 个（2550 条检查点、15724 行 writes）**；
+  执行后 **剩 2 个 thread（`conv-1-default` 175 条、`conv-2-default` 177 条）**，
+  `VACUUM` 后 **21.6 MB → 2.96 MB**。
+  **没删坏**：用 `SqliteSaver.get_tuple()` 读保留的两条 thread，都能正常反序列化
+  （`conv-1-default` turn_no=18、`conv-2-default` turn_no=19，draft/pending 均为空）。
+  **守卫**（`tests/test_prune_checkpoints.py` 6 条）：UUID 前缀解析、dry-run 不删、只删给定前缀、
+  孤儿模式保留现有用户、落盘前必有备份、没目标时直接报错退出。`pytest 454 passed`。
+
 - [x] **2026/12/13_21:15:56 · 改名 `session_id → user_key`，打通 `conversation_id`**（2026-12-13）——
   **改前事实**：`state["session_id"]` 的值是 `user-<id>`（用户键），而真正区分对话的
   `conversation_id` 只在 `ProcessUserInput_stream(..., conversation_id="default")` 签名里 ——
@@ -106,7 +115,13 @@
   reset 只清当前、两条会话两个 thread、state 字段名守卫、`graph/` 里不许再读 `"session_id"`）。
   两条反证都验过会红（去掉透传 / consult 改回读 session_id）。
   **真机**：同用户 A/B 两条对话 —— A 填草稿并「确认」落单，B 全程看不到 A 的草稿（回"当前没有进行中的预约"）；
-  `reset B` 之后 A 的预约仍在。`grep -rn '"session_id"' graph/ api/ domain/` = **0**。
+  `reset B` 之后 A 的预约仍在。
+  **浏览器真机（走 UI，不是 curl）**：注册 → 发「预约血染钟楼…」→ 前端生成 `sessionStorage` 里的 UUID 并发出去，
+  回复确认摘要；点「清空对话」→ 弹确认框 → 确认后 id **换新**（`36ead516… → 4cca4dc7…`）、屏幕只剩欢迎语；
+  再发「我的预约」→ 回"当前没有进行中的预约"。
+  服务端佐证：`checkpoints.db` 里新 thread `conv-3-4cca4dc7-…` 有 10 条检查点，
+  **旧 thread `conv-3-36ead516…` 为 0 行**（`/chat/reset?conversation_id=` 真删了它），
+  而同用户另一条 `conv-3-A`（37 条）纹丝不动 —— 重置只清当前。`grep -rn '"session_id"' graph/ api/ domain/` = **0**。
 
 - [x] **2026/12/13_19:56:32 · 测试/评估不许写开发库（B 方案）+ 清理 304 个账号**（2026-12-13）——
   **触发**：`users` 表 306 行，其中 295 个是 `cookie-xxxxxxxx`（`display_name` 全是「小林」）。

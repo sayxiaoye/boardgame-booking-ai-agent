@@ -1,4 +1,4 @@
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from ..base.interfaces import BaseGameRepository
 from ..base.session_manager import SessionManager
 from ..models import Game
@@ -29,11 +29,6 @@ class GameRepository(BaseGameRepository):
         with self.session_manager.session_scope() as session:
             games = session.query(Game).order_by(Game.id).all()
             return [self._game_to_dict(game) for game in games]
-
-    def get_game_by_name(self, name: str) -> Optional[Dict[str, Any]]:
-        with self.session_manager.session_scope() as session:
-            game = session.query(Game).filter(Game.name == name).first()
-            return self._game_to_dict(game) if game else None
 
     def _game_to_dict(self, game: Game) -> Dict[str, Any]:
         return {
