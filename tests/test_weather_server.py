@@ -11,6 +11,7 @@ import mcp_servers.weather.server as server
 
 server_mod_parse = server.parse_slot
 from mcp_servers.weather.server import (
+    advice_for,
     fetch_weather,
     fetch_weather_detail,
     format_weather,
@@ -318,6 +319,56 @@ def test_hour_missing_from_the_hourly_list_is_upstream(monkeypatch):
     _install(monkeypatch, client)
 
     assert asyncio.run(fetch_weather_detail("北京", "2026-12-20 15:00")) == ("upstream", "")
+
+
+# ── 出门建议：一句、分优先级、平常不说话 ─────────────────────────────────
+
+def test_snow_outranks_everything_else():
+    """雪 + 很冷 + 大风 → 只说最相关的那一句。"""
+    assert advice_for(71, -20, 90, 8) == "有雪，路面滑，出门注意安全。"
+
+
+def test_rain_from_code_or_from_probability():
+    assert advice_for(61, 10, None, 2) == "有雨，记得带伞。"
+    assert advice_for(3, 10, 50, 2) == "有雨，记得带伞。", "晴天码但降水概率到了也算"
+    assert advice_for(3, 10, 49, 2) == "", "49% 不说"
+
+
+def test_cold_threshold_is_strictly_below_minus_ten():
+    assert advice_for(0, -10.1, 0, 1) == "很冷，注意防寒。"
+    assert advice_for(0, -10, 0, 1) == "", "正好 -10 不说（阈值是<）"
+    assert advice_for(0, -6, 0, 1) == "", "体感 -6 不算「很冷」—— 大连冬天这是常态"
+
+
+def test_hot_and_windy_and_fog():
+    assert advice_for(0, 30, 0, 1) == "天热，注意补水。"
+    assert advice_for(0, 29.9, 0, 1) == ""
+    assert advice_for(0, 10, 0, 6) == "风大，注意防风。"
+    assert advice_for(0, 10, 0, 5) == ""
+    assert advice_for(45, 10, 0, 1) == "有雾，路上慢点。"
+
+
+def test_ordinary_weather_gets_no_advice_at_all():
+    """放弃了"好天气兜底"：晴天 15°C 什么都不加。"""
+    assert advice_for(0, 15, 0, 2) == ""
+    assert advice_for(2, 15, 10, 2) == ""
+
+
+def test_forecast_sentence_carries_the_advice(monkeypatch):
+    client = _Client([_geo(), _hourly_payload(weather_code=61, precipitation_probability=80)])
+    _install(monkeypatch, client)
+
+    status, sentence = asyncio.run(fetch_weather_detail("北京", "2026-12-20 15:00"))
+    assert status == "ok"
+    assert sentence.endswith("。有雨，记得带伞。"), sentence
+
+
+def test_current_weather_sentence_carries_the_advice(monkeypatch):
+    client = _Client([_geo(), _forecast(current={"apparent_temperature": -14.0})])
+    _install(monkeypatch, client)
+
+    sentence = asyncio.run(fetch_weather("北京"))
+    assert sentence.endswith("。很冷，注意防寒。"), sentence
 
 
 def test_weather_text_clear_sky():

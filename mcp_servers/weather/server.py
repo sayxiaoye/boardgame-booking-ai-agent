@@ -124,6 +124,52 @@ def _round_half_up(value: object) -> int | None:
     return int(number - 0.5)
 
 
+# ── 出门建议 ──────────────────────────────────────────────────────────────
+# **阈值是初定值，非上线设定**：按本地气候再调（大连冬天体感常年为负）。
+_COLD_FEELS = -10.0     # 体感 < -10°C → 注意防寒
+_HOT_FEELS = 30.0       # 体感 ≥ 30°C  → 注意补水
+_WINDY_LEVEL = 6        # 风级 ≥ 6    → 注意防风
+_RAIN_PROB = 50         # 降水概率 ≥ 50% → 带伞（没有雨字码时也认）
+_SNOW_CODES = frozenset({71, 73, 75, 77, 85, 86})
+_RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
+_FOG_CODES = frozenset({45, 48})
+
+
+def _as_float(value: object) -> float | None:
+    try:
+        return float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+
+
+def advice_for(code: object, feels: object, precip: object = None, level: object = None) -> str:
+    """按"会发生什么"给**一句**建议；命中多个只取最相关的那条（从高到低优先级）。
+
+    没有"天气不错适合出门"这种兜底句 —— 天气平常就不说话（已决定不加）。
+    """
+    try:
+        c = int(code)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        c = None
+
+    if c in _SNOW_CODES:
+        return "有雪，路面滑，出门注意安全~"
+    p = _as_float(precip)
+    if c in _RAIN_CODES or (p is not None and p >= _RAIN_PROB):
+        return "有雨，记得带伞~"
+    f = _as_float(feels)
+    if f is not None and f < _COLD_FEELS:
+        return "很冷，注意防寒~"
+    if f is not None and f >= _HOT_FEELS:
+        return "天热，注意补水~"
+    lv = _as_float(level)
+    if lv is not None and lv >= _WINDY_LEVEL:
+        return "风大，注意防风~"
+    if c in _FOG_CODES:
+        return "有雾，路上慢点~"
+    return ""
+
+
 def format_weather(
     *,
     name: str,
@@ -163,7 +209,8 @@ def format_weather(
     line = "，".join(parts)
     if low_i is not None and high_i is not None:
         line += f"，今日{low_i}~{high_i}°C"
-    return line
+    advice = advice_for(code, feels, None, level)
+    return f"{line}。{advice}" if advice else line
 
 
 def _query_city(city: str) -> str:
@@ -246,7 +293,9 @@ def format_forecast(
     level = wind_level(wind_speed)
     if direction is not None and level is not None:
         parts.append(f"{direction}{level}级")
-    return "，".join(parts)
+    line = "，".join(parts)
+    advice = advice_for(code, feels, precip, level)
+    return f"{line}。{advice}" if advice else line
 
 
 async def _lookup(
