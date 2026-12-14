@@ -16,6 +16,7 @@ from typing import Any, Dict, List
 
 from graph.pending import new_pending, upsert
 from graph.state import State
+from config.store import CITY
 from config.speakers import SPEAKER_BOOKING
 from graph.text import known_slots_note, line, push, push_thought
 from domain.common.values import is_known
@@ -236,11 +237,13 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
         if deps.weather is not None:
             try:
                 fetch = getattr(deps.weather, "fetch", None) or deps.weather._arun
-                weather = await fetch("Beijing") or ""
-                weather_status = "ok" if weather else "fail"
+                weather = await fetch(CITY) or ""
+                # 具体原因交给客户端记（no_city / upstream / timeout / error），
+                # 以前只有 ok/fail 两个值，分不出"城市不存在"和"网络超时"。
+                weather_status = getattr(deps.weather, "last_status", None) or ("ok" if weather else "fail")
             except Exception:
                 weather = ""
-                weather_status = "fail"
+                weather_status = "error"
 
         diag = dict(state.get("diag") or {})
         diag["weather"] = weather_status

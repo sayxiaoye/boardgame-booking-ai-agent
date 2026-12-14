@@ -1,6 +1,6 @@
 ---
 name: setup-environment
-description: One-shot environment bootstrapper for the Boardgame Booking AI Agent. Creates a Python virtual environment, installs dependencies from requirements.txt, scaffolds a .env file with generic OpenAI-compatible LLM / embedding / OpenWeather keys, prepares the data directory, and verifies the install. Use when user says "setup environment", "一键配置", "初始化环境", "install deps", "配置环境", "setup", "bootstrap", "搭建环境", or whenever a fresh checkout needs to be made runnable.
+description: One-shot environment bootstrapper for the Boardgame Booking AI Agent. Creates a Python virtual environment, installs dependencies from requirements.txt, scaffolds a .env file with generic OpenAI-compatible LLM / embedding, prepares the data directory, and verifies the install. Use when user says "setup environment", "一键配置", "初始化环境", "install deps", "配置环境", "setup", "bootstrap", "搭建环境", or whenever a fresh checkout needs to be made runnable.
 ---
 
 # Setup Environment
@@ -182,7 +182,6 @@ If a `.env` already exists, leave it alone. Otherwise copy `.env.example` to `.e
 | `EMBEDDING_BASE_URL` | ✅ for non-Azure | OpenAI-compatible embedding base URL provided by the selected provider |
 | `EMBEDDING_MODEL` | ✅ for non-Azure | Embedding model name provided by the selected provider |
 | `AZURE_OPENAI_*` | ✅ only for Azure | Used when provider is `azure` |
-| `OPENWEATHER_API_KEY` | ⚠ optional | Used by the MCP weather tool |
 | `SESSION_SECRET` | ✅ | Long random string for the login cookie. The app refuses to start if it is missing or still `replace_with_a_long_random_string`. |
 
 If any required key still equals the placeholder (`your_..._here` or `replace_with_a_long_random_string`), pause and ask the user to fill it in before continuing. Generate `SESSION_SECRET` locally and do not commit it. **Never commit a populated `.env`.**

@@ -14,31 +14,11 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **1 项** · 已完成 **80 项** · 最后刷新 2026-12-13
+**状态**：未完成 **0 项** · 已完成 **82 项** · 最后刷新 2026-12-14
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
-
-- [ ] **2026/12/09_13:56:54 · 天气 MCP：超时口径与跨任务 teardown**（原 #33）——
-  真机（带 `OPENWEATHER_API_KEY`）实测：API 不可达时服务端要 **12.5s** 才吐兜底文案，
-  客户端 3s 就放弃 → 约成后**永远没有天气**；放弃时 `fetch()` 里调 `stop()`，
-  而 session 是在 lifespan 任务里 enter 的 → `Attempted to exit cancel scope in a different task`，会话半坏。
-  两个独立问题：
-  ① **超时口径**：服务端 httpx 超时（10s）必须小于客户端（3s），否则客户端永远先放弃；
-    且"查不到就不说"比"等 2s 吐一句假天气"更诚实 —— 先定：服务端 1.5s、客户端 3s。
-  ② **teardown 任务归属**：anyio 的 cancel scope 要求 enter/exit 同任务。
-    短期：`fetch()` 失败不 `stop()`，只在 lifespan 停；
-    彻底：`start()` 里起一个 owner task 独占 session（重连也在它里面），`fetch` 投递请求。
-
----
-
-## 依赖与顺序
-
-当前 4 项互不依赖，按 ID（登记时间）顺序做即可。
-新条目若与既有条目有先后（例如"先拆规则、再删死代码"），在条目里写明依赖的 ID。
-
-## 已知边界（判断过不做，不是忘了）
 
 - **`tests/test_personal_activity.py` 会写开发库**：它用真实 app + 默认 DSN 跑 `/chat/stream`，
   落单会写进 `data/boardgame_booking.db`。目前靠 `finally` 里的 `_cleanup` 删（已补上 `bookings`），
@@ -71,6 +51,36 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/14_13:49:15 · 门店城市收到 `config/store.py`**（2026-12-14）——
+  **改前**：`"大连市"` 出现在 6 处 —— `graph/nodes/commit.py` 调天气时写死一次，
+  `mcp_servers/weather/server.py` 的 4 个函数默认值各写一遍，评估桩里还有一份。
+  换城市要翻三个文件，而且天气服务本来不该知道"这家店在哪"。
+  **改后**：`config/store.py: CITY = "大连市"` 是唯一来源；`commit` 显式 `fetch(CITY)` 传下去；
+  天气服务**没有自己的城市默认值**（`city=""`），不给城市就返回 `no_city` 且不发请求 ——
+  "服务不认识门店、调用方决定问哪里"，职责分开。
+  **守卫**（`tests/test_store_city.py` 3 条）：城市字面量只许出现在 `config/store.py`、
+  `commit` 必须 `await fetch(CITY)`、天气服务的三个函数签名默认值必须是空串。
+  **验证**：`pytest 487 passed`；真机约成回复仍是"大连市当前天气：…"，`turn_diagnostics.weather = ok`。
+
+- [x] **2026/12/14_13:34:37 · 天气 MCP：超时口径 + 失败语义 + teardown**（2026-12-14，原 #33）——
+  **① 数据源与超时（已由重写解决）**：server 改走 Open-Meteo，不再需要 `OPENWEATHER_API_KEY`；
+  服务端预算 2.5s < 客户端 5.0s，方向正确，失败返回空串、不再吐假天气。
+  **② 拿到天气的概率（本轮补）**：坐标缓存（城市 → lat/lon/name）+ 分档预算（缓存命中 2.5s / 冷启动 4.0s）+
+  **进程级连接池**。实测改前 **空 2/10、平均 2.31s**，改后 **空 0/12、平均 0.50s、稳态 0.24s**；
+  只放宽预算仍有 1/10 空 —— 主因是每次调用新建 `httpx.AsyncClient`、每次重做 TLS 握手。
+  **③ 失败语义（本轮补）**：服务端返回 `{"status","text"}`，status 分 `ok / no_city / upstream / timeout`；
+  客户端解析后写 `last_status`，`commit` 把它记进 `turn_diagnostics.weather`
+  （以前只有 `ok`/`fail`，分不出"城市不存在"和"网络超时"）。
+  **④ 降级拼接（本轮补）**：`format_weather` 只要求城市和气温，缺湿度/风/当日高低温就少说那一句，
+  不再"任一字段缺失整句消失"。
+  **⑤ teardown（本轮补，彻底版）**：客户端改成 **owner task 独占 session** ——
+  `_serve()` 一个 task 里 enter / call / exit，`stop()` 只是 cancel 这个 task，
+  退出照样发生在它自己身上。守卫 `test_exit_runs_in_the_same_task_that_entered` 直接断言
+  enter/exit 的 task 名相同且为 `weather-mcp-owner`；`test_stop_from_another_task_...` 复现旧 bug 的场景。
+  **验证**：`pytest 484 passed`（天气服务端 22 条 + 客户端 12 条）；真机连续两单都带上
+  "大连市当前天气：晴天，气温-6°C（体感-14°C），湿度52%，北风4级，今日-10~-6°C"，
+  日志里**不再出现** `Attempted to exit cancel scope in a different task`。
 
 - [x] **2026/12/13_22:25:50 · 仓储接口的 5 个零调用方法清掉 + 立"有声明必须有调用方"的守卫**（2026-12-13）——
   **扫描结论**：`interfaces.py` 26 个方法里，生产代码零调用的除了已知 4 个

@@ -60,4 +60,4 @@ def test_env_passes_only_declared_keys():
     spec = server("weather")
     passed = spec.env(source={"OPENWEATHER_API_KEY": "k", "PATH": "/usr/bin"})
 
-    assert passed == {"OPENWEATHER_API_KEY": "k"}, "只透传白名单里的变量"
+    assert passed == {}, "天气服务不需要密钥，白名单为空"

@@ -10,16 +10,20 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
 from bootstrap.seed import seed_hosts
+from config.time_config import time_config
 from db.db_router import close_shared, shared_router
 from services.booking_service import BookingService
 from services.host_service import HostService
 
-NOW = datetime(2026, 12, 12, 10, 0)
+# 相对"明天零点"取基准，不是写死日期：这套用例里有按小时算的（+1h / +48h），
+# 写死日期过几天就全落在过去，`cancel_booking` 按真实时钟判 too_late，测试会自己烂掉。
+# （2026-12-14 就真烂过一次：`created_at/cancelled_at` 那条 TypeError。）
+NOW = (time_config.now_naive() + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
 
 
 def _dsn(tmp_path, name="b.db") -> str:

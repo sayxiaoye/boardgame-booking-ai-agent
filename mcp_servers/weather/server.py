@@ -1,12 +1,13 @@
 """天气 MCP 服务：stdio 暴露 get_current_weather。
 
-独立进程，只依赖环境变量 OPENWEATHER_API_KEY 和 OpenWeatherMap。
+独立进程，不需要 API key。用 Open-Meteo 做地理编码和预报。
 启动：python mcp_servers/weather/server.py（由 adapters/mcp/weather_client.py 拉起）
 """
 
 from __future__ import annotations
 
-import os
+import asyncio
+import json
 
 import httpx
 
@@ -17,50 +18,278 @@ except ModuleNotFoundError:  # mcp 1.x
 
 mcp = MCPServer("weather", version="1.0.0")
 
-_FALLBACK = "今天天气晴朗，温度适宜，适合出行"
-_BASE_URL = "https://api.openweathermap.org/data/2.5/weather"
+# 单次 HTTP 的上限：比实测的冷连接耗时（geocoding 0.9s / forecast 2.2s）留出余量
+_TIMEOUT = 2.5
+# 整次调用的预算，按"要不要先去地理编码"分两档：
+#   命中缓存 → 只剩一次预报请求，2.5s 够用；
+#   冷启动   → geocoding + forecast 串行，冷连接实测就能到 3.2s，
+#              给 2.5s 会出现"上游两次都 200、但结果为空的"约 20% 概率（实测 2/10）。
+_BUDGET_CACHED = 2.5
+_BUDGET_COLD = 4.0
+
+# 城市 → (lat, lon, name)。桌游店只服务一个城市，命中率接近 100%；
+# 上限只为防止有人拿它当通用地理编码器用。
+_GEO_CACHE: dict[str, tuple[float, float, str]] = {}
+_GEO_CACHE_MAX = 32
+
+# 进程级的 HTTP 连接池：每次调用都新建 AsyncClient 就要重做一次 TLS 握手，
+# 实测单次请求 0.9~2.6s；复用连接后是几十毫秒 —— 这比放宽预算有效得多。
+_http_client: "httpx.AsyncClient | None" = None
+_GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
+_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+_CURRENT = (
+    "temperature_2m,apparent_temperature,relative_humidity_2m,"
+    "weather_code,wind_speed_10m,wind_direction_10m"
+)
+
+_WEATHER_TEXT = {
+    0: "晴天",
+    1: "晴间多云",
+    2: "多云",
+    3: "阴天",
+    45: "雾",
+    48: "大雾",
+    51: "小毛毛雨",
+    53: "毛毛雨",
+    55: "大毛毛雨",
+    56: "冻毛毛雨",
+    57: "强冻毛毛雨",
+    61: "小雨",
+    63: "中雨",
+    65: "大雨",
+    66: "冻雨",
+    67: "强冻雨",
+    71: "小雪",
+    73: "中雪",
+    75: "大雪",
+    77: "雪粒",
+    80: "阵雨",
+    81: "强阵雨",
+    82: "大暴雨",
+    85: "小雪阵",
+    86: "大雪阵",
+    95: "雷暴",
+    96: "雷暴+冰雹",
+    99: "强雷暴+冰雹",
+}
+_WIND_DIRS = ("北风", "东北风", "东风", "东南风", "南风", "西南风", "西风", "西北风")
+_WIND_LEVELS = (1, 5, 11, 19, 28, 38, 49, 61, 74, 88, 102, 117, 133)
 
 
-def _city_label(city: str) -> str:
-    raw = (city or "").strip() or "Beijing"
-    if raw.lower() in ("beijing", "北京"):
-        return "北京"
-    return raw
+def weather_text(code: object) -> str:
+    try:
+        key = int(code)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return "未知天气"
+    return _WEATHER_TEXT.get(key, "未知天气")
+
+
+def wind_direction(deg: object) -> str | None:
+    if deg is None:
+        return None
+    try:
+        value = float(deg)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    index = int(round((value % 360) / 45)) % 8
+    return _WIND_DIRS[index]
+
+
+def wind_level(speed_kmh: object) -> int | None:
+    """风速（km/h）转蒲福风级。刚好达到下一档阈值时进位。"""
+    try:
+        speed = float(speed_kmh)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    for index, bound in enumerate(_WIND_LEVELS):
+        if speed < bound:
+            return index
+    return 12
+
+
+def _round_half_up(value: object) -> int | None:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    if number >= 0:
+        return int(number + 0.5)
+    return int(number - 0.5)
+
+
+def format_weather(
+    *,
+    name: str,
+    temp: object,
+    feels: object,
+    humidity: object,
+    code: object,
+    wind_deg: object,
+    wind_speed: object,
+    low: object,
+    high: object,
+) -> str:
+    """拼成一句话。**缺字段就少说一句**，不要因为少了湿度就整句消失。
+
+    必须有的只有城市和气温：连气温都拿不到，这句话就没有信息量了。
+    """
+    city = (name or "").strip()
+    temp_i = _round_half_up(temp)
+    if not city or code is None or temp_i is None:
+        return ""
+    feels_i = _round_half_up(feels)
+    humidity_i = _round_half_up(humidity)
+    low_i = _round_half_up(low)
+    high_i = _round_half_up(high)
+
+    head = f"{city}当前天气：{weather_text(code)}，气温{temp_i}°C"
+    if feels_i is not None:
+        head += f"（体感{feels_i}°C）"
+    parts = [head]
+    if humidity_i is not None:
+        parts.append(f"湿度{humidity_i}%")
+    direction = wind_direction(wind_deg)
+    level = wind_level(wind_speed)
+    if direction is not None and level is not None:
+        parts.append(f"{direction}{level}级")
+    line = "，".join(parts)
+    if low_i is not None and high_i is not None:
+        line += f"，今日{low_i}~{high_i}°C"
+    return line
+
+
+def _query_city(city: str) -> str:
+    """城市由调用方给。天气服务不认识"门店在哪"，那是 `config/store.py` 的事。"""
+    return (city or "").strip()
+
+
+def _http() -> httpx.AsyncClient:
+    """进程级连接池。每次调用新建 client 就要重做一次 TLS 握手（实测 0.9~2.6s）。"""
+    global _http_client
+    if _http_client is None:
+        _http_client = httpx.AsyncClient(timeout=_TIMEOUT)
+    return _http_client
+
+
+async def _reset_http() -> None:
+    """出过错就把连接池丢掉：复用一个已经断开的连接只会一直失败。"""
+    global _http_client
+    client, _http_client = _http_client, None
+    if client is not None:
+        try:
+            await client.aclose()
+        except Exception:
+            pass
+
+
+def cached_place(city: str):
+    """已缓存的城市坐标 (lat, lon, name)，没有则 None。"""
+    return _GEO_CACHE.get(_query_city(city))
+
+
+def _remember(city: str, place: tuple[float, float, str]) -> None:
+    if len(_GEO_CACHE) >= _GEO_CACHE_MAX:
+        _GEO_CACHE.pop(next(iter(_GEO_CACHE)))
+    _GEO_CACHE[city] = place
+
+
+async def _lookup(city: str, client: httpx.AsyncClient, place=None) -> tuple[str, str]:
+    """返回 (status, 句子)。status ∈ ok / no_city / upstream。"""
+    if place is not None:
+        return await _forecast(client, place[0], place[1], place[2])
+
+    geo = await client.get(
+        _GEO_URL,
+        params={"name": _query_city(city), "count": 1, "language": "zh"},
+    )
+    if geo.status_code != 200:
+        return "upstream", ""
+    results = (geo.json() or {}).get("results") or []
+    if not results:
+        return "no_city", ""
+    found = results[0]
+    lat = found.get("latitude")
+    lon = found.get("longitude")
+    name = found.get("name") or ""
+    if lat is None or lon is None:
+        return "no_city", ""
+
+    _remember(city, (float(lat), float(lon), name))
+    return await _forecast(client, lat, lon, name)
+
+
+async def _forecast(client: httpx.AsyncClient, lat, lon, name: str) -> tuple[str, str]:
+    forecast = await client.get(
+        _FORECAST_URL,
+        params={
+            "latitude": lat,
+            "longitude": lon,
+            "current": _CURRENT,
+            "daily": "temperature_2m_max,temperature_2m_min",
+            "temperature_unit": "celsius",
+            "wind_speed_unit": "kmh",
+            "timezone": "auto",
+            "forecast_days": 1,
+        },
+    )
+    if forecast.status_code != 200:
+        return "upstream", ""
+    data = forecast.json() or {}
+    current = data.get("current") or {}
+    daily = data.get("daily") or {}
+    highs = daily.get("temperature_2m_max") or []
+    lows = daily.get("temperature_2m_min") or []
+    # 没有当日高低温不算失败：少说"今日 8~15°C"这一句就够了
+    sentence = format_weather(
+        name=name,
+        temp=current.get("temperature_2m"),
+        feels=current.get("apparent_temperature"),
+        humidity=current.get("relative_humidity_2m"),
+        code=current.get("weather_code"),
+        wind_deg=current.get("wind_direction_10m"),
+        wind_speed=current.get("wind_speed_10m"),
+        low=lows[0] if lows else None,
+        high=highs[0] if highs else None,
+    )
+    return ("ok", sentence) if sentence else ("upstream", "")
+
+
+async def fetch_weather_detail(city: str = "") -> tuple[str, str]:
+    """查天气，返回 (status, 句子)。status ∈ ok / no_city / upstream / timeout。
+
+    为什么要分：以前所有失败都是空串，日志里"城市不存在"和"超时"长得一样，
+    没法判断该改文案还是该查网络。
+    """
+    key = _query_city(city)
+    if not key:
+        return "no_city", ""
+    place = _GEO_CACHE.get(key)
+    budget = _BUDGET_CACHED if place else _BUDGET_COLD
+    try:
+        return await asyncio.wait_for(_lookup(key, _http(), place), budget)
+    except (asyncio.TimeoutError, httpx.TimeoutException):
+        await _reset_http()
+        return "timeout", ""
+    except Exception:
+        await _reset_http()
+        return "upstream", ""
+
+
+async def fetch_weather(city: str = "") -> str:
+    """只取句子（空串表示这次没拿到，原因见 `fetch_weather_detail`）。"""
+    status, text = await fetch_weather_detail(city)
+    return text if status == "ok" else ""
 
 
 @mcp.tool()
-async def get_current_weather(city: str = "Beijing") -> str:
-    """获取指定城市的当前天气信息"""
-    label = _city_label(city)
-    api_key = os.getenv("OPENWEATHER_API_KEY")
-    if not api_key:
-        return f"{label}{_FALLBACK}"
+async def get_current_weather(city: str = "") -> str:
+    """获取指定城市的当前天气信息。
 
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(
-                _BASE_URL,
-                params={
-                    "q": city,
-                    "appid": api_key,
-                    "units": "metric",
-                    "lang": "zh_cn",
-                },
-            )
-            if response.status_code != 200:
-                return f"{label}{_FALLBACK}"
-            data = response.json()
-            temp = data["main"]["temp"]
-            feels_like = data["main"]["feels_like"]
-            description = data["weather"][0]["description"]
-            humidity = data["main"]["humidity"]
-            wind_speed = data.get("wind", {}).get("speed", 0)
-            return (
-                f"{label}当前天气：{description}，气温{temp}°C（体感{feels_like}°C），"
-                f"湿度{humidity}%，风速{wind_speed}m/s"
-            )
-    except Exception:
-        return f"{label}{_FALLBACK}"
+    返回 `{"status": ..., "text": ...}` 的 JSON 字符串：status 区分
+    ok / no_city / upstream / timeout，text 是给人看的那句话（失败时为空）。
+    """
+    status, text = await fetch_weather_detail(city)
+    return json.dumps({"status": status, "text": text}, ensure_ascii=False)
 
 
 if __name__ == "__main__":

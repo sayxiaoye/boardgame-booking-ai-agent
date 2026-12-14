@@ -55,8 +55,10 @@ class ServerSpec:
 WEATHER = ServerSpec(
     name="weather",
     subdir="weather",
-    call_timeout=3.0,
-    env_keys=("OPENWEATHER_API_KEY",),
+    # 必须大于服务端的整次预算（命中缓存 2.5s / 冷启动 4.0s），
+    # 否则客户端先放弃，表现为"约成之后偶尔没有天气"。
+    call_timeout=5.0,
+    env_keys=(),
 )
 
 SERVERS: Dict[str, ServerSpec] = {spec.name: spec for spec in (WEATHER,)}

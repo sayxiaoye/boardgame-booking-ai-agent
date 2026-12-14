@@ -209,8 +209,8 @@ async def main() -> int:
     class _StubWeather:
         """评估不拉 MCP 子进程、不打外网；约成后只拼固定文案。"""
 
-        async def fetch(self, city: str = "Beijing") -> str:
-            return "北京今天天气晴朗，温度适宜，适合出行"
+        async def fetch(self, city: str = "") -> str:
+            return "大连今天天气晴朗，温度适宜，适合出行"
 
     # 用开发库的**副本**跑：评估会落单/取消，直接写开发库就是污染
     work_db = _copy_dev_db()
