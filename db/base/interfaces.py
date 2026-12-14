@@ -146,7 +146,7 @@ class BaseUserBehaviorRepository(ABC):
     
     @abstractmethod
     def record_behavior(self, user_id: str, action_type: str, action_data: Optional[Dict[str, Any]] = None,
-                       host_id: Optional[int] = None, session_id: Optional[str] = None) -> int:
+                       host_id: Optional[int] = None, conversation_id: Optional[str] = None) -> int:
         """记录用户行为"""
         pass
 

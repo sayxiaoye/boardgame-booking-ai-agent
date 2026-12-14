@@ -64,7 +64,7 @@ class UserBehavior(Base):
     action_type = Column(String, nullable=False)  # 'booking', 'consultation', ...
     action_data = Column(JSON, nullable=True)
     host_id = Column(Integer, ForeignKey("hosts.id"), nullable=True)
-    session_id = Column(String, nullable=True)
+    conversation_id = Column(String, nullable=True)  # 这次对话的 id（不是用户键）
     created_at = Column(DateTime, default=datetime.utcnow)
     host = relationship("Host")
 

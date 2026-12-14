@@ -292,7 +292,6 @@ commit（子图）: check ─┬─ ask / summary / write → END
 ├── docs/                            # 设计文档
 │   ├── graph.mmd / graph_commit.mmd  # 主图与提交子图（从代码导出，测试钉住）
 │   ├── judgment-map.md               # 语义判断点盘点（哪些接模型、哪些永不接）
-│   ├── draft-lifecycle.md            # 草稿与 pending 的生命周期
 │   ├── observability.md              # 每轮诊断落库
 │   ├── reply-style.md                # 文案规范
 │   └── postmortem.md                 # 复盘：问题类型、根因、本轮教训

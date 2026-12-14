@@ -37,7 +37,7 @@ class BehaviorRecorder:
             return None
     
     def record_behavior(self, action_type: str, action_data: Dict[str, Any] = None,
-                       host_id: int = None, session_id: str = None, user_id: str = None) -> Optional[int]:
+                       host_id: int = None, conversation_id: str = None, user_id: str = None) -> Optional[int]:
         """
         记录用户行为
         
@@ -45,7 +45,7 @@ class BehaviorRecorder:
             action_type: 行为类型（booking / consultation / cancel 等）
             action_data: 行为相关数据
             host_id: 主持人ID
-            session_id: 会话ID
+            conversation_id: 会话 id
             user_id: 当前登录用户 id
             
         Returns:
@@ -61,7 +61,7 @@ class BehaviorRecorder:
                     action_type=action_type,
                     action_data=action_data,
                     host_id=str(host_id) if host_id else None,
-                    session_id=session_id or "default_session"
+                    conversation_id=conversation_id or "default"
                 )
                 return 1 if success else None
             behavior_id = self.behavior_db.record_behavior(
@@ -69,7 +69,7 @@ class BehaviorRecorder:
                 action_type=action_type,
                 action_data=action_data,
                 host_id=host_id,
-                session_id=session_id
+                conversation_id=conversation_id
             )
             return behavior_id
             
@@ -78,7 +78,7 @@ class BehaviorRecorder:
             return None
     
     def record_booking_behavior(self, booking_data: Dict[str, Any],
-                                  host_id: int = None, session_id: str = None,
+                                  host_id: int = None, conversation_id: str = None,
                                   user_id: str = None) -> Optional[int]:
         """
         记录预约行为的便捷方法
@@ -86,7 +86,7 @@ class BehaviorRecorder:
         Args:
             booking_data: 预约相关数据
             host_id: 主持人ID
-            session_id: 会话ID
+            conversation_id: 会话 id
             
         Returns:
             int: 行为记录ID
@@ -95,18 +95,18 @@ class BehaviorRecorder:
             action_type="booking",
             action_data=booking_data,
             host_id=host_id,
-            session_id=session_id,
+            conversation_id=conversation_id,
             user_id=user_id,
         )
     
     def record_consultation_behavior(self, consultation_data: Dict[str, Any], 
-                                   session_id: str = None, user_id: str = None) -> Optional[int]:
+                                   conversation_id: str = None, user_id: str = None) -> Optional[int]:
         """
         记录咨询行为的便捷方法
         
         Args:
             consultation_data: 咨询相关数据
-            session_id: 会话ID
+            conversation_id: 会话 id
             
         Returns:
             int: 行为记录ID
@@ -114,7 +114,7 @@ class BehaviorRecorder:
         return self.record_behavior(
             action_type='consultation',
             action_data=consultation_data,
-            session_id=session_id,
+            conversation_id=conversation_id,
             user_id=user_id,
         )
     

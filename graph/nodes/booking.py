@@ -134,7 +134,7 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                 if draft != before:
                     out["changed_slots"] = True
                     # 只有真的改了槽才刷新时间戳 —— 否则任何一句闲聊都会延长草稿寿命，
-                    # "过期"永远不会发生（docs/draft-lifecycle.md §10.4）
+                    # "过期"永远不会发生
                     draft["updated_at"] = now_iso()
 
             # 换游戏：系统推荐的人是基于旧游戏的条件挑的，作废；

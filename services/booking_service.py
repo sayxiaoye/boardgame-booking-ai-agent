@@ -31,14 +31,13 @@ class BookingService:
 
     def save_booking(self, host_id, start_time: datetime,
                         end_time: datetime, draft: Dict[str, Any],
-                        session_id: str, user_id: Optional[str] = None) -> bool:
+                        user_id: Optional[str] = None) -> Optional[int]:
         """保存预约：**一个事务**里写 `bookings`（+ 带主持人时占档期）。
 
+        返回**预约 id**（失败返回 `None`）—— 调用方要拿它当指针记进行为流水。
         - 带主持人：`bookings` + `host_schedules(status=busy)`，档期的 `booking_id` 指向预约 id
         - 自助场次：只写 `bookings`（`host_id` / `schedule_id` 为 NULL）——
           预约事实不再只寄存在 `user_behaviors` 里，跨会话也能查到
-
-        `session_id` 目前没进库（见设计稿 `docs/bookings-table.md` §8.5），参数保留是为了不破坏调用点。
         """
         try:
             booking_id = self.booking_repo.create_with_schedule(
@@ -52,10 +51,14 @@ class BookingService:
                 "预约已保存：预约ID=%s, 主持人ID=%s, 时间=%s 到 %s",
                 booking_id, host_id, start_time, end_time,
             )
-            return True
+            return booking_id
         except Exception as exc:
             logger.error("保存预约失败：%s", exc)
-            return False
+            return None
+
+    def list_user_bookings(self, user_id: str) -> List[Dict[str, Any]]:
+        """该用户**有效（booked）**的预约，最旧在前 —— 给模式分析当事实源。"""
+        return self.booking_repo.get_by_user(str(user_id))
 
     def get_upcoming_bookings(self, user_id: str, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
         """该用户未开局、未取消的单（按开局时间升序）。"""

@@ -42,9 +42,8 @@ def test_booking_id_is_the_schedule_row(tmp_path: Path):
         datetime(2026, 12, 20, 15, 0),
         datetime(2026, 12, 20, 17, 0),
         {"game": "卡卡颂", "host_type": "pro_host", "player_count": 4},
-        "s1",
     )
-    assert ok is True
+    assert ok
 
     schedules = svc.get_host_schedules(host["id"], datetime(2026, 12, 20))
     busy = [s for s in schedules if s["status"] == "busy"]
@@ -67,7 +66,7 @@ def test_self_play_writes_no_schedule_but_records_the_booking(tmp_path: Path):
         {"game": "璀璨宝石", "host_type": "self", "player_count": 3},
         "s2",
     )
-    assert ok is True
+    assert ok
 
     # 不占任何主持人档期
     from db.db_router import shared_router
@@ -78,10 +77,12 @@ def test_self_play_writes_no_schedule_but_records_the_booking(tmp_path: Path):
         for h in router.hosts.get_all_hosts()
     )
 
-    # 但行为表里有这一单
+    # 行为表里只有一条**指针**（瘦身后不再抄一份预约事实）
+    bookings = router.bookings.get_by_user("77")
+    assert len(bookings) == 1
     behaviors = UserBehaviorService(url).get_user_behaviors("77", action_type="booking")
     assert len(behaviors) == 1
-    data = behaviors[0]["action_data"]
-    assert data["game"] == "璀璨宝石"
-    assert data["duration"] == 120
+    assert behaviors[0]["action_data"] == {"booking_id": bookings[0]["id"]}
+    assert behaviors[0]["host_id"] is None, "行为行不再抄 host_id（bookings 里有）"
+    assert behaviors[0]["conversation_id"] == "s2"
     close_shared()

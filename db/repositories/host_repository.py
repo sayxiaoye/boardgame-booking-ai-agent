@@ -79,10 +79,13 @@ class HostRepository(BaseHostRepository, BaseScheduleRepository):
         with self.session_manager.session_scope() as session:
             start = datetime(date.year, date.month, date.day)
             end = start + timedelta(days=1)
+            # 与 [当天 00:00, 次日 00:00) **有交集**就算这一天：
+            # 22:00–24:00 的档期 end_time 正好是次日零点，用 `end_time < 次日零点`
+            # 会把它漏掉（晚上跑测试必然踩到）；跨零点的档期两边都该出现。
             schedules = session.query(HostSchedule).filter(
                 HostSchedule.host_id == host_id,
-                HostSchedule.start_time >= start,
-                HostSchedule.end_time < end,
+                HostSchedule.start_time < end,
+                HostSchedule.end_time > start,
             ).all()
             return [self._schedule_to_dict(schedule) for schedule in schedules]
 

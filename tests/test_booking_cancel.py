@@ -1,4 +1,4 @@
-"""预约事实表 + 真正的取消（`docs/bookings-table.md`）。
+"""预约事实表 + 真正的取消。
 
 要守住的三条：
 
@@ -47,10 +47,9 @@ def _book(service, host_id, start_hours_ahead=48, user_id="u1", game="血染钟�
         start,
         start + timedelta(hours=2),
         {"game": game, "player_count": 6, "host_type": "pro_host", "host_name": "陈屿"},
-        "s1",
         user_id=user_id,
     )
-    assert ok is True
+    assert ok, "落单成功应返回预约 id"
     return start
 
 
@@ -90,9 +89,9 @@ def test_failed_schedule_insert_leaves_no_booking(env, monkeypatch):
     monkeypatch.setattr(repo_mod, "HostSchedule", Boom)
     ok = env["service"].save_booking(
         env["host"]["id"], NOW + timedelta(days=3), NOW + timedelta(days=3, hours=2),
-        {"game": "血染钟楼", "player_count": 6, "host_type": "pro_host"}, "s1", user_id="u1",
+        {"game": "血染钟楼", "player_count": 6, "host_type": "pro_host"}, user_id="u1",
     )
-    assert ok is False
+    assert ok is None
     assert env["router"].bookings.get_by_user("u1") == []
 
 

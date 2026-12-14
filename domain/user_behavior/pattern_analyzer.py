@@ -16,8 +16,9 @@ import logging
 class PatternAnalyzer:
     """简化版用户行为分析器"""
     
-    def __init__(self, behavior_service = None):
+    def __init__(self, behavior_service = None, booking_service = None):
         self.behavior_service = behavior_service
+        self.booking_service = booking_service
         self.logger = logging.getLogger(__name__)
     
     @property
@@ -31,40 +32,32 @@ class PatternAnalyzer:
             return None
     
     def analyze_user_preferences(self, user_id: str = "default_user") -> Optional[Dict[str, Any]]:
-        """分析用户偏好：最常预约的主持人、常用游戏、常用时长"""
+        """分析用户偏好：最常预约的主持人、常用游戏、常用时长。
+
+        **数据源是 `bookings`（唯一事实源）**，不是 `user_behaviors.action_data` ——
+        行为流水里只存 `{"booking_id": ...}` 指针。已取消的单不算（服务默认过滤）。
+        """
         try:
-            # 获取用户所有预约历史
-            if self.behavior_service:
-                bookings = self.behavior_service.get_user_behaviors(
-                    user_id=user_id,
-                    action_type="booking",
-                )
-            else:
-                # 向后兼容
-                bookings = self.behavior_db.get_user_behaviors(
-                    user_id=user_id,
-                    action_type="booking",
-                )
-            
+            if self.booking_service is None:
+                return None
+            bookings = self.booking_service.list_user_bookings(user_id)
             if not bookings:
                 return None
-            
+
             host_counts = {}
             game_counts = {}
             duration_counts = {}
 
             for row in bookings:
-                data = row.get("action_data") or {}
-
                 host_id = row.get("host_id")
                 if host_id:
                     host_counts[host_id] = host_counts.get(host_id, 0) + 1
 
-                game = data.get("game") or data.get("project")
+                game = row.get("game")
                 if game:
                     game_counts[game] = game_counts.get(game, 0) + 1
 
-                duration = data.get("duration")
+                duration = row.get("duration_minutes")
                 if duration:
                     duration_counts[duration] = duration_counts.get(duration, 0) + 1
 
@@ -72,12 +65,14 @@ class PatternAnalyzer:
             favorite_game = max(game_counts, key=game_counts.get) if game_counts else None
             favorite_duration = max(duration_counts, key=duration_counts.get) if duration_counts else None
 
+            last_start = max(row["start_time"] for row in bookings if row.get("start_time"))
+
             return {
                 "favorite_host_id": favorite_host,
                 "favorite_service": favorite_game,
                 'favorite_duration': favorite_duration,
                 'total_bookings': len(bookings),
-                'last_booking_date': bookings[0]['created_at'] if bookings else None
+                'last_booking_date': last_start,
             }
             
         except Exception as e:

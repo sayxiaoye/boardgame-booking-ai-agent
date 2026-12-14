@@ -28,7 +28,7 @@ class UserBehaviorService:
         self.user_behavior_repo = self.db_router.user_behavior
 
     def record_behavior(self, user_id: str, action_type: str, action_data: Dict[str, Any] = None,
-                       host_id: str = None, session_id: str = "default_session") -> bool:
+                       host_id: str = None, conversation_id: str = "default") -> bool:
         """记录用户行为"""
         try:
             behavior_id = self.user_behavior_repo.record_behavior(
@@ -36,7 +36,7 @@ class UserBehaviorService:
                 action_type=action_type,
                 action_data=action_data,
                 host_id=host_id,
-                session_id=session_id
+                conversation_id=conversation_id
             )
 
             if behavior_id:

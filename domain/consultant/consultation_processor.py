@@ -40,7 +40,7 @@ class ConsultationProcessor:
         # 最近一次检索的元信息，给上层做观测用（不参与回答逻辑）
         self.last_meta: Dict[str, Any] = {}
     
-    async def process_consultation(self, user_input: str, session_id: str = "default_session") -> str:
+    async def process_consultation(self, user_input: str, conversation_id: str = "default") -> str:
         """处理标准咨询。
 
         每一次真实发生的咨询都要记一条行为（`action_type="consultation"`）——
@@ -59,7 +59,7 @@ class ConsultationProcessor:
         except KnowledgeUnavailable as exc:
             logger.warning("知识库不可用：%s", exc)
             self.last_meta = {"error": str(exc)}
-            await self._record_consultation_behavior(user_input, [], session_id)
+            await self._record_consultation_behavior(user_input, [], conversation_id)
             return UNAVAILABLE_ANSWER
         self.last_meta = {
             "kb_docs": len(knowledge_docs),
@@ -71,16 +71,16 @@ class ConsultationProcessor:
 
         # 2. 一条都没过阈值就别调模型 —— 没有依据的回答只会是编的
         if not knowledge_docs:
-            await self._record_consultation_behavior(user_input, [], session_id)
+            await self._record_consultation_behavior(user_input, [], conversation_id)
             return EMPTY_ANSWER
 
         # 3. 生成响应
         response = await self.response_generator.generate_response(user_input, knowledge_docs)
 
-        await self._record_consultation_behavior(user_input, knowledge_docs, session_id)
+        await self._record_consultation_behavior(user_input, knowledge_docs, conversation_id)
         return response
     
-    async def _record_consultation_behavior(self, user_input: str, knowledge_docs: list, session_id: str):
+    async def _record_consultation_behavior(self, user_input: str, knowledge_docs: list, conversation_id: str):
         """记录咨询行为"""
         if not self.user_id:
             return
@@ -99,7 +99,7 @@ class ConsultationProcessor:
             behavior.record_behavior(
                 action_type='consultation',
                 action_data=action_data,
-                session_id=session_id,
+                conversation_id=conversation_id,
                 user_id=self.user_id,
             )
             

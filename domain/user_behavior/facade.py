@@ -42,7 +42,7 @@ class UserBehaviorFacade:
         # 服务实例由 provider 统一持有（进程级、共用 router）；
         # 以前这里还有一个 `except ImportError` 分支去直连 DatabaseRouter —— 永远走不到，已删。
         self.behavior_service = provider.user_behavior()
-        self.pattern_analyzer = PatternAnalyzer(self.behavior_service)
+        self.pattern_analyzer = PatternAnalyzer(self.behavior_service, provider.booking())
         self.behavior_recorder = BehaviorRecorder(self.behavior_service)
         self.preference_manager = PreferenceManager(self.behavior_service)
     
@@ -59,7 +59,7 @@ class UserBehaviorFacade:
         return create_chat_model(temperature=0.7)
     
     def record_behavior(self, action_type: str, action_data: Dict[str, Any],
-                       host_id: str = None, session_id: str = "default_session",
+                       host_id: str = None, conversation_id: str = "default",
                        user_id: str = None) -> bool:
         """记录当前登录用户的行为。没有用户身份时不写入。"""
         if not user_id:
@@ -71,7 +71,7 @@ class UserBehaviorFacade:
                 action_type=action_type,
                 action_data=action_data,
                 host_id=host_id,
-                session_id=session_id
+                conversation_id=conversation_id
             )
         except Exception as e:
             self.logger.error(f"记录用户行为失败: {str(e)}")
@@ -80,7 +80,7 @@ class UserBehaviorFacade:
                     action_type=action_type,
                     action_data=action_data,
                     host_id=host_id,
-                    session_id=session_id,
+                    conversation_id=conversation_id,
                     user_id=str(user_id),
                 ))
             except Exception as fallback_error:

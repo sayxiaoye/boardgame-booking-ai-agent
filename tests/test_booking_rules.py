@@ -141,9 +141,9 @@ def test_self_play_save_does_not_occupy_host(tmp_path):
         datetime(2026, 11, 24, 15, 0),
         datetime(2026, 11, 24, 15, 45),
         draft,
-        "session",
+        "conv-rules",
     )
-    assert ok is True
+    assert ok
     schedules = HostService(db_url).get_host_schedules(
         HostService(db_url).get_host_by_name("陈屿")["id"],
         datetime(2026, 11, 24),

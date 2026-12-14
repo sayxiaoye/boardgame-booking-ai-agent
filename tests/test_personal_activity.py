@@ -85,7 +85,7 @@ def test_consultation_record_uses_current_user(monkeypatch):
     asyncio.run(processor._record_consultation_behavior("怎么玩", [], "session-42"))
     assert captured["user_id"] == "42"
     assert captured["action_type"] == "consultation"
-    assert captured["session_id"] == "session-42"
+    assert captured["conversation_id"] == "session-42"
 
 
 def test_every_consultation_is_recorded_even_without_a_hit(monkeypatch):
@@ -108,7 +108,7 @@ def test_every_consultation_is_recorded_even_without_a_hit(monkeypatch):
 
     assert len(captured) == 1, "一次咨询应该正好记一条"
     assert captured[0]["action_type"] == "consultation"
-    assert captured[0]["session_id"] == "session-9"
+    assert captured[0]["conversation_id"] == "session-9"
     assert captured[0]["action_data"]["question"] == "火星上有矿吗"
     assert captured[0]["action_data"]["knowledge_docs_used"] == 0
 
@@ -164,7 +164,7 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
                         datetime(2026, 11, 24, 13, 0),
                         datetime(2026, 11, 24, 14, 30),
                         {"game": game, "host_type": "pro_host", "player_count": 4},
-                        f"session-{self.user_id}",
+                        f"conv-{self.user_id}",
                     )
                 yield {"replies": ["ok"]}
 

@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **0 项** · 已完成 **86 项** · 最后刷新 2026-12-14
+**状态**：未完成 **0 项** · 已完成 **87 项** · 最后刷新 2026-12-14
 
 ---
 
@@ -51,6 +51,41 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/14_22:15:26 · `user_behaviors` 瘦身 + 列名对齐**（2026-12-14）——
+  **列名对齐**：`user_behaviors.session_id` → **`conversation_id`**（值本来存的就是会话 id）。
+  改齐了：模型列名、`record_behavior` 的形参（仓储/服务/`BehaviorRecorder`/`Facade`/`BookingDatabase.save_booking`/
+  `ConsultationProcessor.process_consultation`）、`_behavior_to_dict` 输出键；开发库已执行
+  `ALTER TABLE user_behaviors RENAME COLUMN session_id TO conversation_id`（17 行数据保留）。
+  **瘦身**：`bookings` 是预约事实的唯一来源，行为流水**只存指针** `{"booking_id": <id>}` ——
+  不再抄 game/player_count/host_id/host_name/start_time/end_time/duration/preference；
+  行上的 `host_id` 列也不写了（NULL）。连带删掉只为旧 `action_data` 存在的 `_booked_host_name()`。
+  跟着改的两个消费方：
+  ① `PreferenceManager.update_preferences_from_booking(user_id, draft, *, start_time, duration, host_id)`
+     —— 直接吃这一单的 draft/时间，不读 `action_data`（`update_time_preference` 现收 datetime 或 ISO 串）。
+  ② `PatternAnalyzer(behavior_service, booking_service)` —— `analyze_user_preferences` 改读
+     `BookingService.list_user_bookings(user_id)`（新增，走 `bookings.get_by_user`，**已取消的不算**），
+     `last_booking_date` 取最大 `start_time`；`Facade` 里注入 `provider.booking()`。
+  **死参数顺手删**：`BookingService.save_booking(..., session_id, ...)` 从来没进库，删掉；
+  改为**返回预约 id**（失败 `None`）—— 行为行要拿它当指针。
+  **顺带修的真 bug**：`HostRepository.get_host_schedules` 的"当天"边界用 `end_time < 次日零点`，
+  22:00–24:00 的档期（`end_time` 正好是次日 00:00）会被漏掉，晚上跑测试必红；改成
+  「与当天有交集」`start_time < 次日零点 且 end_time > 当天零点`。
+  回归用例：`tests/test_host_schedule_boundary.py`（4 条，时间全写死、与跑测试的钟点无关：
+  22:00–24:00 属当天 / 23:00–01:00 两天都出现 / 00:00–02:00 只属次日 / 24:00 结束不漏进次日；
+  反证：把条件换回旧版 → 3 条立刻红）。
+  **验证**：`pytest` **512 passed**（新增 `tests/test_user_behavior_slim.py` 5 条：列名是
+  conversation_id / 生产代码不许再出现 `session_id`（注释不算）/ 行为行只有指针且 host_id 为 None /
+  偏好仍从 draft 回填 / 取消的单不计入分析；`test_user_behavior.py` 的历史改由 `BookingDatabase`
+  落真实预约来造；`test_booking_write` 断言 `action_data == {"booking_id": id}` 且 `conversation_id == "s2"`）。
+  **真机**：注册 z1 → 「预约卡卡颂，4个人，12月20号下午2点，自助」→「确认」→
+  `bookings` 一行(6, 卡卡颂, 4人, booked, 45) / `user_behaviors` 一行 `{"booking_id": 6}`, host_id NULL,
+  conversation_id `live-conv-1` / `user_preferences` 仍是 time 下午 · duration 45 · game 卡卡颂 · host_type self_play；
+  天气提醒照常（12/20 14:00 体感 -4°C，无建议句）；`GET /api/user-behavior/analysis` 200。
+  **另**：删了 `docs/bookings-table.md`、`docs/draft-lifecycle.md`，并清掉代码/README 里对它们的 4 处悬空引用；
+  根目录 `uvicorn.err.log` / `uvicorn.log` 已删。
+  **遗留**：`user_behaviors.host_id` 这一列现在已经没人写也没人读（只留在表结构里），
+  要删列得再走一次迁移（SQLite `DROP COLUMN`），这次没动。
 
 - [x] **2026/12/14_21:43:04 · 天气提醒加一句出门建议**（2026-12-14）——
   **拍板的四条**：放服务端（和 WMO 码表/风级表同层）；**只给一句**（优先级取最高）；

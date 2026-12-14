@@ -27,24 +27,33 @@ class PreferenceManager:
             return self.behavior_service.user_behavior_repo
         return None
 
-    def update_preferences_from_booking(self, user_id: str, action_data: Dict[str, Any], host_id: int = None):
-        """从预约数据中更新当前用户的主持人、游戏、主持类型和时间偏好。"""
+    def update_preferences_from_booking(
+        self,
+        user_id: str,
+        draft: Dict[str, Any],
+        *,
+        start_time: datetime = None,
+        duration: int = None,
+        host_id: int = None,
+    ):
+        """用**这一单的 draft / 时间**更新偏好。不读行为行的 `action_data`（那里只有 booking_id）。"""
         try:
+            draft = draft or {}
             if host_id:
                 self.update_host_preference(user_id, host_id)
 
-            if action_data.get("start_time"):
-                self.update_time_preference(user_id, action_data["start_time"])
+            if start_time:
+                self.update_time_preference(user_id, start_time)
 
-            if action_data.get("duration"):
-                self.update_duration_preference(user_id, action_data["duration"])
+            if duration:
+                self.update_duration_preference(user_id, duration)
 
-            game = action_data.get("game") or action_data.get("project")
+            game = draft.get("game") or draft.get("project")
             if game:
                 self.update_game_preference(user_id, game)
 
-            if action_data.get("host_type"):
-                self.update_host_type_preference(user_id, action_data["host_type"])
+            if draft.get("host_type"):
+                self.update_host_type_preference(user_id, draft["host_type"])
         except Exception as e:
             self.logger.error(f"更新用户偏好失败: {str(e)}")
 
@@ -55,10 +64,14 @@ class PreferenceManager:
         except Exception as e:
             self.logger.error(f"更新主持人偏好失败: {str(e)}")
 
-    def update_time_preference(self, user_id: str, start_time: str):
+    def update_time_preference(self, user_id: str, start_time):
+        """`start_time` 可以是 datetime，也可以是 ISO 字符串。"""
         try:
-            start_datetime = datetime.fromisoformat(start_time.replace("Z", "+00:00"))
-            hour = start_datetime.hour
+            if isinstance(start_time, datetime):
+                hour = start_time.hour
+            else:
+                start_datetime = datetime.fromisoformat(str(start_time).replace("Z", "+00:00"))
+                hour = start_datetime.hour
 
             if 6 <= hour < 12:
                 time_period = "上午"

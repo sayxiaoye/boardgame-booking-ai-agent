@@ -26,7 +26,7 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
         self.session_manager = session_manager
 
     def record_behavior(self, user_id: str, action_type: str, action_data: Optional[Dict[str, Any]] = None, 
-                       host_id: Optional[int] = None, session_id: Optional[str] = None) -> int:
+                       host_id: Optional[int] = None, conversation_id: Optional[str] = None) -> int:
         """
         记录用户行为
         
@@ -35,7 +35,7 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             action_type: 行为类型
             action_data: 行为数据
             host_id: 主持人ID
-            session_id: 会话ID
+            conversation_id: 会话 id（一次对话一个）
             
         Returns:
             新创建的行为记录ID
@@ -46,7 +46,7 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
                 action_type=action_type,
                 action_data=action_data,
                 host_id=self._coerce_host_id(host_id),
-                session_id=session_id
+                conversation_id=conversation_id
             )
             session.add(behavior)
             session.flush()
@@ -303,7 +303,7 @@ class UserBehaviorRepository(BaseUserBehaviorRepository):
             'action_data': behavior.action_data,
             'host_id': behavior.host_id,
             'host_name': behavior.host.name if behavior.host else None,
-            'session_id': behavior.session_id,
+            'conversation_id': behavior.conversation_id,
             'created_at': behavior.created_at
         }
 

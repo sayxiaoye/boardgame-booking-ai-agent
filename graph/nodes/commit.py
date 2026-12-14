@@ -206,7 +206,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
 
         self_play = not requires_host(draft)
         host_id = None if self_play else draft.get("host_id")
-        # 记行为那一列叫 `session_id`，但语义是"这次对话" —— 存 conversation_id
+
         conversation_id = state.get("conversation_id") or "default"
         try:
             ok = database.save_booking(host_id, start, end, draft, conversation_id)

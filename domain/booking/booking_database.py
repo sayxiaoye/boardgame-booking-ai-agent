@@ -39,16 +39,18 @@ class BookingDatabase:
     
     def save_booking(self, host_id, start_time: datetime,
                         end_time: datetime, draft: Dict[str, Any],
-                        session_id: str) -> bool:
-        """保存预约信息到数据库"""
+                        conversation_id: str) -> bool:
+        """保存预约信息到数据库（返回是否成功；要 id 用 `booking_id`）"""
         try:
-            success = self.booking_service.save_booking(
-                host_id, start_time, end_time, draft, session_id,
+            booking_id = self.booking_service.save_booking(
+                host_id, start_time, end_time, draft,
                 user_id=self.user_id,
             )
-            if success:
-                self._record_user_behavior(start_time, end_time, host_id, draft, session_id)
-            return success
+            if booking_id is not None:
+                self._record_user_behavior(
+                    start_time, end_time, host_id, draft, conversation_id, booking_id,
+                )
+            return booking_id is not None
         except Exception as exc:
             print(f"保存预约信息到数据库失败：{exc}")
             return False
@@ -76,47 +78,35 @@ class BookingDatabase:
                     "candidates": [], "not_found": [], "error": str(exc)}
 
     def _record_user_behavior(self, start_time: datetime, end_time: datetime,
-                            host_id, draft: Dict[str, Any],
-                            session_id: str):
-        """记录用户预约行为"""
+                            host_id, draft: Dict[str, Any], conversation_id: str,
+                            booking_id: int):
+        """记一条行为流水 —— **只存指针 `{"booking_id": id}`**。
+
+        预约的事实（游戏/人数/主持人/时间/状态）只在 `bookings` 表里存一份，
+        这里不再抄一遍：抄一遍就会出现"行为行说 15:00、预约行说 16:00"的两份真相。
+        偏好（`PreferenceManager`）和模式分析（`PatternAnalyzer`）也不读 `action_data` 了 ——
+        前者直接用这一单的 draft/时间，后者改读 `bookings`。
+        """
         if not self.user_id:
             print("未绑定登录用户，跳过行为记录")
             return
         try:
             stored_host_id = None if host_id in (None, "", "None") else int(host_id)
-            action_data = {
-                "start_time": time_config.format_datetime(start_time, "%Y-%m-%d %H:%M:%S"),
-                "end_time": time_config.format_datetime(end_time, "%Y-%m-%d %H:%M:%S"),
-                "duration": int((end_time - start_time).total_seconds() / 60),
-                "game": draft.get("game"),
-                "host_type": draft.get("host_type"),
-                "player_count": draft.get("player_count"),
-                "preference": draft.get("preference", ""),
-                "host_id": stored_host_id,
-                "host_name": self._booked_host_name(stored_host_id, draft),
-            }
             self.user_behavior_service.record_behavior(
                 user_id=self.user_id,
                 action_type="booking",
-                action_data=action_data,
+                action_data={"booking_id": booking_id},
                 host_id=stored_host_id,
-                session_id=session_id,
+                conversation_id=conversation_id,
             )
             from domain.user_behavior.preference_manager import PreferenceManager
             PreferenceManager(self.user_behavior_service).update_preferences_from_booking(
-                self.user_id, action_data, stored_host_id
+                self.user_id,
+                draft or {},
+                start_time=start_time,
+                duration=int((end_time - start_time).total_seconds() / 60),
+                host_id=stored_host_id,
             )
-            
+
         except Exception as behavior_error:
             print(f"记录用户行为失败（但预约仍然成功）：{behavior_error}")
-
-    def _booked_host_name(self, host_id, draft: Dict[str, Any]):
-        """记录实际订到的主持人，而不是用户随口说的称呼。"""
-        if host_id not in (None, "", "None"):
-            host = self.booking_service.get_host_by_id(int(host_id))
-            if host and host.get("name"):
-                return host.get("name")
-        name = draft.get("host_name")
-        if name in (None, "", "未知", "无"):
-            return None
-        return name

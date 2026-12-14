@@ -39,7 +39,7 @@ class Facts:
 
 
 class Consultant:
-    async def process_consultation(self, text: str, session_id: str = "default_session") -> str:
+    async def process_consultation(self, text: str, conversation_id: str = "default") -> str:
         return f"{REPLY_CONSULT}场地费 50 元 / 小时，自助场不额外收主持费。"
 
 
@@ -47,7 +47,7 @@ class FakeDB:
     def __init__(self):
         self.rows = []
 
-    def save_booking(self, host_id, start, end, history, session_id):
+    def save_booking(self, host_id, start, end, history, conversation_id=None):
         self.rows.append({"host_id": host_id, "start": str(start), "end": str(end), **history})
         return True
 
