@@ -38,15 +38,16 @@
 ## MCP 接入（天气）
 
 关键代码：
-- `adapters/mcp/weather_client.py`: stdio MCP 客户端；session 在 lifespan 建，单次调用超时，失败返回空串。
-- `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_current_weather`，返回文本 content。
-- `config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有这一份。
-- `graph/nodes/commit.py`（`commit_write`）：落单成功后追加天气行；失败不影响预约结果。
+- `adapters/mcp/weather_client.py`: stdio MCP 客户端；**owner task**（`weather-mcp-owner`）独占 session 的 enter/call/exit，`stop()` 只 cancel 该 task，避免跨任务关闭。
+- `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_current_weather`；Open-Meteo，返回 `{"status","text"}` JSON。
+- `config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有一份。客户端 5s > 服务端冷启动预算 4s。
+- `config/store.py`: 门店城市唯一来源；`commit` 显式 `fetch(CITY)`，天气服务本身没有默认城市。
+- `graph/nodes/commit.py`（`commit_write`）：落单成功后追加天气行；失败不影响预约结果，原因记进 `diag.weather`。
 
 面试答题要点：
 - 只有一个 server、一个 tool，接入点是"落单成功后的附加文案"，不是模型的自主工具调用（没有 ToolNode 循环）。
 - 不要说成"多 MCP 服务编排"；也不要说"RAG 已走 MCP"——知识检索仍是应用内 FAISS。
-- 已知取舍：客户端 3s 超时 < 服务端 10s 出站超时，上游不可达时会安静跳过天气（记录在 `docs/todo.md` #33）。
+- 失败语义：`ok / no_city / upstream / timeout / error`；查不到就不追加天气，不再吐假晴天。
 
 ## 预约流程
 

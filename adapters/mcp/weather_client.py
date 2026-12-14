@@ -195,8 +195,12 @@ class WeatherMcpClient:
         await self._requests.put((future, name, arguments))
         return await future
 
-    async def fetch(self, city: str = "Beijing") -> str:
-        """约成后取天气；失败返回空串，原因写进 `last_status`，不阻断预约成功文案。"""
+    async def fetch(self, city: str = "") -> str:
+        """约成后取天气；失败返回空串，原因写进 `last_status`，不阻断预约成功文案。
+
+        城市由调用方传入（门店在 `config.store.CITY`）。默认空串：不猜城市，
+        让服务端回 `no_city`，避免悄悄查到北京或其它默认地点。
+        """
         try:
             result = await asyncio.wait_for(
                 self._call("get_current_weather", {"city": city}),
@@ -226,5 +230,5 @@ class WeatherMcpClient:
         return sentence
 
     # 兼容旧测试替身 / 未改完的调用点
-    async def _arun(self, city: str = "Beijing") -> str:
+    async def _arun(self, city: str = "") -> str:
         return await self.fetch(city)

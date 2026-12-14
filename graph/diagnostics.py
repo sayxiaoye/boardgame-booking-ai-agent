@@ -42,7 +42,7 @@ create table if not exists turn_diagnostics (
     top_score   real,
     missing     text,
     reply_len   integer,
-    weather     text           -- 约成后天气：ok / fail / skip
+    weather     text           -- 约成后天气：ok / no_city / upstream / timeout / error / skip；旧数据可能还有 fail
 )
 """
 

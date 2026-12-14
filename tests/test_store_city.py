@@ -55,3 +55,11 @@ def test_the_weather_server_has_no_default_city():
         assert "city" in signature
         assert "=" in signature, "签名里要带默认值（空串）"
         assert '""' in signature, f"默认值应是空串而不是城市名：{signature}"
+
+
+def test_the_weather_client_has_no_default_city():
+    """客户端也不猜城市：漏传时服务端回 no_city，不要悄悄查北京。"""
+    source = (ROOT / "adapters" / "mcp" / "weather_client.py").read_text(encoding="utf-8")
+    for signature in re.findall(r"async def (?:fetch|_arun)\(([^)]*)\)", source):
+        assert "city" in signature
+        assert 'city: str = ""' in signature, f"默认值应是空串：{signature}"

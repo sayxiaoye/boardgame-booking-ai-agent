@@ -155,8 +155,8 @@
 - RAG：`services/knowledge_service.py`、`domain/consultant/`、`graph/nodes/consult.py`
 
 **技术要点**：
-- 天气走本机 stdio MCP：客户端管 session 生命周期与调用超时，失败返回空串，落单文案照常输出。
-- 服务端与客户端分离，启动方式集中在 `config/mcp_servers.py`（脚本、超时、env 白名单），路径只有一份。
+- 天气走本机 stdio MCP：客户端用 owner task 管 session，失败返回空串并区分 `no_city` / `upstream` / `timeout`，落单文案照常输出。
+- 服务端与客户端分离，启动方式集中在 `config/mcp_servers.py`；门店城市在 `config/store.py`，天气服务不猜默认城市。
 - 知识检索仍是应用内 FAISS，未拆成独立 MCP 服务 —— 两者别混成"RAG over MCP"。
 
 **简历话术方向**：
