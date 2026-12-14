@@ -263,6 +263,17 @@
             border-left: 4px solid #3498db;
         }
 
+        /* 天气附言：单独一只气泡，视觉上比成功文案次要 */
+        .bot-weather {
+            color: #2c3e50;
+            background: linear-gradient(135deg, #eaf2f8 0%, #f6fafd 100%);
+            padding: 8px 12px;
+            border-radius: 10px;
+            margin: 5px 0;
+            font-size: 14px;
+            border-left: 3px solid #8ab6d6;
+        }
+
         /* 发言人标签：从 [REPLY][谁] 里取出来单独显示 */
         .bot-speaker {
             display: inline-block;
@@ -513,6 +524,10 @@
     const clearBtn = document.getElementById('clear-btn');
     const typingIndicator = document.getElementById('typing-indicator');
     let lastBotBubble = null;
+    // 天气是独立的一条 [REPLY][天气助手]：渲染时另起一只气泡，
+    // 所以要有自己的句柄（一次回复里只建一只，后续增量都写它）。
+    let lastWeatherBubble = null;
+    const WEATHER_SPEAKER = '天气助手';
 
     function addMessage(text, sender) {
         const msgDiv = document.createElement('div');
@@ -543,6 +558,7 @@
         });
         
         if (sender === 'bot') lastBotBubble = bubble;
+        return bubble;
     }
 
     function showTypingIndicator() {
@@ -564,6 +580,7 @@
             // 用正则分割 [THOUGHT]、[REPLY] 标签及其内容（后端不发 [STATE]，别再加回来）
             const pattern = /(\[THOUGHT[^\]]*\][\s\S]*?)(?=\[THOUGHT|\[REPLY|$)|(\[REPLY[^\]]*\][\s\S]*?)(?=\[THOUGHT|\[REPLY|$)/g;
             let result = [];
+            let weatherParts = [];
             let match;
             while ((match = pattern.exec(text)) !== null) {
                 if (match[1]) {
@@ -583,7 +600,10 @@
                     // 判断顺序有讲究：「没有相关资料」是正常告知，不该套错误样式
                     const NO_SOURCE = ['没有相关资料', '暂时没有相关'];
                     let styledReply = replyText;
-                    if (rawReply.includes('预约成功') || rawReply.includes('已为您预约')) {
+                    if (speaker === WEATHER_SPEAKER) {
+                        // 天气是附言：单独一只气泡，样式也从成功/询问里区分开
+                        styledReply = `<div class="bot-weather">${replyText}</div>`;
+                    } else if (rawReply.includes('预约成功') || rawReply.includes('已为您预约')) {
                         // 成功消息
                         styledReply = `<div class="bot-success">✅ ${replyText}</div>`;
                     } else if (NO_SOURCE.some(word => rawReply.includes(word))) {
@@ -603,16 +623,35 @@
                     const speakerHtml = speaker
                         ? `<div class="bot-speaker">${speaker}</div>`
                         : '';
-                    result.push(speakerHtml + styledReply);
+                    if (speaker === WEATHER_SPEAKER) {
+                        weatherParts.push(speakerHtml + styledReply);
+                    } else {
+                        result.push(speakerHtml + styledReply);
+                    }
                 }
             }
 
             // 兜底：一段标签都没有（后端漏标）时也要把原文显示出来，
             // 否则就是一个永远空着的白气泡，看起来像卡死。
-            if (result.length === 0 && text.trim()) {
+            if (result.length === 0 && weatherParts.length === 0 && text.trim()) {
                 result.push(`<div class="bot-reply">${md(text.trim())}</div>`);
             }
             lastBotBubble.innerHTML = result.join('');
+
+            // 天气另起一只气泡：本次回复只建一次，之后每次增量都更新它。
+            // 若这条回复只有天气（理论上不会），就不建第二只，免得留下空气泡。
+            if (weatherParts.length) {
+                if (result.length === 0) {
+                    lastBotBubble.innerHTML = weatherParts.join('');
+                } else {
+                    if (!lastWeatherBubble) {
+                        const holder = lastBotBubble;
+                        lastWeatherBubble = addMessage('', 'bot');
+                        lastBotBubble = holder;   // 后续增量仍写第一只
+                    }
+                    lastWeatherBubble.innerHTML = weatherParts.join('');
+                }
+            }
             
             // 内容更新后自动滚动
             requestAnimationFrame(() => {
@@ -641,6 +680,7 @@
         showTypingIndicator();
         
         // 添加空的机器人消息
+        lastWeatherBubble = null;
         addMessage('', 'bot');
         lastBotBubble = chatBox.querySelector('.message.bot:last-child .bubble');
         
@@ -737,6 +777,7 @@
         
         // 重新设置lastBotBubble为null
         lastBotBubble = null;
+        lastWeatherBubble = null;
         
         // 聚焦输入框
         userInput.focus();

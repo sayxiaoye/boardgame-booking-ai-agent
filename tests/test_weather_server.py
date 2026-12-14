@@ -8,11 +8,13 @@ import json
 import pytest
 
 import mcp_servers.weather.server as server
+
+server_mod_parse = server.parse_slot
 from mcp_servers.weather.server import (
     fetch_weather,
     fetch_weather_detail,
     format_weather,
-    get_current_weather,
+    get_weather,
     weather_text,
     wind_direction,
     wind_level,
@@ -243,17 +245,80 @@ def test_cold_call_gets_a_wider_budget_than_a_cached_one(monkeypatch):
 
 def test_tool_returns_status_and_text_as_json(monkeypatch):
     _install(monkeypatch, _Client([_geo(), _forecast()]))
-    payload = json.loads(asyncio.run(get_current_weather("北京")))
+    payload = json.loads(asyncio.run(get_weather("北京")))
     assert payload == {"status": "ok", "text": _SENTENCE}
 
 
 def test_tool_reports_no_city(monkeypatch):
     _install(monkeypatch, _Client([_Response(200, {"results": []})]))
-    payload = json.loads(asyncio.run(get_current_weather("火星市")))
+    payload = json.loads(asyncio.run(get_weather("火星市")))
     assert payload == {"status": "no_city", "text": ""}
 
 
 # ── 纯函数 ────────────────────────────────────────────────────────────────
+
+# ── 按预约时段查预报 ─────────────────────────────────────────────────────
+
+def _hourly_payload(date="2026-12-20", hour=15, **overrides):
+    times = [f"{date}T{h:02d}:00" for h in range(24)]
+    data = {
+        "temperature_2m": [-2.0] * 24,
+        "apparent_temperature": [-6.0] * 24,
+        "relative_humidity_2m": [40.0] * 24,
+        "precipitation_probability": [30] * 24,
+        "weather_code": [3] * 24,
+        "wind_speed_10m": [11.0] * 24,
+        "wind_direction_10m": [0] * 24,
+    }
+    for key, value in overrides.items():
+        data[key] = [value] * 24
+    return _Response(200, {"hourly": {"time": times, **data}})
+
+
+def test_parse_slot_reads_date_and_hour():
+    assert server_mod_parse("2026-12-20 15:00") == ("2026-12-20", 15)
+    assert server_mod_parse("2026-12-20T15:00") == ("2026-12-20", 15)
+    assert server_mod_parse("") is None
+    assert server_mod_parse("明天下午") is None
+
+
+def test_hourly_forecast_asks_for_that_date_and_hour(monkeypatch):
+    client = _Client([_geo(), _hourly_payload()])
+    _install(monkeypatch, client)
+
+    status, sentence = asyncio.run(fetch_weather_detail("北京", "2026-12-20 15:00"))
+    assert status == "ok"
+    assert sentence.startswith("北京12/20 15:00 预计：阴天，气温-2°C（体感-6°C）")
+    assert "降水概率30%" in sentence
+    params = client.calls[1][1]
+    assert params["start_date"] == "2026-12-20"
+    assert params["end_date"] == "2026-12-20"
+    assert params["timezone"] == "Asia/Shanghai"
+    assert "precipitation_probability" in params["hourly"]
+
+
+def test_no_when_falls_back_to_current_weather(monkeypatch):
+    client = _Client([_geo(), _forecast()])
+    _install(monkeypatch, client)
+
+    assert asyncio.run(fetch_weather("北京")) == _SENTENCE
+    assert "current" in client.calls[1][1], "没给时间就该问当前"
+
+
+def test_date_beyond_the_forecast_window_is_out_of_range(monkeypatch):
+    """Open-Meteo 只给约 15 天的预报，再远就 400 —— 这不是坏了，是太远。"""
+    client = _Client([_geo(), _Response(400, {"reason": "out of allowed range"})])
+    _install(monkeypatch, client)
+
+    assert asyncio.run(fetch_weather_detail("北京", "2027-01-15 15:00")) == ("out_of_range", "")
+
+
+def test_hour_missing_from_the_hourly_list_is_upstream(monkeypatch):
+    client = _Client([_geo(), _hourly_payload(date="2026-12-21")])
+    _install(monkeypatch, client)
+
+    assert asyncio.run(fetch_weather_detail("北京", "2026-12-20 15:00")) == ("upstream", "")
+
 
 def test_weather_text_clear_sky():
     assert weather_text(0) == "晴天"

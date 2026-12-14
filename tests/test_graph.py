@@ -19,6 +19,7 @@ from graph import (
     open_sqlite_checkpointer,
 )
 from graph.pending import expire, new_pending
+from config.store import CITY
 from domain.booking.host_finder import HostFinder
 from domain.booking.message_builder import MessageBuilder
 from domain.factual.responder import Answer
@@ -85,7 +86,7 @@ class FakeDB:
         return {"status": "ok", "cancelled": [target], "too_late": [], "candidates": [], "not_found": []}
 
 
-def deps(llm, *, consultant=None, db=None, processor=None, factual=None, catalog=None) -> Deps:
+def deps(llm, *, consultant=None, db=None, processor=None, factual=None, catalog=None, weather=None) -> Deps:
     return Deps(
         llm=llm,
         factual=factual or Facts(),
@@ -96,6 +97,7 @@ def deps(llm, *, consultant=None, db=None, processor=None, factual=None, catalog
         database=db,
         processor=processor,
         time_parser=lambda text: "2026-11-28 15:00" if "3点" in text else None,
+        weather=weather,
     )
 
 
@@ -381,6 +383,116 @@ def test_cancel_with_a_draft_only_clears_the_draft():
         assert out["draft"] == {}
         assert db.cancelled == [], "还在填草稿时不该动数据库"
         assert not out.get("ask"), "取消之后不该紧接着问新单的槽位"
+
+    asyncio.run(case())
+
+
+class _StubWeather:
+    """天气替身：记下调用参数，按给定文本作答。"""
+
+    def __init__(self, text="大连市当前天气：晴天，气温-6°C"):
+        self.text = text
+        self.last_status = "ok" if text else "no_city"
+        self.cities = []
+        self.whens = []
+
+    async def fetch(self, city="", when=""):
+        self.cities.append(city)
+        self.whens.append(when)
+        return self.text
+
+
+async def _book_and_confirm(weather):
+    db = FakeDB()
+    slots = {"game": "卡卡颂", "player_count": 4, "host_type": "self_play",
+             "duration": "90分钟", "start_time": "2026-11-28 15:00"}
+    llm = ScriptedChatModel(script={
+        "确认": J(intent="agree_summary"),
+        "*": J(intent="slot", slots=slots),
+    })
+    app = build_app(deps(llm, db=db, weather=weather))
+    c = cfg("weather-reply")
+    await say(app, c, "帮我预约周六3点，卡卡颂，4个人，自助，90分钟")
+    return await say(app, c, "确认")
+
+
+def test_weather_text_arrives_after_the_booking_success_text():
+    """按节点流式：成功文案先到，天气晚到（不是同一刻一起吐）。
+
+    这是"拆成独立节点"的全部意义 —— `commit` 完成就先把话说出去，
+    `weather_after_commit` 慢慢取，取到了再补一条。
+    """
+    import time
+
+    from api import chat_handler_graph as ch
+
+    class SlowWeather(_StubWeather):
+        async def fetch(self, city="", when=""):
+            await asyncio.sleep(0.3)
+            return await super().fetch(city, when)
+
+    async def case():
+        db = FakeDB()
+        slots = {"game": "卡卡颂", "player_count": 4, "host_type": "self_play",
+                 "duration": "90分钟", "start_time": "2026-11-28 15:00"}
+        llm = ScriptedChatModel(script={
+            "确认": J(intent="agree_summary"),
+            "*": J(intent="slot", slots=slots),
+        })
+        app = build_app(deps(llm, db=db, weather=SlowWeather()))
+
+        class Runtime:
+            async def get_app(self, key):
+                return app
+
+        # 必须和 ProcessUserInput_stream 用同一条 thread（它固定用 conversation_id="default"）
+        c = {"configurable": {"thread_id": conv_thread_id("u1", "default")}, "recursion_limit": 80}
+        await app.ainvoke({"user_input": "帮我预约周六3点，卡卡颂，4个人，自助，90分钟"}, c)
+
+        stamps = []
+        async for piece in ch.ProcessUserInput_stream("确认", "u1", Runtime()):
+            stamps.append((time.perf_counter(), piece))
+
+        success_at = next(t for t, piece in stamps if "预约成功" in piece)
+        weather_at = next(t for t, piece in stamps if "当前天气" in piece)
+        assert success_at < weather_at
+        assert weather_at - success_at >= 0.2, f"天气应该明显晚到：{weather_at - success_at:.2f}s"
+
+    asyncio.run(case())
+
+
+def test_weather_gets_its_own_reply_after_the_success_message():
+    """落单成功与天气是**两条**回复：先成功，后天气助手。
+
+    前端见到 `[REPLY][天气助手]` 会另起一只气泡 —— 两条挤在一起就没法分开。
+    """
+
+    async def case():
+        weather = _StubWeather()
+        out = await _book_and_confirm(weather)
+
+        # `end_turn` 把一轮拼成一段文本（前端再按 [REPLY] 切段）。
+        # 这里断言的是"两段、顺序对、内容不混" —— 前端见到天气那个发言人会另起气泡。
+        text = out["replies"][0]
+        assert text.count("[REPLY]") == 2, text
+        success_at = text.index("[REPLY][预约助手]")
+        weather_at = text.index("[REPLY][天气助手]")
+        assert success_at < weather_at, "先预约成功、再天气"
+        assert "当前天气" not in text[success_at:weather_at], "天气不该混进成功文案里"
+        assert "当前天气" in text[weather_at:]
+        assert weather.cities == [CITY], "问的必须是门店城市"
+        assert weather.whens == ["2026-11-28 15:00"], "问的必须是这一单的预约时刻，不是当前"
+
+    asyncio.run(case())
+
+
+def test_no_weather_means_no_second_reply():
+    """取不到天气就只回一条 —— 不能留一只空气泡。"""
+
+    async def case():
+        text = (await _book_and_confirm(_StubWeather(text="")))["replies"][0]
+        assert text.count("[REPLY]") == 1, text
+        assert "预约成功" in text
 
     asyncio.run(case())
 
@@ -1295,9 +1407,9 @@ def test_stream_times_out_with_a_readable_message(monkeypatch):
     from api import chat_handler_graph as ch
 
     class SlowApp:
-        async def ainvoke(self, payload, config):
+        async def astream(self, payload, config, stream_mode=None):
             await asyncio.sleep(5)
-            return {"replies": ["不该走到这里"]}
+            yield {"replies": ["不该走到这里"]}
 
     class Runtime:
         async def get_app(self, key):
@@ -1339,8 +1451,10 @@ def test_stream_falls_back_when_reply_is_empty():
     from api import chat_handler_graph as ch
 
     class EmptyApp:
-        async def ainvoke(self, payload, config):
-            return {"replies": []}
+        async def astream(self, payload, config, stream_mode=None):
+            if False:   # 空流：一个片段都不发
+                yield {}
+            return
 
     class Runtime:
         async def get_app(self, key):

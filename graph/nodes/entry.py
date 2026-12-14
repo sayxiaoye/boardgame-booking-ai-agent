@@ -16,6 +16,9 @@ from graph.text import line
 
 RESET: Dict[str, Any] = {
     "replies": [],
+    # 上一轮的整段文本必须清掉：流式那层靠"这轮有没有 reply_text"判断
+    # 哪一份快照是收尾快照（它会把拼好的整段再发一遍）。
+    "reply_text": "",
     "thoughts": [],
     "ask": "",
     "items": [],

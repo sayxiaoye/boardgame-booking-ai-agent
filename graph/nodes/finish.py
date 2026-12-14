@@ -1,4 +1,8 @@
-"""收尾：把这一轮拼成一个气泡，并推进回合号。"""
+"""收尾：把这一轮拼成一段文本，并推进回合号。
+
+**一段文本 ≠ 一个气泡**：前端按 `[REPLY][谁]` 切段渲染，
+`[REPLY][天气助手]` 会另起一只气泡（落单后的天气附言就是这么分的）。
+"""
 
 from __future__ import annotations
 
@@ -53,8 +57,12 @@ def make_finish_nodes(deps) -> Dict[str, Any]:
         history = list(state.get("history") or [])
         history.append({"user": state.get("user_input", ""), "reply": text})
 
+        # `replies` 仍然收敛成一条（非流式调用、历史、测试都依赖这个形状），
+        # 但额外留一份 `reply_text`：**带这个字段的快照就是"收尾快照"**，
+        # 流式那层靠它认出来并跳过 —— 各段在前面按节点已经吐过了，不能再吐一遍。
         return {
             "replies": [text],
+            "reply_text": text,
             "thoughts": [],
             "ask": "",
             "items": [],

@@ -12,6 +12,7 @@ graph TD;
 	book(book)
 	consult(consult)
 	chat(chat)
+	weather_reminder(weather_reminder)
 	end_turn(end_turn)
 	commit(commit)
 	__end__([<p>__end__</p>]):::last
@@ -19,12 +20,13 @@ graph TD;
 	ask_unclear --> dispatch;
 	book --> commit;
 	chat --> dispatch;
-	commit --> end_turn;
+	commit --> weather_reminder;
 	consult --> dispatch;
 	end_turn --> __end__;
 	split --> understand;
 	turn_entry --> draft_guard;
 	understand --> dispatch;
+	weather_reminder --> end_turn;
 	draft_guard -.-> dispatch;
 	draft_guard -.-> split;
 	draft_guard -.-> end_turn;

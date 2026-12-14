@@ -42,16 +42,20 @@ def test_the_city_literal_lives_only_in_config_store():
     )
 
 
-def test_commit_asks_for_the_configured_city():
-    source = (ROOT / "graph" / "nodes" / "commit.py").read_text(encoding="utf-8")
+def test_the_weather_node_asks_for_the_configured_city():
+    """天气节点（不是 commit）负责拿城市 —— 拿天气是只读的外部调用。"""
+    source = (ROOT / "graph" / "nodes" / "weather.py").read_text(encoding="utf-8")
     assert "from config.store import CITY" in source
-    assert re.search(r"await fetch\(CITY\)", source), "commit 必须把 CITY 传给天气服务"
+    assert re.search(r"await fetch\(CITY", source), "天气节点必须把 CITY 传下去"
+
+    commit = (ROOT / "graph" / "nodes" / "commit.py").read_text(encoding="utf-8")
+    assert "CITY" not in commit, "commit 只写库，不该再管天气"
 
 
 def test_the_weather_server_has_no_default_city():
     """服务端签名里不该出现城市字面量：不给城市就是 no_city。"""
     source = (ROOT / "mcp_servers" / "weather" / "server.py").read_text(encoding="utf-8")
-    for signature in re.findall(r"def (?:fetch_weather|fetch_weather_detail|get_current_weather)\(([^)]*)\)", source):
+    for signature in re.findall(r"def (?:fetch_weather|fetch_weather_detail|get_weather)\(([^)]*)\)", source):
         assert "city" in signature
         assert "=" in signature, "签名里要带默认值（空串）"
         assert '""' in signature, f"默认值应是空串而不是城市名：{signature}"

@@ -195,15 +195,20 @@ class WeatherMcpClient:
         await self._requests.put((future, name, arguments))
         return await future
 
-    async def fetch(self, city: str = "") -> str:
-        """约成后取天气；失败返回空串，原因写进 `last_status`，不阻断预约成功文案。
+    async def fetch(self, city: str = "", when: str = "") -> str:
+        """取天气：给了 `when`（"2026-12-20 15:00"）就查那一刻的预报，否则查当前。
 
         城市由调用方传入（门店在 `config.store.CITY`）。默认空串：不猜城市，
         让服务端回 `no_city`，避免悄悄查到北京或其它默认地点。
+        失败返回空串，原因写进 `last_status`（含 `out_of_range`：日期超出预报窗口），
+        不阻断预约成功文案。
         """
+        args: dict = {"city": city}
+        if when:
+            args["when"] = when
         try:
             result = await asyncio.wait_for(
-                self._call("get_current_weather", {"city": city}),
+                self._call("get_weather", args),
                 timeout=self._call_timeout,
             )
         except asyncio.TimeoutError:

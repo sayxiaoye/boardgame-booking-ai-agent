@@ -150,7 +150,11 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
             def __init__(self, user_id):
                 self.user_id = str(user_id)
 
-            async def ainvoke(self, payload, config):
+            async def astream(self, payload, config, stream_mode=None):
+                async for snapshot in self._run(payload):
+                    yield snapshot
+
+            async def _run(self, payload):
                 text = payload["user_input"]
                 seen[self.user_id] = text
                 if text.startswith("完成预约:"):
@@ -162,7 +166,7 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
                         {"game": game, "host_type": "pro_host", "player_count": 4},
                         f"session-{self.user_id}",
                     )
-                return {"replies": ["ok"]}
+                yield {"replies": ["ok"]}
 
         async def fake_get_app(self, user_id):
             return FakeApp(user_id)

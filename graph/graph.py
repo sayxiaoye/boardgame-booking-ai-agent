@@ -81,6 +81,7 @@ def build_app(deps, checkpointer: Optional[Any] = None):
         "book",
         "consult",
         "chat",
+        "weather_reminder",
         "end_turn",
     ):
         g.add_node(name, nodes[name])
@@ -121,7 +122,9 @@ def build_app(deps, checkpointer: Optional[Any] = None):
         g.add_edge(name, "dispatch")
 
     g.add_edge("book", "commit")
-    g.add_edge("commit", "end_turn")
+    # 落单之后先说话（成功文案），再去取天气 —— 拆成两个节点是为了"按节点流式输出"
+    g.add_edge("commit", "weather_reminder")
+    g.add_edge("weather_reminder", "end_turn")
 
     g.add_edge("end_turn", END)
 

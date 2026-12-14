@@ -40,10 +40,13 @@ def has_reply_tag(text: str | None) -> bool:
 SPEAKER_ASSISTANT = "桌游助手"   # 入口层：澄清、闲聊、取消
 SPEAKER_BOOKING = "预约助手"
 SPEAKER_CONSULT = "咨询助手"
+SPEAKER_WEATHER = "天气助手"    # 落单后的附言：单独一条，前端另起一只气泡
 
 REPLY_ASSISTANT = reply_tag(SPEAKER_ASSISTANT)
 REPLY_BOOKING = reply_tag(SPEAKER_BOOKING)
 REPLY_CONSULT = reply_tag(SPEAKER_CONSULT)
+REPLY_WEATHER = reply_tag(SPEAKER_WEATHER)
 THOUGHT_ASSISTANT = thought_tag(SPEAKER_ASSISTANT)
 THOUGHT_BOOKING = thought_tag(SPEAKER_BOOKING)
 THOUGHT_CONSULT = thought_tag(SPEAKER_CONSULT)
+THOUGHT_WEATHER = thought_tag(SPEAKER_WEATHER)

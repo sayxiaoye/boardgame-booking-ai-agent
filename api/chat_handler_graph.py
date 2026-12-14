@@ -129,10 +129,43 @@ class ChatRuntime:
 def collect_reply_text(result: Dict[str, Any]) -> str:
     """把本轮回复拼成一段文本。
 
-    `end_turn` 现在会把整轮收敛成一个元素，所以拼接和取第一条目前等价；
-    这里仍然全量拼 —— 将来若某条分支绕过收尾节点，也不会静默吞掉后半句。
+    `end_turn` 会把整段算好放进 `reply_text`（诊断、history 都用它）；
+    没有这个字段（老路径 / 只跑子图）时退回去拼 `replies`。
     """
+    if result.get("reply_text"):
+        return str(result["reply_text"])
     return "\n".join(str(item) for item in (result.get("replies") or []) if item)
+
+
+def _new_segments(snapshot: Dict[str, Any], seen: Dict[str, Any]) -> list[str]:
+    """从一份图状态快照里挑出**还没发过**的片段（思考行、回复段、追问）。
+
+    流式输出靠"每完成一个节点就吐一次"，所以这里只能发增量：
+    已经发过的条数记在 `seen` 里。**不要在这里压缩或重排** ——
+    拼整段是 `end_turn` 的事。
+    """
+    fresh: list[str] = []
+    if snapshot.get("reply_text"):
+        # `end_turn` 收尾快照：各段在前面按节点已经发过了，再发就是重复
+        return fresh
+
+    thoughts = snapshot.get("thoughts") or []
+    for piece in thoughts[seen["thoughts"]:]:
+        if piece:
+            fresh.append(piece)
+    seen["thoughts"] = len(thoughts)
+
+    replies = snapshot.get("replies") or []
+    for piece in replies[seen["replies"]:]:
+        if piece:
+            fresh.append(piece)
+    seen["replies"] = len(replies)
+
+    ask = snapshot.get("ask") or ""
+    if ask and ask != seen["ask"]:
+        seen["ask"] = ask
+        fresh.append(ask)
+    return fresh
 
 
 async def ProcessUserInput_stream(
@@ -141,39 +174,47 @@ async def ProcessUserInput_stream(
     runtime: ChatRuntime,
     conversation_id: str = "default",
 ) -> AsyncGenerator[str, None]:
-    """按登录用户处理聊天。未登录的请求不得进入这里。"""
+    """按登录用户处理聊天。未登录的请求不得进入这里。
+
+    **按节点流式**：`astream(..., stream_mode="values")` 每跑完一个节点给一份
+    完整状态，这里只发"比上次多的部分"。于是落单成功会先出现在屏幕上，
+    天气作为第二个节点、几秒后才追上来（前端见到 `[REPLY][天气助手]` 另起一只气泡）。
+    """
     key = str(user_id)
     app = await runtime.get_app(key)
     config = {
         "configurable": {"thread_id": conv_thread_id(key, conversation_id)},
         "recursion_limit": RECURSION_LIMIT,
     }
+    inputs = {
+        "user_input": user_input or "",
+        "user_key": key,
+        "conversation_id": conversation_id,
+        "user_id": key,
+    }
+
+    seen = {"thoughts": 0, "replies": 0, "ask": ""}
+    emitted = False
 
     # 一轮最多等 TURN_TIMEOUT 秒。卡住时也要把话说出来 ——
     # 之前 worker 卡死时，客户端只能看到"200 + 空 body"，页面就一直白着。
     try:
-        result = await asyncio.wait_for(
-            app.ainvoke(
-                {
-                    "user_input": user_input or "",
-                    "user_key": key,
-                    "conversation_id": conversation_id,
-                    "user_id": key,
-                },
-                config,
-            ),
-            timeout=TURN_TIMEOUT,
-        )
-    except asyncio.TimeoutError:
+        async with asyncio.timeout(TURN_TIMEOUT):
+            async for snapshot in app.astream(inputs, config, stream_mode="values"):
+                for piece in _new_segments(snapshot, seen):
+                    emitted = True
+                    # 每段单独一块：前端会按 [REPLY] / [THOUGHT] 切段渲染
+                    yield piece if piece.endswith("\n") else piece + "\n"
+    except (asyncio.TimeoutError, TimeoutError):
         logger.warning("对话超时 user_id=%s input=%r", key, user_input)
         yield f"{reply_tag(SPEAKER_ASSISTANT)}这轮处理时间太长了，请再试一次。"
         return
     except Exception:
         # 不能让异常穿过生成器：响应头已经发出去了，客户端只会收到空内容
         logger.exception("对话处理失败 user_id=%s input=%r", key, user_input)
-        yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
+        if not emitted:
+            yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
         return
 
-    text = collect_reply_text(result) or f"{reply_tag(SPEAKER_ASSISTANT)}没有生成回复，请再试一次。"
-    for index in range(0, len(text), STREAM_CHUNK):
-        yield text[index:index + STREAM_CHUNK]
+    if not emitted:
+        yield f"{reply_tag(SPEAKER_ASSISTANT)}没有生成回复，请再试一次。"

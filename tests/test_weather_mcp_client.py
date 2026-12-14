@@ -113,7 +113,7 @@ def test_fetch_returns_sentence_and_reuses_one_session(monkeypatch):
     first, second = asyncio.run(run())
     assert (first, second) == ("第一次", "第二次")
     assert client.last_status == "ok"
-    assert session.calls == [("get_current_weather", {"city": "北京"})] * 2
+    assert session.calls == [("get_weather", {"city": "北京"})] * 2
     enters = [e for e in events if e[0] == "enter"]
     assert len(enters) == 2, "stdio 和 session 各 enter 一次，两次 fetch 共用"
 

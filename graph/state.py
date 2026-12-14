@@ -94,7 +94,8 @@ class State(TypedDict, total=False):
     fragments: List[str]
     items: List[Dict[str, Any]]
     cursor: int
-    replies: List[str]
+    replies: List[str]   # 本轮要发的每一段（按顺序；前端按段渲染，天气那段会另起气泡）
+    reply_text: str      # 收尾时拼好的整段，给诊断 / history / 非流式接口
     thoughts: List[str]          # [THOUGHT] 行，前端会淡色显示
     ask: str
     touched_booking: bool

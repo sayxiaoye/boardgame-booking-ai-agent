@@ -1,4 +1,4 @@
-"""天气 MCP 服务：stdio 暴露 get_current_weather。
+"""天气 MCP 服务：stdio 暴露 get_weather。
 
 独立进程，不需要 API key。用 Open-Meteo 做地理编码和预报。
 启动：python mcp_servers/weather/server.py（由 adapters/mcp/weather_client.py 拉起）
@@ -41,6 +41,13 @@ _CURRENT = (
     "temperature_2m,apparent_temperature,relative_humidity_2m,"
     "weather_code,wind_speed_10m,wind_direction_10m"
 )
+_HOURLY = (
+    "temperature_2m,apparent_temperature,relative_humidity_2m,"
+    "precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m"
+)
+# 门店所在城市的时区：Open-Meteo 的 hourly 时间戳按这个时区返回，
+# 必须和预约时间（北京时间 naive 字符串）对得上，不能让它按坐标猜（auto）。
+_TZ = "Asia/Shanghai"
 
 _WEATHER_TEXT = {
     0: "晴天",
@@ -194,10 +201,61 @@ def _remember(city: str, place: tuple[float, float, str]) -> None:
     _GEO_CACHE[city] = place
 
 
-async def _lookup(city: str, client: httpx.AsyncClient, place=None) -> tuple[str, str]:
-    """返回 (status, 句子)。status ∈ ok / no_city / upstream。"""
+def parse_slot(when: object) -> tuple[str, int] | None:
+    """""2026-12-20 15:00" → ("2026-12-20", 15)；认不出返回 None。"""
+    text = str(when or "").strip().replace("T", " ")
+    if not text:
+        return None
+    try:
+        date_part, time_part = text.split(" ", 1)
+        hour = int(time_part.split(":")[0])
+    except (ValueError, IndexError):
+        return None
+    if len(date_part) != 10 or hour < 0 or hour > 23:
+        return None
+    return date_part, hour
+
+
+def format_forecast(
+    *,
+    name: str,
+    date_part: str,
+    hour: int,
+    temp: object,
+    feels: object,
+    precip: object,
+    code: object,
+    wind_deg: object,
+    wind_speed: object,
+) -> str:
+    """预约时段那句话。字段缺了就少说一句（和 `format_weather` 同一套规矩）。"""
+    city = (name or "").strip()
+    temp_i = _round_half_up(temp)
+    if not city or code is None or temp_i is None:
+        return ""
+    label = f"{date_part[5:].replace('-', '/')} {hour:02d}:00"
+    head = f"{city}{label} 预计：{weather_text(code)}，气温{temp_i}°C"
+    feels_i = _round_half_up(feels)
+    if feels_i is not None:
+        head += f"（体感{feels_i}°C）"
+    parts = [head]
+    precip_i = _round_half_up(precip)
+    if precip_i is not None:
+        parts.append(f"降水概率{precip_i}%")
+    direction = wind_direction(wind_deg)
+    level = wind_level(wind_speed)
+    if direction is not None and level is not None:
+        parts.append(f"{direction}{level}级")
+    return "，".join(parts)
+
+
+async def _lookup(
+    city: str, client: httpx.AsyncClient, place=None, when: str = ""
+) -> tuple[str, str]:
+    """返回 (status, 句子)。status ∈ ok / no_city / upstream / out_of_range。"""
+    slot = parse_slot(when)
     if place is not None:
-        return await _forecast(client, place[0], place[1], place[2])
+        return await _at_time(client, place[0], place[1], place[2], slot)
 
     geo = await client.get(
         _GEO_URL,
@@ -216,7 +274,62 @@ async def _lookup(city: str, client: httpx.AsyncClient, place=None) -> tuple[str
         return "no_city", ""
 
     _remember(city, (float(lat), float(lon), name))
-    return await _forecast(client, lat, lon, name)
+    return await _at_time(client, lat, lon, name, slot)
+
+
+async def _at_time(client, lat, lon, name, slot) -> tuple[str, str]:
+    """有预约时间就查那一刻的预报，没有就查"当前"。"""
+    if slot is None:
+        return await _forecast(client, lat, lon, name)
+    return await _hourly(client, lat, lon, name, slot[0], slot[1])
+
+
+async def _hourly(
+    client: httpx.AsyncClient, lat, lon, name: str, date_part: str, hour: int
+) -> tuple[str, str]:
+    """预约时段的小时级预报。超出 Open-Meteo 的窗口（约 15 天）会返回 400 → out_of_range。"""
+    response = await client.get(
+        _FORECAST_URL,
+        params={
+            "latitude": lat,
+            "longitude": lon,
+            "hourly": _HOURLY,
+            "start_date": date_part,
+            "end_date": date_part,
+            "temperature_unit": "celsius",
+            "wind_speed_unit": "kmh",
+            "timezone": _TZ,
+        },
+    )
+    if response.status_code == 400:
+        # 上游明说日期超窗口（"out of allowed range"）—— 不是坏了，是太远
+        return "out_of_range", ""
+    if response.status_code != 200:
+        return "upstream", ""
+    hourly = (response.json() or {}).get("hourly") or {}
+    times = hourly.get("time") or []
+    stamp = f"{date_part}T{hour:02d}:00"
+    try:
+        index = times.index(stamp)
+    except ValueError:
+        return "upstream", ""
+
+    def pick(key):
+        values = hourly.get(key) or []
+        return values[index] if index < len(values) else None
+
+    sentence = format_forecast(
+        name=name,
+        date_part=date_part,
+        hour=hour,
+        temp=pick("temperature_2m"),
+        feels=pick("apparent_temperature"),
+        precip=pick("precipitation_probability"),
+        code=pick("weather_code"),
+        wind_deg=pick("wind_direction_10m"),
+        wind_speed=pick("wind_speed_10m"),
+    )
+    return ("ok", sentence) if sentence else ("upstream", "")
 
 
 async def _forecast(client: httpx.AsyncClient, lat, lon, name: str) -> tuple[str, str]:
@@ -255,7 +368,7 @@ async def _forecast(client: httpx.AsyncClient, lat, lon, name: str) -> tuple[str
     return ("ok", sentence) if sentence else ("upstream", "")
 
 
-async def fetch_weather_detail(city: str = "") -> tuple[str, str]:
+async def fetch_weather_detail(city: str = "", when: str = "") -> tuple[str, str]:
     """查天气，返回 (status, 句子)。status ∈ ok / no_city / upstream / timeout。
 
     为什么要分：以前所有失败都是空串，日志里"城市不存在"和"超时"长得一样，
@@ -267,7 +380,7 @@ async def fetch_weather_detail(city: str = "") -> tuple[str, str]:
     place = _GEO_CACHE.get(key)
     budget = _BUDGET_CACHED if place else _BUDGET_COLD
     try:
-        return await asyncio.wait_for(_lookup(key, _http(), place), budget)
+        return await asyncio.wait_for(_lookup(key, _http(), place, when), budget)
     except (asyncio.TimeoutError, httpx.TimeoutException):
         await _reset_http()
         return "timeout", ""
@@ -276,20 +389,21 @@ async def fetch_weather_detail(city: str = "") -> tuple[str, str]:
         return "upstream", ""
 
 
-async def fetch_weather(city: str = "") -> str:
+async def fetch_weather(city: str = "", when: str = "") -> str:
     """只取句子（空串表示这次没拿到，原因见 `fetch_weather_detail`）。"""
-    status, text = await fetch_weather_detail(city)
+    status, text = await fetch_weather_detail(city, when)
     return text if status == "ok" else ""
 
 
 @mcp.tool()
-async def get_current_weather(city: str = "") -> str:
-    """获取指定城市的当前天气信息。
+async def get_weather(city: str = "", when: str = "") -> str:
+    """查天气：给了 `when`（"2026-12-20 15:00"）就查那一刻的预报，否则查当前。
 
     返回 `{"status": ..., "text": ...}` 的 JSON 字符串：status 区分
-    ok / no_city / upstream / timeout，text 是给人看的那句话（失败时为空）。
+    ok / no_city / upstream / timeout / out_of_range（预约日期超出预报窗口，约 15 天），
+    text 是给人看的那句话（失败时为空）。
     """
-    status, text = await fetch_weather_detail(city)
+    status, text = await fetch_weather_detail(city, when)
     return json.dumps({"status": status, "text": text}, ensure_ascii=False)
 
 

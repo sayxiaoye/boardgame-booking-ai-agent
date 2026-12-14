@@ -16,6 +16,7 @@ from graph.nodes.consult import make_consult_nodes
 from graph.nodes.commit import make_commit_nodes
 from graph.nodes.finish import make_finish_nodes
 from graph.nodes.guard import make_guard_nodes
+from graph.nodes.weather import make_weather_nodes
 
 
 def make_all_nodes(deps):
@@ -27,6 +28,7 @@ def make_all_nodes(deps):
         make_booking_nodes,
         make_consult_nodes,
         make_commit_nodes,
+        make_weather_nodes,
         make_finish_nodes,
     ):
         nodes.update(factory(deps))

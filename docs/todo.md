@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **0 项** · 已完成 **82 项** · 最后刷新 2026-12-14
+**状态**：未完成 **0 项** · 已完成 **85 项** · 最后刷新 2026-12-14
 
 ---
 
@@ -51,6 +51,57 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/14_20:20:15 · 天气节点改名 `weather_reminder` + 按预约时段查预报**（2026-12-14）——
+  **改名**：`weather_after_commit` → `weather_reminder`（节点名、函数名、`docs/graph.mmd` 同步；
+  它已经不是"落单之后顺手查一下当前天气"，而是"提醒用户预约那一刻会是什么天"）。
+  **按预约时间查**：
+  ① 服务端 `get_weather(city, when)` —— 给了 `when`（"2026-12-20 15:00"）就走
+     Open-Meteo 的 `hourly`（`start_date=end_date=当天`、`timezone=Asia/Shanghai`、含 `precipitation_probability`），
+     按 `YYYY-MM-DDTHH:00` 精确取那一小时；没给 `when` 才查 `current`（保留旧行为）。
+  ② 新增状态 **`out_of_range`**：Open-Meteo 只给约 15 天预报，超窗口返回 400 —— 实测
+     2027-01-20 那单就是 `out_of_range`，此时只发"预约成功"、不发天气气泡。
+  ③ `format_forecast()` 文案：`大连市12/20 14:00 预计：晴天，气温-1°C（体感-6°C），降水概率0%，西北风3级`
+     （缺字段同样少说一句）；`parse_slot()` 认不出时间就当没有 `when`。
+  ④ 客户端 `fetch(city, when)`，工具名 `get_current_weather` → **`get_weather`**。
+  ⑤ 节点读 `last_saved["start_time"]` 传下去，不再是"当前天气"。
+  **验证**：`pytest 496 passed`（新增 5 条：parse_slot / 按小时取数并校验时区与参数 /
+  不给时间仍查 current / 超窗口 out_of_range / 小时不在列表算 upstream）；
+  图时序测试断言 `whens == ["2026-11-28 15:00"]`（问的是这一单的预约时刻）。
+  **真机**：12-20 那单 → `大连市12/20 14:00 预计：晴天，气温-1°C（体感-6°C），降水概率0%，西北风3级`；
+  2027-01-20 那单 → 只有预约成功，`turn_diagnostics.weather = out_of_range`。
+
+- [x] **2026/12/14_17:46:43 · 天气拆成独立节点 + 按节点流式输出**（2026-12-14）——
+  **目标**：用户先看到"预约成功"，几秒后天气作为第二条追上来（之前两条同一刻到达）。
+  **改法**：
+  ①新节点 `graph/nodes/weather.py::weather_after_commit` —— 读 `last_saved`（commit 后草稿已清空），
+    取天气、写 `diag["weather"]`、`push` 一条 `[REPLY][天气助手]`；失败只记状态，绝不影响落单。
+  ②主图 `commit → weather_after_commit → end_turn`（14 节点 / 20 边，`docs/graph.mmd` 已重生成）。
+  ③`commit` 不再碰天气与 `CITY`（写库与读外部数据彻底分开）。
+  ④`api/chat_handler_graph.py`：`ainvoke` + 切片 → **`astream(stream_mode="values")` + 增量发**。
+    `_new_segments()` 只发"比上次多的"思考行/回复段/追问；
+    `end_turn` 会给整段并写 `reply_text`，**带这个字段的快照就是收尾快照**，流式那层跳过它（否则重复发一遍）。
+  **踩到的坑（记下来）**：`reply_text` 会随 checkpoint 跨轮残留，导致"每份快照都像收尾快照"、
+  一条都不发；修法是 `turn_entry` 的 RESET 里把它清空。
+  **验证**：`pytest 491 passed`（新增 1 条时序测试：慢天气 0.3s → 成功文案先到、天气晚到 ≥0.2s；
+  另把 3 个假 app 从 `ainvoke` 改成 `astream` 替身）。
+  **真机计时（`/chat/stream` 客户端打点）**：`预约成功` 在 **0.13s** 到达，`当前天气` 在 **2.21s** 到达 —— 差 2.1s；
+  浏览器里仍是两只气泡（`预约助手` + `天气助手`），顺序不变。
+
+- [x] **2026/12/14_17:32:47 · 预约成功与天气分成两只气泡**（2026-12-14）——
+  **为什么**：天气原先拼在"预约成功！"后面（`f"{text}
+{weather}"`），
+  用户看到的是一大段；而且 `end_turn` 会把一轮拼成**一段文本**（它的 docstring 就写着"一个气泡"），
+  前端 `updateLastBotMessage` 把这整段塞进同一只气泡。
+  **改法**：①`config/speakers.py` 新增 `SPEAKER_WEATHER = "天气助手"`（含 REPLY/THOUGHT 前缀）；
+  ②`commit` 改成推两条回复：`[REPLY][预约助手]预约成功…` + `[REPLY][天气助手]…天气…`，天气为空就只推一条；
+  ③前端 `updateLastBotMessage` 把 `天气助手` 那段单独收集，**另起一只气泡**（本次回复只建一次，
+  后续增量都更新它），并给它单独的 `.bot-weather` 样式与 `bot-speaker` 标签；
+  ④`finish` 的 docstring 改成"拼成一段文本 ≠ 一个气泡"，免得下次有人按老注释理解。
+  **验证**：`pytest 490 passed`（新增 2 条：两段且顺序正确 / 没天气就只一条；
+  反证把天气塞回成功文案 → `assert 1 == 2` 立刻红）；**浏览器真机**（注册 z2 → 预约 → 确认）：
+  DOM 里 4 只气泡，最后两只是 `预约助手 ✅ 已为您预约…` 和 `天气助手 大连市当前天气：晴天，气温-8°C…`，
+  顺序正确、样式区分（浅蓝底 + 左边框）。
 
 - [x] **2026/12/14_13:49:15 · 门店城市收到 `config/store.py`**（2026-12-14）——
   **改前**：`"大连市"` 出现在 6 处 —— `graph/nodes/commit.py` 调天气时写死一次，
