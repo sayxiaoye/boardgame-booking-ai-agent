@@ -1,8 +1,8 @@
 # Boardgame Booking AI Agent
 
-Boardgame Booking AI Agent 是一个面向桌游门店场景的智能预约与咨询系统。基于 FastAPI、LangChain、LangGraph、FAISS 和 SQLite：**一张状态图负责编排**（跨回合追问、路由、状态持久化），**按领域拆开的模块负责具体能力**（事实问答、RAG 咨询、预约规则、行为分析）。实现了登录隔离、事实查询、意图识别、知识问答、主持人档期匹配、预约管理、行为分析和回访提醒。
+Boardgame Booking AI Agent 是一个面向桌游门店场景的智能预约与咨询系统。基于 FastAPI、LangChain、LangGraph、FAISS 和 SQLite：**一张状态图负责编排**（跨回合追问、路由、状态持久化），**按领域拆开的模块负责具体能力**（事实问答、RAG 咨询、预约规则、行为分析）。实现了登录隔离、事实查询、意图识别、知识问答、主持人档期匹配、预约与取消、行为分析和回访提醒。
 
-这个项目把门店前台的高频工作拆开处理：先确认是谁在说话，再判断这句话是在查档期、查游戏、预约，还是问店内知识。预约按游戏、主持类型、人数和时长匹配主持人；自助场次不占档。预约成功后可以带上天气说明，回访提醒则使用该用户自己的称呼、常玩游戏和常约主持人。
+这个项目把门店前台的高频工作拆开处理：先确认是谁在说话，再判断这句话是在查档期、查游戏、预约，还是问店内知识。预约按游戏、主持类型、人数和时长匹配主持人；自助场次不占档。预约成功后由独立节点附上天气说明（按预约时刻预报），回访提醒则使用该用户自己的称呼、常玩游戏和常约主持人。
 
 ## 项目背景
 
@@ -12,17 +12,18 @@ Boardgame Booking AI Agent 是一个面向桌游门店场景的智能预约与�
 
 ## 核心能力
 
-- **账号与隔离**：注册时保存用户名、密码哈希和称呼。聊天、预约和行为分析都绑定当前登录用户，每个用户有独立的对话状态。
+- **账号与隔离**：注册时保存用户名、密码哈希和称呼。聊天、预约和行为分析都绑定当前登录用户，每个用户有独立的对话状态（`thread_id` 按会话分，不按用户分）。
 - **事实查询**：在调用分类模型之前，直接回答点名主持人是否有空、当天空档、主持人介绍、游戏人数时长，以及“我的预约”。查完回到待分类，不写入咨询或预约行为。
 - **智能任务分类**：其余输入再区分预约、知识咨询，或不支持的支付、统计和其他问题。已经进入预约或咨询后，后续句子继续走当前流程。
 - **领域分工**：归类、咨询、预约、行为分析各自是独立的领域模块，由同一张状态图调度；节点只做编排，能力都在模块里。
 - **RAG 知识咨询**：规则、地址、收费等叙述性问题走 FAISS 检索，再由大模型生成回答，支持流式输出。
-- **智能预约管理**：按游戏目录、主持类型、人数、主持人专长和 `host_schedules` 档期匹配。指定主持人没空时推荐相似主持人并等待确认；自助场次直接保存，不占档。
-- **用户行为分析**：预约和咨询记在当前用户名下。回访问候使用注册称呼、常玩游戏、常约主持人，以及 12:00–22:00 内的空闲时间。
-- **预约结果里的天气**：预约写入成功后，经本机 stdio MCP（`mcp_servers/weather/server.py`，客户端在 `adapters/mcp/`）向 Open-Meteo 查询大连天气并写进成功提示。不需要 API key；查不到就不追加天气说明。
+- **智能预约管理**：按游戏目录、主持类型、人数、主持人专长和 `host_schedules` 档期匹配。指定主持人没空时推荐相似主持人并等待确认；自助场次直接保存，不占档。支持取消已落单；草稿有过期策略（约 30 分钟内静默续用，超时确认或作废）。
+- **用户行为分析**：预约和咨询记在当前用户名下；预约行为流水只存 `booking_id` 指针，偏好与回访分析读 `bookings` 表。回访问候使用注册称呼、常玩游戏、常约主持人，以及 12:00–22:00 内的空闲时间。
+- **预约结果里的天气**：落单成功后经独立节点 `weather_reminder` 查询（本机 stdio MCP：`mcp_servers/weather/`，客户端在 `adapters/mcp/`）。按预约时刻向 Open-Meteo 查门店城市（`config/store.py` 的 `CITY`）预报，以「天气助手」单独一条气泡追出。不需要 API key；查不到就不追加，不影响已落单事实。
+- **按节点流式输出**：聊天按节点增量推送，预约成功与天气可分两条气泡。
 - **Embedding 缓存优化**：通过数据库缓存和文件缓存减少重复向量计算，提高知识检索性能。
-- **数据管理能力**：支持知识库、主持人和用户行为数据的管理，并在数据变化后自动维护索引。
-- **日志与兜底机制**：保留关键处理过程日志，在信息不足或异常情况下提供更稳定的降级处理。
+- **数据管理能力**：支持知识库、主持人和用户行为数据的管理，并在数据变化后自动维护索引。启动时空表由 `bootstrap/seed.py` 写入种子（`config/seed_*.py`）。
+- **日志与兜底机制**：保留关键处理过程日志，在信息不足或异常情况下提供更稳定的降级处理；每轮诊断落 `turn_diagnostics`。
 
 ## 系统架构
 
@@ -33,20 +34,23 @@ Web & Application      app.py、web/            页面、启动、lifespan
       ↓
 API                    api/                    外部接口、按用户隔离、流式输出
       ↓
-Orchestration          graph/            状态、路由、跨回合追问续接
+Orchestration          graph/                  状态、路由、跨回合追问续接
       ↓
 Domain                 domain/<子模块>/         意图理解、事实问答、预约规则、检索
       ↓
-Services               services/               I/O 与外部适配：向量库、数据门面、后台调度
+Services / Adapters    services/、adapters/    I/O 与外部适配：向量库、数据门面、MCP 客户端
       ↓
-DB                     db/                     模型、连接、Repository
+DB / MCP Servers       db/、mcp_servers/       模型、Repository；本机 stdio 工具进程
 ```
 
 **`services/` 不是"业务逻辑层"。** LangChain 时期它给 `agents/` 提供能力（预约操作、向量库、推荐）；
 迁到 LangGraph 之后，编排进了 `graph/`、规则进了 `domain/`，这一层实际只剩**和外界打交道**：
 SQLAlchemy 读写、FAISS、Embedding、密码哈希、进程级缓存。
 
-判据只有一条：**凡是"默认值 / 兜底 / 判定"，都属于 `domain/`；`services/` 只做 I/O。**
+**`adapters/`** 同属 I/O 侧：只懂协议怎么连（如 MCP stdio / 超时 / 拍平返回），不懂预约或草稿。
+配置清单在 `config/mcp_servers.py`，实现进程在 `mcp_servers/<name>/`。
+
+判据只有一条：**凡是"默认值 / 兜底 / 判定"，都属于 `domain/`；`services/` / `adapters/` 只做 I/O。**
 解析与默认值留在 domain，读知识库通过 `KnowledgeService`（方向朝下）。
 
 `config/` 与 `domain/common/` 是**叶子层**：谁都能依赖它们，它们不依赖任何人。
@@ -56,10 +60,12 @@ SQLAlchemy 读写、FAISS、Embedding、密码哈希、进程级缓存。
 |---|---|---|
 | 枚举 / 中文 / 一对一转换 | `config/host_types.py` | 改一次就不动 |
 | 发言协议（`[REPLY][谁]`） | `config/speakers.py` | 同上 |
+| 门店经营常量（城市等） | `config/store.py` | 经营决策，不是技术超时 |
 | 成句话（顿号、「，或」） | `domain/common/wording.py` | 随"我们想怎么说"变 |
 | 判断与解析（"这句话算什么"） | `domain/common/` | 随"用户怎么说"变 |
 | 文本形状（时间、时长、中文数字） | `graph/parse/` | 纯正则、无 IO、无模型 |
-| I/O、外部系统、缓存 | `services/` | 有网络 / 磁盘 / 第三方 SDK，**没有业务判断** |
+| 草稿过期策略 | `graph/draft_policy.py` | 编排侧策略，无 IO |
+| I/O、外部系统、缓存 | `services/`、`adapters/` | 有网络 / 磁盘 / 第三方 SDK，**没有业务判断** |
 
 "这句话里有没有钟点"（`has_clock_hint`）这类**判断**住在 `domain/common/text_rules.py`，
 而不是 `graph/parse/` —— 后者在编排层，领域层不该反向依赖它。
@@ -67,34 +73,38 @@ SQLAlchemy 读写、FAISS、Embedding、密码哈希、进程级缓存。
 
 ## 对话编排（graph）
 
-对话由一张 LangGraph 状态图驱动，节点按**副作用**拆分：纯状态 / 一次 LLM / 读库 / 写库 / 产生追问。
+对话由一张 LangGraph 状态图驱动，节点按**副作用**拆分：纯状态 / 一次 LLM / 读库 / 写库 / 产生追问 / 读外部。
 
 ```text
 START → turn_entry → draft_guard ─┬─(取消 / 守卫已问过)──→ end_turn → END
                                   ├─(接上待答问题)──────→ dispatch
                                   └─(否则) → split → understand → dispatch
 
-dispatch ─┬─ book ───────→ commit ──→ end_turn
+dispatch ─┬─ book ───────→ commit ──→ weather_reminder ──→ end_turn
           ├─ consult ────→ dispatch
           ├─ chat ───────→ dispatch
           ├─ ask_unclear → dispatch
+          ├─ commit ─────→ weather_reminder ──→ end_turn
           └─ end ────────→ end_turn
 
 commit（子图）: check ─┬─ ask / summary / write → END
-                       ├─ lookup ──→（再判）check / ask / …
+                       ├─ lookup ──→ ask / summary / write / end /（自环再查）
                        └─ end ────→ END
 ```
 
-一共 11 个节点、一次 `invoke` 跑到 `END`；同一片段循环由 `dispatch` 回到自己完成。
+主图 **12 个节点**（含 `commit` 子图与 `weather_reminder`）、一次调用跑到 `END`；同一片段循环由 `dispatch` 回到自己完成。
 **提交阶段是一块子图**（`commit`）：`commit_check` 分叉到 ask / lookup / summary / write，
-其中 lookup 查不到人会回到 check 再查一次。子图和主图共用 `State`、共用 checkpointer。
+其中 lookup 可自环再查。子图和主图共用 `State`、共用 checkpointer。
+
+落单与天气拆开：`commit` 只写库；`weather_reminder` 读外部预报。这样可以先流式吐出「预约成功」，天气作为第二条气泡追上来；失败无害，不回滚预约。
 
 关键设计：
 
 - **先接答案，再分类。** 每次追问都会记成一条"待答问题"（`source` / `original_question` / `known` / `missing` / `expected`）。下一句进来先尝试归位，接上了就直接回到原业务节点，不再过分类。
 - **两层澄清。** 语义层（听不懂你想干嘛）由 `ask_unclear` 负责；执行层（知道你要干嘛但缺人数/时间）由 `consult` / `commit_ask` 自己负责 —— 归类拿不到各业务的必填项，这一层必须业务自己判。
-- **跨回合不用 interrupt。** 一次调用跑到 `END` 就结束，下次从 `START` 进，状态由 checkpointer 按 `thread_id` 恢复。 
+- **跨回合不用 interrupt。** 一次调用跑到 `END` 就结束，下次从 `START` 进，状态由 checkpointer 按 `thread_id` 恢复。
 - **只有一个写库点。** `commit_write`，其余节点都不写数据库。
+- **草稿守卫。** `draft_guard` + `draft_policy`：按距上次沟通的间隔决定静默续用、整单确认或作废（不按日历跨天误杀）。
 
 上图对应的机器可读版本是 [`docs/graph.mmd`](./docs/graph.mmd)（主图）和
 [`docs/graph_commit.mmd`](./docs/graph_commit.mmd)（提交子图内部），由 `tools/graph_mermaid.py`
@@ -108,7 +118,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ### 咨询与知识问答
 
-咨询 Agent 负责知识问答场景，使用 RAG 流程从知识库中检索相关内容，再结合大模型生成回答。
+咨询模块负责知识问答场景，使用 RAG 流程从知识库中检索相关内容，再结合大模型生成回答。
 
 ```text
 咨询任务 → 检索 knowledge_documents → FAISS 相似度搜索 → 流式回答 → 写入当前用户的咨询行为
@@ -123,10 +133,10 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ### 预约规则与档期匹配
 
-预约 Agent 负责预约相关流程，包括解析用户输入、校验游戏和主持类型、匹配主持人、生成确认消息等。
+预约模块负责预约相关流程，包括解析用户输入、校验游戏和主持类型、匹配主持人、生成确认消息等。
 
 ```text
-预约任务 → 解析槽位 → 校验游戏与主持类型 → 查询主持人档期 → 写入预约 → 天气说明
+预约任务 → 解析槽位 → 校验游戏与主持类型 → 查询主持人档期 → 写入预约 → 天气节点附言
 ```
 
 主要职责：
@@ -137,20 +147,21 @@ commit（子图）: check ─┬─ ask / summary / write → END
 - 指定主持人没空时推荐相似主持人，确认前留在预约流程
 - 自助场次写入预约，不占用主持人
 - 信息不全时追问，并保留已经收集的槽位
-- 预约写入成功后附上天气说明，然后回到待分类
+- 支持取消已落单
+- 预约写入成功后由 `weather_reminder` 附上天气说明，然后结束本轮
 
 ### 用户行为分析
 
-用户行为 Agent 更偏向后台智能分析，不完全依赖用户显式请求。它会根据交互记录、预约历史和偏好数据分析用户行为，为后续推荐提供依据。
+用户行为模块更偏向后台智能分析，不完全依赖用户显式请求。它会根据交互记录、预约历史和偏好数据分析用户行为，为后续推荐提供依据。
 
 ```text
-当前用户的行为记录 → 偏好分析 → 空闲档期 → 使用注册称呼生成回访问候
+行为流水（咨询全文 / 预约 booking_id）→ 读 bookings 做偏好 → 空闲档期 → 使用注册称呼生成回访问候
 ```
 
 主要职责：
 
-- 把咨询和预约记到当前用户
-- 分析常玩游戏、常约主持人和常用时长
+- 把咨询和预约记到当前用户（预约行的 `action_data` 只存 `{"booking_id": ...}`）
+- 分析常玩游戏、常约主持人和常用时长时读 `bookings`（已取消的单不计入）
 - 在营业时间内查找该主持人的空闲时段
 - 生成回访问候。页面和接口都只看当前登录用户
 
@@ -170,7 +181,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 - 游戏目录里的人数、建议时长和是否需要主持
 - 当前用户自己的预约进度
 
-相对时间会单独做一次解析。有空或没空由档期数据决定，不交给知识库猜测。规则、收费、地址仍走咨询 Agent。带有“我要预约”“帮我预约”的句子仍走预约 Agent。缺了主持人、游戏或时间时，只追问一次，然后回到待分类。
+相对时间会单独做一次解析。有空或没空由档期数据决定，不交给知识库猜测。规则、收费、地址仍走咨询模块。带有“我要预约”“帮我预约”的句子仍走预约流程。缺了主持人、游戏或时间时，只追问一次，然后回到待分类。
 
 ## 核心设计思想
 
@@ -188,7 +199,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ### 3. 用用户行为让推荐更个性化
 
-系统会把咨询、预约和偏好记在当前用户名下。回访问候会用到常玩游戏和常约主持人，而不是每次都从零开始介绍。
+系统会把咨询、预约和偏好记在当前用户名下。回访问候会用到常玩游戏和常约主持人，而不是每次都从零开始介绍。预约事实以 `bookings` 为准，行为表只存指针，避免两处抄写漂移。
 
 ### 4. 分层不是口号，是有守卫的
 
@@ -222,7 +233,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 - **向量检索**：FAISS
 - **数据库**：SQLite、SQLAlchemy
 - **RAG 能力**：Embedding、向量索引、知识库检索、提示词构建
-- **流式响应**：Python AsyncGenerator
+- **流式响应**：Python AsyncGenerator（按节点吐出，预约成功与天气可分两条气泡）
 - **前端页面**：Jinja2 模板、静态 CSS
 - **登录会话**：Starlette SessionMiddleware 签名 cookie
 - **天气**：本机 stdio MCP（`adapters/mcp/` 客户端 + `mcp_servers/weather/` 服务端）
@@ -232,32 +243,36 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ```text
 ├── graph/                     # 对话编排（LangGraph StateGraph）
-│   ├── graph.py                      # 主图 11 个节点接线 + checkpointer（AsyncSqliteSaver）
+│   ├── graph.py                      # 主图 12 个节点接线 + checkpointer（AsyncSqliteSaver）
 │   ├── subgraphs/commit.py           # 提交子图（check / ask / lookup / summary / write）
 │   ├── state.py                      # 三层状态契约：session / draft / turn
 │   ├── pending.py                    # 待答问题：创建、归位、过期
+│   ├── draft_policy.py               # 草稿过期：静默续用 / 确认 / 作废
 │   ├── nlu.py                        # 拆句 / 意图理解 / JSON 容错（含 host_type 枚举约束）
+│   ├── intent_rules.py               # 意图探测规则（配合 tools/probe_intents.py）
 │   ├── ports.py                      # 外部依赖端口 + 生产工厂
 │   ├── clock.py                      # 业务时刻（时区、ISO、展示格式入口）
 │   ├── text.py                       # 回复行拼装（[REPLY][谁] 前缀、分段、去重）
 │   ├── diagnostics.py                # 每轮诊断落库 + 汇总（tools/turn_stats.py 消费）
 │   ├── parse/                        # 纯正则：中文数字、时长、时间形状
-│   ├── nodes/                        # entry / guard / classify / booking / consult / commit / finish
+│   ├── nodes/                        # entry / guard / classify / booking / consult / commit / weather / finish
+│   ├── demo.py                       # 离线演示（脚本化模型）
 │   └── examples/live_chat.py         # 真依赖验证脚本
 ├── domain/                          # 领域实现（不含编排）
 │   ├── common/                       # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
 │   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻、营业时间
 │   ├── consultant/                   # 知识检索、提示词、回答生成
-│   ├── booking/                  # 预约解析、主持人匹配、消息构建
-│   ├── user_behavior/                # 行为记录、偏好管理、模式分析
-│   └── user_behavior/facade.py       # 门面：记录 / 分析 / 回访文案
+│   ├── booking/                      # 预约解析、主持人匹配、消息构建、落单
+│   └── user_behavior/                # 行为记录、偏好管理、模式分析、门面（facade）
 ├── api/                             # API 编排层（按登录用户隔离）
 │   ├── auth.py                       # 注册 / 登录 / 退出
 │   ├── chat_handler_graph.py         # 流式聊天（走 graph，SSE）
 │   ├── host.py                       # 主持人接口
 │   ├── knowledge.py                  # 知识库接口
-│   └── user_behavior_analysis.py     # 当前用户的行为分析与回访
+│   ├── user_behavior_analysis.py     # 当前用户的行为分析与回访
+│   └── core/                         # 业务异常与统一异常处理
 ├── services/                        # I/O 与外部适配（不放业务判断）
+│   ├── provider.py                   # 进程级服务实例入口
 │   ├── booking_service.py            # 预约表读写
 │   ├── knowledge_service.py          # 知识库 + 向量检索（MIN_SCORE=0.6）
 │   ├── host_service.py               # 主持人（含唯一缓存）
@@ -265,7 +280,13 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── text_embedding.py             # Embedding 与向量索引存取
 │   ├── auth_service.py               # 注册 / 登录
 │   ├── passwords.py                  # 密码哈希
-│   └── user_behavior_service.py      # 行为表读写（内有一份无人调用的分析，待清理）
+│   └── user_behavior_service.py      # 行为表读写
+├── adapters/                        # 协议适配（不懂业务）
+│   └── mcp/weather_client.py         # 天气 MCP 客户端（stdio）
+├── mcp_servers/                     # 本机 MCP 工具进程
+│   └── weather/server.py             # Open-Meteo 天气工具
+├── bootstrap/                       # 启动期种子写入（空表才写）
+│   └── seed.py
 ├── db/                              # 持久化层
 │   ├── models.py                     # SQLAlchemy 模型
 │   ├── db_router.py                  # 数据库路由
@@ -273,7 +294,11 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   └── repositories/                 # 各表 Repository
 ├── config/                          # 配置与契约（叶子层，零反向依赖）
 │   ├── host_types.py                 # HostType + 中文 + 两个转换函数
-│   ├── speakers.py                   # 发言人、[REPLY][谁] 前缀、协议判断
+│   ├── speakers.py                   # 发言人、[REPLY][谁] 前缀（含天气助手）
+│   ├── store.py                      # 门店经营常量（CITY 等）
+│   ├── mcp_servers.py                # MCP 启动清单与超时
+│   ├── database.py                   # DATABASE_URL 等库连接配置
+│   ├── seed_games.py / seed_hosts.py / seed_knowledge.py
 │   ├── time_config.py                # 北京时间、机器格式 / 展示格式
 │   ├── fingerprint.py                # 启动指纹（git / 知识篇数 / pid）
 │   ├── model_provider.py             # 模型与 Embedding 工厂
@@ -286,14 +311,21 @@ commit（子图）: check ─┬─ ask / summary / write → END
 ├── tools/                           # 运维与评估脚本
 │   ├── eval_conversations.py         # 对话级评估（跑真模型，四态：pass/flaky/fail/known）
 │   ├── eval_pending_answers.py       # 语义判断评估（词表 / LLM / 混合）
+│   ├── eval_kb_retrieval.py          # 知识检索评估
+│   ├── probe_intents.py              # 意图探针（比对话评估更灵敏）
 │   ├── turn_stats.py                 # 每轮诊断汇总（检索最佳分、未命中阈值）
+│   ├── prune_checkpoints.py          # 清理过期 checkpoint
+│   ├── graph_mermaid.py              # 从代码导出主图 / 提交子图 mermaid
 │   └── gen_factual_golden.py         # 事实问答快照生成
 ├── tests/                           # 单测 + 冒烟（tests/fixtures 存语料）
 ├── docs/                            # 设计文档
 │   ├── graph.mmd / graph_commit.mmd  # 主图与提交子图（从代码导出，测试钉住）
 │   ├── judgment-map.md               # 语义判断点盘点（哪些接模型、哪些永不接）
+│   ├── intent-shape.md               # 结构化意图设计与取舍记录
+│   ├── knowledge-gaps.md             # 游戏介绍写作规范
 │   ├── observability.md              # 每轮诊断落库
 │   ├── reply-style.md                # 文案规范
+│   ├── todo.md                       # 待办与已完成变更日志
 │   └── postmortem.md                 # 复盘：问题类型、根因、本轮教训
 ├── app.py                           # 应用入口（lifespan 管理 ChatRuntime）
 ├── requirements.txt
@@ -367,6 +399,7 @@ SESSION_SECRET=replace_with_a_long_random_string
 ```
 
 数据库默认使用 `sqlite:///data/boardgame_booking.db`。需要换路径时设置 `DATABASE_URL`。
+门店城市在 `config/store.py`（默认「大连市」），天气查询用这一份。
 
 常见配置方向：
 
@@ -409,7 +442,7 @@ pytest
 # 2) 端到端冒烟：真模型 + 真库 + 真图
 pytest -m smoke
 
-# 3) 对话级评估：27 条多轮用例，每条跑 N 遍，允许偶发（flaky）单独列出
+# 3) 对话级评估：多轮用例，每条跑 N 遍，允许偶发（flaky）单独列出
 .venv/Scripts/python.exe tools/eval_conversations.py --runs 2
 ```
 
@@ -417,9 +450,9 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **367 passed / 19 deselected** | 含分层、协议、文案、单复数等守卫 |
+| `pytest` | **512 passed / 19 deselected** | 含分层、协议、文案、天气、行为等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
-| 对话级评估 | **27 条 × 2 遍全过** | 断言最终状态 + 轨迹（同一问题最多问几次） |
+| 对话级评估 | **34 条 × 2 遍全过** | 断言最终状态 + 轨迹（同一问题最多问几次） |
 
 评估的判定分四态：`pass` / `flaky` / `fail` / `known`（已记录缺陷，通过反而要报喜）。
 没全过的用例会连同**实际回复**追加到 `data/eval_failures.jsonl` —— 终端里的细节滚过去就没了，
@@ -430,9 +463,13 @@ pytest -m smoke
 ```bash
 python tools/turn_stats.py              # 每轮诊断汇总（检索最佳分、未命中阈值、缺参）
 python tools/eval_pending_answers.py    # 语义判断：词表 / 纯 LLM / 混合 的准确率对比
+python tools/eval_kb_retrieval.py       # 知识检索评估
+python tools/probe_intents.py           # 意图探针（对提示词改动更敏感）
+python tools/prune_checkpoints.py       # 清理过期 checkpoint
+python tools/graph_mermaid.py --check   # 主图 / 提交子图文档是否与代码一致
 ```
 
-每轮对话的走向（走了哪条路、检索最高分、命中几篇）落在 `turn_diagnostics` 表里，
+每轮对话的走向（走了哪条路、检索最高分、命中几篇、天气状态）落在 `turn_diagnostics` 表里，
 `/health` 能看到当前进程的知识库篇数与代码版本。
 
 ## 主要页面
@@ -472,6 +509,3 @@ python tools/eval_pending_answers.py    # 语义判断：词表 / 纯 LLM / 混�
 这个项目把 **LangGraph 单图编排 + 领域模块**、RAG、用户行为分析、预约调度放在桌游门店场景中验证，也可以作为学习 AI Agent 工程化、状态图编排、分层架构和业务自动化的综合实践项目。
 
 对外口径注意：本仓库**不是**多套独立 Agent 进程互调；面试若被问「为什么多 Agent」，应如实说成「职责按领域拆模块，编排收敛成一张状态图」，再讲和多 Agent 方案的取舍。
-
-
-

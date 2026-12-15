@@ -32,7 +32,7 @@ pytest tests/test_graph.py -q
 | `ports.py` | 端口 + 工厂 | 领域能力注入图节点的唯一入口 |
 | `text.py` | 回复文案 | `[REPLY][谁]` / `[THOUGHT][谁]` 统一收口 |
 | `nodes/` | 节点 | 按副作用拆分：entry / classify / booking / consult / commit / finish |
-| `graph.py` | 主图接线 | 11 个节点 + 条件边 + checkpointer |
+| `graph.py` | 主图接线 | 12 个节点（含 commit 子图与 weather_reminder）+ 条件边 + checkpointer |
 | `subgraphs/commit.py` | 提交子图 | check / ask / lookup / summary / write |
 | `demo.py` | 离线演示 | 五轮：咨询追问 → 预约追问 → 摘要 → 落单 |
 | `examples/live_chat.py` | 真机验证 | 证明能接上你现有的 FactualResponder / 知识库 |
