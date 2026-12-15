@@ -19,7 +19,7 @@ Boardgame Booking AI Agent 是一个面向桌游门店场景的智能预约与�
 - **RAG 知识咨询**：规则、地址、收费等叙述性问题走 FAISS 检索，再由大模型生成回答，支持流式输出。
 - **智能预约管理**：按游戏目录、主持类型、人数、主持人专长和 `host_schedules` 档期匹配。指定主持人没空时推荐相似主持人并等待确认；自助场次直接保存，不占档。支持取消已落单；草稿有过期策略（约 30 分钟内静默续用，超时确认或作废）。
 - **用户行为分析**：预约和咨询记在当前用户名下；预约行为流水只存 `booking_id` 指针，偏好与回访分析读 `bookings` 表。回访问候使用注册称呼、常玩游戏、常约主持人，以及 12:00–22:00 内的空闲时间。
-- **预约结果里的天气**：落单成功后经独立节点 `weather_reminder` 查询（本机 stdio MCP：`mcp_servers/weather/`，客户端在 `adapters/mcp/`）。按预约时刻向 Open-Meteo 查门店城市（`config/store.py` 的 `CITY`）预报，以「天气助手」单独一条气泡追出。不需要 API key；查不到就不追加，不影响已落单事实。
+- **预约结果里的天气**：落单成功后由独立节点 `weather_reminder` 按预约时刻查天气预报，以「天气助手」单独一条气泡追出；查不到就不追加，不影响已落单事实。接入方式（本机 stdio MCP）
 - **按节点流式输出**：聊天按节点增量推送，预约成功与天气可分两条气泡。
 - **Embedding 缓存优化**：通过数据库缓存和文件缓存减少重复向量计算，提高知识检索性能。
 - **数据管理能力**：支持知识库、主持人和用户行为数据的管理，并在数据变化后自动维护索引。启动时空表由 `bootstrap/seed.py` 写入种子（`config/seed_*.py`）。
@@ -49,6 +49,10 @@ SQLAlchemy 读写、FAISS、Embedding、密码哈希、进程级缓存。
 
 **`adapters/`** 同属 I/O 侧：只懂协议怎么连（如 MCP stdio / 超时 / 拍平返回），不懂预约或草稿。
 配置清单在 `config/mcp_servers.py`，实现进程在 `mcp_servers/<name>/`。
+
+目前只有一条 MCP 链路：天气。客户端 `adapters/mcp/weather_client.py`（stdio，进程级单例），
+服务端 `mcp_servers/weather/server.py`（Open-Meteo，无需 API key；门店城市读 `config/store.py` 的 `CITY`）。
+失败只记 `last_status`（`no_city` / `out_of_range` / `upstream` / `timeout` / `error`）并跳过，不影响已落单事实。
 
 判据只有一条：**凡是"默认值 / 兜底 / 判定"，都属于 `domain/`；`services/` / `adapters/` 只做 I/O。**
 解析与默认值留在 domain，读知识库通过 `KnowledgeService`（方向朝下）。
@@ -84,7 +88,7 @@ dispatch ─┬─ book ───────→ commit ──→ weather_remind
           ├─ consult ────→ dispatch
           ├─ chat ───────→ dispatch
           ├─ ask_unclear → dispatch
-          ├─ commit ─────→ weather_reminder ──→ end_turn
+          ├─ commit ─────→ commit（子图；与 book 同一段后续）
           └─ end ────────→ end_turn
 
 commit（子图）: check ─┬─ ask / summary / write → END
@@ -245,7 +249,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 ├── graph/                     # 对话编排（LangGraph StateGraph）
 │   ├── graph.py                      # 主图 12 个节点接线 + checkpointer（AsyncSqliteSaver）
 │   ├── subgraphs/commit.py           # 提交子图（check / ask / lookup / summary / write）
-│   ├── state.py                      # 三层状态契约：session / draft / turn
+│   ├── state.py                      # 两层状态契约：会话层（pending / draft / booking）/ turn 层
 │   ├── pending.py                    # 待答问题：创建、归位、过期
 │   ├── draft_policy.py               # 草稿过期：静默续用 / 确认 / 作废
 │   ├── nlu.py                        # 拆句 / 意图理解 / JSON 容错（含 host_type 枚举约束）
@@ -257,7 +261,8 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── parse/                        # 纯正则：中文数字、时长、时间形状
 │   ├── nodes/                        # entry / guard / classify / booking / consult / commit / weather / finish
 │   ├── demo.py                       # 离线演示（脚本化模型）
-│   └── examples/live_chat.py         # 真依赖验证脚本
+│   ├── examples/live_chat.py         # 真依赖验证脚本
+│   └── README.md                     # 图的详细设计说明
 ├── domain/                          # 领域实现（不含编排）
 │   ├── common/                       # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
 │   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻、营业时间
@@ -327,6 +332,9 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── reply-style.md                # 文案规范
 │   ├── todo.md                       # 待办与已完成变更日志
 │   └── postmortem.md                 # 复盘：问题类型、根因、本轮教训
+├── openspec/                        # 规格与变更记录（spec 驱动：proposal / design / tasks / specs）
+├── data/                            # 运行期数据（boardgame_booking.db、checkpoints.db）
+├── pytest.ini                       # smoke marker；默认 -m "not smoke"
 ├── app.py                           # 应用入口（lifespan 管理 ChatRuntime）
 ├── requirements.txt
 ├── .env.example
@@ -336,6 +344,8 @@ commit（子图）: check ─┬─ ask / summary / write → END
 ## 快速开始
 
 ### 1. 创建虚拟环境
+
+需要 Python 3.10+（代码里用了 `str | None` 这类写法；本项目开发用 3.12）。
 
 ```bash
 python -m venv .venv
@@ -469,8 +479,9 @@ python tools/prune_checkpoints.py       # 清理过期 checkpoint
 python tools/graph_mermaid.py --check   # 主图 / 提交子图文档是否与代码一致
 ```
 
-每轮对话的走向（走了哪条路、检索最高分、命中几篇、天气状态）落在 `turn_diagnostics` 表里，
-`/health` 能看到当前进程的知识库篇数与代码版本。
+每轮对话的走向（走了哪条路、`stop_reason` 为什么停、检索最高分、命中几篇、天气状态）落在
+`turn_diagnostics` 表里，`tools/turn_stats.py` 能看 `stop_reason` 分布；`/health` 能看到当前
+进程的知识库篇数与代码版本。
 
 ## 主要页面
 
