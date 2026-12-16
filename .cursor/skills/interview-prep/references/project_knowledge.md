@@ -90,8 +90,8 @@
 - `src/boardgame_booking/domain/user_behavior/behavior_recorder.py`
 - `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py`
 - `src/boardgame_booking/domain/user_behavior/preference_manager.py`
-- 推荐：**未实现**。原先那具 `schedule` 调度骨架只打印"本次没有生成新的推荐"，已删除（2026-12-08）；
-  要做时按 `docs/todo.md` 的扩展方向重新设计——面试别说"有推荐闭环"。
+- 推荐：**未实现**。原先那具 `schedule` 调度骨架只打印"本次没有生成新的推荐"，已删除（2026-12-08，
+  见 `docs/done.md` 的 A3 条目；推荐的数据层残留同批删掉）。要做时重新设计——面试别说"有推荐闭环"。
 
 ## 模型与配置
 

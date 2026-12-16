@@ -4,7 +4,7 @@
 `services/` 是 domain 的数据门面，统一负责"取连接、抓异常、返回干净的结果"。
 分析的**口径**在 domain 侧（`PatternAnalyzer` / `PreferenceManager`），不在这里。
 
-原先这里还住着两样东西，已删除（见 `docs/todo.md` 的 A2 条目）：
+原先这里还住着两样东西，已删除（见 `docs/done.md` 的 A2 条目）：
 
 - `analyze_user_patterns` 及三个 helper（约 100 行）：全仓零调用，
   且口径与 `PatternAnalyzer.analyze_user_preferences` **不一致**

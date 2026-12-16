@@ -335,12 +335,15 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── knowledge-gaps.md                                          # 游戏介绍写作规范
 │   ├── observability.md                                           # 每轮诊断落库
 │   ├── reply-style.md                                             # 文案规范
-│   ├── todo.md                                                    # 待办与已完成变更日志
+│   ├── todo.md                                                    # 待办（唯一来源；只放未完成）
+│   ├── done.md                                                    # 已完成记录（从 todo.md 迁出，只增不改）
+│   ├── decisions.md                                               # 决策记录：判断过不做 / 已知取舍 + 触发条件
 │   └── postmortem.md                                              # 复盘：问题类型、根因、本轮教训
 ├── openspec/                                                      # 规格与变更记录（spec 驱动：proposal / design / tasks / specs）
 ├── data/                                                          # 运行期数据（boardgame_booking.db、checkpoints.db）
 ├── pyproject.toml                                                 # 项目元数据 + 依赖 + 测试配置（唯一来源；`pip install -e ".[dev]"`）
 ├── .env.example
+├── AGENTS.md                                                      # agent 入口卡（去哪看 + 本仓库的坑）
 └── README.md
 ```
 

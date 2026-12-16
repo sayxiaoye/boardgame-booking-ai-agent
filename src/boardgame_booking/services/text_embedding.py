@@ -9,7 +9,7 @@
 2. **同步调用跑在事件循环里**。`async def search_with_meta(...)` 里直接调 `embed_input()`，
    一次检索就把整个 worker 卡住（同进程的 SSE、健康检查全停）。
    异步路径请用 `aembed_input()` / `aembed_many()` —— 它们把阻塞调用丢进线程池。
-   （`find_best_match_indices` 仍是同步函数，它由 domain 的同步代码调用，见 docs/todo.md。）
+   （`find_best_match_indices` 仍是同步函数，它由 domain 的同步代码调用，见 `docs/done.md`。）
 """
 
 import asyncio
