@@ -9,6 +9,8 @@
     .venv/Scripts/python.exe tools/eval_conversations.py --runs 1    # 快跑
     .venv/Scripts/python.exe tools/eval_conversations.py -k 放弃     # 只跑名字含关键字的
     .venv/Scripts/python.exe tools/eval_conversations.py --show-all  # 每轮回复都打出来
+    .venv/Scripts/python.exe tools/eval_conversations.py --runs 1 --report        # 写 data/eval_reports/<时间戳>.json
+    .venv/Scripts/python.exe tools/eval_conversations.py --report reports/       # 写到指定目录
 
 语料：`tests/fixtures/conversations.json`
 
@@ -24,7 +26,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import re
+import subprocess
 import sys
 import tempfile
 from datetime import datetime, timedelta
@@ -191,11 +195,110 @@ def log_failures(rows, runs: int) -> int:
     return written
 
 
+# --------------------------------------------------------------------------- 报告
+
+# 报告里只记「影响模型选择的非密钥环境变量」，别把 key 写进文件
+_MODEL_ENV_KEYS = (
+    "MODEL_PROVIDER", "LLM_MODEL", "AZURE_OPENAI_DEPLOYMENT",
+    "EMBEDDING_PROVIDER", "EMBEDDING_MODEL",
+)
+
+# 终端里的六种状态 → 报告里的四种（known-ok / known-flaky 归 known，known_fail 另记）
+_CANONICAL_STATUS = {
+    "pass": "pass",
+    "flaky": "flaky",
+    "FAIL": "fail",
+    "known": "known",
+    "known-ok": "known",
+    "known-flaky": "known",
+}
+
+
+def _git_revision() -> dict:
+    """短 commit + 是否有未提交改动；git 不可用（没装 / 权限 / 超时）就返回 {}。"""
+    try:
+        rev = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=ROOT, capture_output=True, text=True, timeout=3,
+        )
+        if rev.returncode != 0:
+            return {}
+        info = {"commit": rev.stdout.strip()}
+        status = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=ROOT, capture_output=True, text=True, timeout=3,
+        )
+        if status.returncode == 0:
+            info["dirty"] = bool(status.stdout.strip())
+        return info
+    except Exception:
+        return {}
+
+
+def _env_fingerprint() -> dict:
+    return {k: os.getenv(k) for k in _MODEL_ENV_KEYS if os.getenv(k)}
+
+
+def summarize(rows) -> dict:
+    """终端汇总和 JSON 报告共用的计数（各状态互斥）。"""
+    return {
+        "total": len(rows),
+        "pass": sum(1 for _, s, _, _ in rows if s == "pass"),
+        "flaky": sum(1 for _, s, _, _ in rows if s in ("flaky", "known-flaky")),
+        "fail": sum(1 for _, s, _, _ in rows if s == "FAIL"),
+        "known": sum(1 for _, s, _, _ in rows if s in ("known", "known-ok")),
+    }
+
+
+def build_report(rows, *, runs: int, keyword: str = "", at=None, git=None, env=None) -> dict:
+    """把一次评估的结果整理成可对比的 JSON 报告。"""
+    stamp = at or datetime.now()
+    cases = []
+    for case, status, wins, fails in rows:
+        item = {
+            "name": case["name"],
+            "status": _CANONICAL_STATUS[status],
+            "wins": wins,
+            "runs": runs,
+        }
+        if case.get("known_fail"):
+            item["known_fail"] = True
+        if fails:
+            item["bad"] = fails[0][0]
+        cases.append(item)
+    return {
+        "timestamp": stamp.isoformat(timespec="seconds"),
+        "corpus": CORPUS.relative_to(ROOT).as_posix(),
+        "runs": runs,
+        "keyword": keyword or None,
+        "git": _git_revision() if git is None else git,
+        "env": _env_fingerprint() if env is None else env,
+        "summary": summarize(rows),
+        "cases": cases,
+    }
+
+
+def write_report(report: dict, directory) -> Path:
+    """写到 `<directory>/<时间戳>.json`；同一秒写两次就加 `-2`、`-3` 不覆盖。"""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.fromisoformat(report["timestamp"]).strftime("%Y%m%d_%H%M%S")
+    target = directory / f"{stamp}.json"
+    n = 2
+    while target.exists():
+        target = directory / f"{stamp}-{n}.json"
+        n += 1
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return target
+
+
 async def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--runs", type=int, default=2, help="每条跑几遍（默认 2）")
     parser.add_argument("-k", dest="keyword", default="", help="只跑名字含该关键字的用例")
     parser.add_argument("--show-all", action="store_true", help="打印每轮回复")
+    parser.add_argument("--report", nargs="?", const="", default=None, metavar="DIR",
+                        help="把本次结果写成 JSON 报告（默认目录 data/eval_reports/，文件名时间戳）")
     args = parser.parse_args()
 
     # 诊断表写到临时文件：评估不能污染开发库的统计
@@ -264,20 +367,19 @@ async def main() -> int:
                     print(f"  - {line}")
                 print(f"  最后回复：{replies[-1][:120] if replies else '(空)'}")
 
-        # 各状态互斥，别把 known-ok 同时算进 pass 和 known
-        total = len(rows)
-        passed = sum(1 for _, s, _, _ in rows if s == "pass")
-        flaky = sum(1 for _, s, _, _ in rows if s in ("flaky", "known-flaky"))
-        known = sum(1 for _, s, _, _ in rows if s in ("known", "known-ok"))
-        failed = sum(1 for _, s, _, _ in rows if s == "FAIL")
+        counts = summarize(rows)
         print(
-            f"\n合计 {total} 条：pass {passed} · flaky {flaky} · fail {failed} · "
-            f"known {known}"
+            f"\n合计 {counts['total']} 条：pass {counts['pass']} · flaky {counts['flaky']} · "
+            f"fail {counts['fail']} · known {counts['known']}"
         )
         files = log_failures(rows, args.runs)
         if files:
             print(f"失败明细已追加 {files} 条 -> {FAIL_LOG}")
-        return 0 if failed == 0 else 1
+        if args.report is not None:
+            directory = Path(args.report).expanduser() if args.report.strip() else ROOT / "data" / "eval_reports"
+            report = build_report(rows, runs=args.runs, keyword=args.keyword)
+            write_report(report, directory)
+        return 0 if counts["fail"] == 0 else 1
     finally:
         weather = getattr(deps, "weather", None)
         if weather is not None and hasattr(weather, "stop"):

@@ -11,6 +11,17 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/16_21:31:20 · 评估报告留档 + 语料覆盖统计（测评+观测补强 a）**（2026-12-16）——
+  `tools/eval_conversations.py` 加 `--report [DIR]`：默认写 `data/eval_reports/<YYYYMMDD_HHMMSS>.json`
+  （同一秒重复写追加 `-2` 不覆盖）；字段含 timestamp / corpus / runs / keyword / git（短 hash + dirty，
+  git 不可用就是 `{}`）/ 模型环境指纹（只记 5 个非密钥环境变量）/ summary / 每条 name + status
+  （pass|flaky|fail|known）+ wins + bad；终端输出与判定不变（汇总计数抽成 `summarize(rows)`，
+  终端与报告共用）。
+  新增 `tools/eval_coverage.py`：`given`/`draft` 键分布、8 个 `expect` 键覆盖、场景正则关键字命中、
+  known_fail 数、零覆盖清单。首份全量基线：`--runs 1` 34 条 pass 34 / flaky 0 / fail 0 / known 0
+  （`data/eval_reports/20261216_214747.json`）；覆盖统计：断言 8 键全有，场景「确认落单 / 推荐 / 天气」0 覆盖。
+  新增 `tests/test_eval_tools.py` 5 条单测。**验证**：`pytest -q` 523 passed, 19 deselected。
+
 - [x] **2026/12/16_10:08:18 · 阶段 2：src 布局 + 单包 `boardgame_booking` + 依赖迁进 pyproject**（2026-12-16）——
   `git mv` 9 个顶层包（adapters/api/bootstrap/config/db/domain/graph/services/web）到
   `src/boardgame_booking/`；`app.py` → `src/boardgame_booking/main.py`；新增
