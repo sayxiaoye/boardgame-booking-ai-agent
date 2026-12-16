@@ -301,6 +301,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── host_types.py                 # HostType + 中文 + 两个转换函数
 │   ├── speakers.py                   # 发言人、[REPLY][谁] 前缀（含天气助手）
 │   ├── store.py                      # 门店经营常量（CITY 等）
+│   ├── paths.py                      # 运行期路径（模板 / 静态 / 数据目录 / DSN），与 cwd 无关
 │   ├── mcp_servers.py                # MCP 启动清单与超时
 │   ├── database.py                   # DATABASE_URL 等库连接配置
 │   ├── seed_games.py / seed_hosts.py / seed_knowledge.py
@@ -334,7 +335,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   └── postmortem.md                 # 复盘：问题类型、根因、本轮教训
 ├── openspec/                        # 规格与变更记录（spec 驱动：proposal / design / tasks / specs）
 ├── data/                            # 运行期数据（boardgame_booking.db、checkpoints.db）
-├── pytest.ini                       # smoke marker；默认 -m "not smoke"
+├── pyproject.toml                   # 项目元数据 + 测试配置（原 pytest.ini 已并入）
 ├── app.py                           # 应用入口（lifespan 管理 ChatRuntime）
 ├── requirements.txt
 ├── .env.example
@@ -408,7 +409,7 @@ SESSION_SECRET=replace_with_a_long_random_string
 # EXPOSE_FINGERPRINT=0
 ```
 
-数据库默认使用 `sqlite:///data/boardgame_booking.db`。需要换路径时设置 `DATABASE_URL`。
+数据库默认落在 `<仓库根>/data/boardgame_booking.db`（绝对路径，与 cwd 无关；路径事实只在 `config/paths.py` 一处）。改数据目录设 `DATA_DIR`，换整条连接串设 `DATABASE_URL`（优先）。模板与静态资源同样从 `__file__` 推导，所以可以从任意目录启动。
 门店城市在 `config/store.py`（默认「大连市」），天气查询用这一份。
 
 常见配置方向：

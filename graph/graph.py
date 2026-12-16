@@ -13,12 +13,10 @@ from typing import Any, Optional
 
 from langgraph.graph import END, START, StateGraph
 
+from config.paths import CHECKPOINT_FILE
 from graph.subgraphs.commit import build_commit_graph
 from graph.nodes import make_all_nodes
 from graph.state import State
-
-CHECKPOINT_DIR = "data"
-CHECKPOINT_FILE = "checkpoints.db"
 
 
 async def open_sqlite_checkpointer(path: Optional[str] = None):
@@ -31,7 +29,7 @@ async def open_sqlite_checkpointer(path: Optional[str] = None):
     import aiosqlite
     from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-    target = path or os.path.join(CHECKPOINT_DIR, CHECKPOINT_FILE)
+    target = path or str(CHECKPOINT_FILE)
     os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
     conn = await aiosqlite.connect(target)
     return AsyncSqliteSaver(conn)

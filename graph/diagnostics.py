@@ -23,7 +23,9 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-DB_PATH = "data/boardgame_booking.db"
+from config.paths import DB_FILE
+
+DB_PATH = str(DB_FILE)
 KEEP_DAYS = 7
 CLEAN_EVERY = 200
 FRAGMENT_CHARS = 60

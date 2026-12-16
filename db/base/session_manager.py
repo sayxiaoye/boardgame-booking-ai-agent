@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, scoped_session
 from ..models import Base
+from config.paths import DEFAULT_DSN
 
 
 class SessionManager:
@@ -14,7 +15,7 @@ class SessionManager:
     3. 处理事务和异常回滚
     """
 
-    def __init__(self, db_path='sqlite:///data/boardgame_booking.db'):
+    def __init__(self, db_path=DEFAULT_DSN):
         """
         初始化会话管理器
 

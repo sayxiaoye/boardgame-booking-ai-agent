@@ -11,7 +11,7 @@
 跑法：
     pytest -m smoke               只跑冒烟
     pytest -m smoke -k 阿瓦隆      单独跑一句
-    pytest                        默认跳过（见 pytest.ini 的 addopts）
+    pytest                        默认跳过（见 pyproject.toml 的 [tool.pytest.ini_options].addopts）
 
 **不要在这里加"会真的落单"的用例** —— 跑的是开发库，只读不改。
 """

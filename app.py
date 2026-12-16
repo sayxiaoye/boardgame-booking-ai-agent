@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from config.session_secret import require_session_secret
-from config import fingerprint
+from config import fingerprint, paths
 from services.knowledge_service import KnowledgeService
 from typing import List, Optional
 import logging
@@ -53,6 +53,9 @@ async def initialize_system(application: FastAPI):
         logger.info("跳过系统初始化")
         return
     try:
+        # 数据目录可能还不存在（新机器 clone 下来没有 data/）—— SQLite 不会自己建。
+        paths.ensure_data_dir()
+
         logger.info("🚀 正在初始化智能预约系统...")
         
         from services import provider
@@ -174,7 +177,7 @@ def create_app() -> FastAPI:
     app.include_router(web_router)
 
     # 静态文件
-    app.mount("/static", StaticFiles(directory="web/static"), name="static")
+    app.mount("/static", StaticFiles(directory=str(paths.STATIC_DIR)), name="static")
 
     # 启动/关闭统一交给 lifespan（见上方 @asynccontextmanager），
     # 不再使用已废弃的 @app.on_event("startup")

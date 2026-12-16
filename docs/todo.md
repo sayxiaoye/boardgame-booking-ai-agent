@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **0 项** · 已完成 **87 项** · 最后刷新 2026-12-14
+**状态**：未完成 **0 项** · 已完成 **89 项** · 最后刷新 2026-12-15
 
 ---
 
@@ -51,6 +51,34 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/16_00:03:12 · 阶段 1：运行期路径唯一来源 `config/paths.py`（消灭 cwd 依赖）**（2026-12-15）——
+  新增 `config/paths.py`：`REPO_ROOT` / `TEMPLATES_DIR` / `STATIC_DIR`（从 `__file__` 推）；
+  `DATA_DIR`（默认 `<repo>/data`，`DATA_DIR` 环境变量可覆盖，相对值按仓库根解析）、
+  `DB_FILE` / `CHECKPOINT_FILE` / `HOST_EMBEDDINGS_FILE`、`DEFAULT_DSN` / `database_dsn()`
+  （`DATABASE_URL` 优先，默认 `sqlite:///<绝对路径>`）、`ensure_data_dir()`。
+  替换 15 个文件里的 cwd 相对字面量：`web/routes.py`（模板）、`app.py`（静态目录 + 启动时
+  `ensure_data_dir()`）、`graph/graph.py`（checkpoint）、`graph/diagnostics.py`（`DB_PATH`）、
+  `config/fingerprint.py::knowledge_docs` 默认值、`config/database.py`、`db/db_router.py`、
+  `db/base/session_manager.py`、6 个 `services/*` 的 `db_path` 默认值、
+  `services/text_embedding.py`（host embeddings）。
+  **测试**：`tests/test_paths.py`（5 条：cwd 无关、`DATA_DIR` 解析、`DATABASE_URL` 优先级、
+  `ensure_data_dir` 幂等、**换 cwd 后 `/` 仍 200**）；`test_architecture.py` 新守卫
+  `test_cwd_relative_runtime_paths_come_from_config_paths`（AST 扫字符串字面量，只许 `config/paths.py` 有）。
+  **验证**：`pytest -q` **518 passed, 19 deselected**（原 512 + 6）；从 `C:/Users/Administrator`
+  用 `--app-dir` 起 uvicorn：`GET /` 200、`GET /static/styles.css` 200。
+  README：树补 `config/paths.py`，数据库那段改为 `DATA_DIR` / `DATABASE_URL` 说明（原来写的
+  `DATABASE_URL` 实际没接线，现在真的生效）。
+
+- [x] **2026/12/15_23:32:04 · pyproject.toml 最小版**（2026-12-15）——
+  `pyproject.toml` 只做两件事：`[project]`（name / version / description / `requires-python = ">=3.10"`）
+  与 `[tool.pytest.ini_options]`（markers / addopts / testpaths 从 `pytest.ini` 原样搬入）。
+  **`pytest.ini` 删除**（一件事只有一处配置）；`pytest --collect-only` 显示 `configfile: pyproject.toml`。
+  依赖清单**仍只在 `requirements.txt`**，不在 `[project].dependencies` 重复（避免两个真相源）；
+  打包配置（`[build-system]` / `[tool.setuptools].packages`）留到 src 包化那一步。
+  README 结构树 `pytest.ini` → `pyproject.toml`；`tests/test_smoke.py` 的 `addopts` 注释跟改。
+  **验证**：`pytest -q` **512 passed, 19 deselected**；`pytest -m smoke --collect-only -q`
+  19/531 collected（与改前一致）。
 
 - [x] **2026/12/14_22:15:26 · `user_behaviors` 瘦身 + 列名对齐**（2026-12-14）——
   **列名对齐**：`user_behaviors.session_id` → **`conversation_id`**（值本来存的就是会话 id）。

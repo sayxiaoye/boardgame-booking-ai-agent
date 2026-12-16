@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
 from config.time_config import time_config
+from config.paths import DEFAULT_DSN
 from db.db_router import DatabaseRouter, shared_router
 
 import logging
@@ -24,7 +25,7 @@ MIN_CANCEL_LEAD = timedelta(hours=2)
 class BookingService:
     """预约服务类"""
 
-    def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
+    def __init__(self, db_path: str = DEFAULT_DSN, router=None):
         self.db_router = router or shared_router(db_path)
         self.host_repo = self.db_router.hosts
         self.booking_repo = self.db_router.bookings

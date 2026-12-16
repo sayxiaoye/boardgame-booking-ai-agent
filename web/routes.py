@@ -9,12 +9,13 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 from api.auth import require_login
 from api.chat_handler_graph import ChatRuntime, ProcessUserInput_stream
+from config.paths import TEMPLATES_DIR
 import logging
 
 # 创建logger实例
 logger = logging.getLogger(__name__)
 # 模板配置
-templates = Jinja2Templates(directory="web/templates")
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 # Web路由器
 router = APIRouter(tags=["Web界面"])

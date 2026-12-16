@@ -1,4 +1,5 @@
 from .base import SessionManager
+from config.paths import DEFAULT_DSN
 from .repositories import (
     BookingRepository, GameRepository, HostRepository, KnowledgeRepository,
     UserBehaviorRepository, UserRepository,
@@ -16,7 +17,7 @@ class DatabaseRouter:
     3. 协调各个Repository的操作
     """
     
-    def __init__(self, db_path: str = 'sqlite:///data/boardgame_booking.db'):
+    def __init__(self, db_path: str = DEFAULT_DSN):
         """
         初始化数据库路由器
         
@@ -151,7 +152,7 @@ class KnowledgeDBRouter:
 # ---------------------------------------------------------------------------
 import threading
 
-DEFAULT_DSN = "sqlite:///data/boardgame_booking.db"
+# 默认 DSN 来自 `config.paths.DEFAULT_DSN`（绝对路径；cwd 无关）。
 
 _shared: dict[str, "DatabaseRouter"] = {}
 _shared_lock = threading.Lock()

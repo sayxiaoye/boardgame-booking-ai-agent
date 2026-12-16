@@ -4,6 +4,7 @@ from typing import Any, Dict, Optional
 
 from sqlalchemy.exc import IntegrityError
 
+from config.paths import DEFAULT_DSN
 from db.db_router import DatabaseRouter, shared_router
 from services.passwords import hash_password, verify_password
 
@@ -19,7 +20,7 @@ class DuplicateUsernameError(AuthValidationError):
 
 
 class AuthService:
-    def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
+    def __init__(self, db_path: str = DEFAULT_DSN, router=None):
         self.db = router or shared_router(db_path)
         self.users = self.db.users
 

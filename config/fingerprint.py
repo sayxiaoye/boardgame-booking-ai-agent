@@ -25,6 +25,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+from config.paths import DB_FILE
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -47,10 +49,10 @@ def git_revision() -> str:
         return "nogit"
 
 
-def knowledge_docs(db_path: str = "data/boardgame_booking.db") -> int:
+def knowledge_docs(db_path: Optional[str] = None) -> int:
     """活跃知识文档数。读库而不是问服务：服务要建索引，太重。"""
     try:
-        conn = sqlite3.connect(db_path)
+        conn = sqlite3.connect(db_path or str(DB_FILE))
         try:
             row = conn.execute(
                 "select count(*) from knowledge_documents where is_active=1"

@@ -171,3 +171,45 @@ def test_services_never_import_agents():
             if stripped.startswith(("from domain", "import domain")):
                 offenders.append(f"{path.relative_to(ROOT)}: {stripped}")
     assert not offenders, f"服务层反向依赖了领域层：{offenders}"
+
+def _string_literals(path: Path):
+    """源码里的字符串字面量（跳过 docstring）。"""
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    doc_ids = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            body = getattr(node, "body", [])
+            if (body and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)):
+                doc_ids.add(id(body[0].value))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in doc_ids:
+            yield node.value
+
+
+def test_cwd_relative_runtime_paths_come_from_config_paths():
+    """`"data/…"` / `"web/…"` / `"sqlite:///data/…"` 这类相对 cwd 的字面量只许在 `config/paths.py`。
+
+    它们以前散在 8 个模块里 → 只有从仓库根启动才对；换目录启动首页模板找不到、库指到别处，
+    而且不报错。现在统一从 `config.paths` 取（绝对路径，`DATA_DIR` / `DATABASE_URL` 可覆盖）。
+    """
+    import re
+
+    pattern = re.compile(r"^(?:\./)?(?:data|web)/|^sqlite:///data/")
+    allowed = {ROOT / "config" / "paths.py"}
+    production = [ROOT / "app.py"]
+    for part in ("adapters", "api", "bootstrap", "config", "db", "domain", "graph",
+                 "services", "web", "mcp_servers"):
+        production.extend((ROOT / part).rglob("*.py"))
+
+    offenders = []
+    for path in production:
+        if path in allowed or "__pycache__" in path.parts:
+            continue
+        for literal in _string_literals(path):
+            if pattern.search(literal):
+                offenders.append(f"{path.relative_to(ROOT)}: {literal!r}")
+
+    assert not offenders, f"运行期路径请从 config.paths 取，不要写 cwd 相对字面量：{offenders}"
+

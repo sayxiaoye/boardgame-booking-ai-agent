@@ -15,6 +15,7 @@
 """
 
 from typing import Dict, Any, List
+from config.paths import DEFAULT_DSN
 from db.db_router import DatabaseRouter, shared_router
 import logging
 
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 class UserBehaviorService:
     """用户行为表的数据门面（读写转发，不做分析）。"""
 
-    def __init__(self, db_path: str = 'sqlite:///data/boardgame_booking.db', router=None):
+    def __init__(self, db_path: str = DEFAULT_DSN, router=None):
         self.db_router = router or shared_router(db_path)
         self.user_behavior_repo = self.db_router.user_behavior
 

@@ -2,6 +2,7 @@ import logging
 import threading
 from typing import List, Dict, Any, Optional
 
+from config.paths import DEFAULT_DSN
 from db.db_router import DatabaseRouter, shared_router
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ class HostService:
         with cls._cache_lock:
             cls._hosts_cache.clear()
 
-    def __init__(self, db_path: str = "sqlite:///data/boardgame_booking.db", router=None):
+    def __init__(self, db_path: str = DEFAULT_DSN, router=None):
         self._dsn = db_path
         self.db = router or shared_router(db_path)
 
