@@ -1,6 +1,6 @@
 ---
 name: setup-environment
-description: One-shot environment bootstrapper for the Boardgame Booking AI Agent. Creates a Python virtual environment, installs dependencies from requirements.txt, scaffolds a .env file with generic OpenAI-compatible LLM / embedding, prepares the data directory, and verifies the install. Use when user says "setup environment", "一键配置", "初始化环境", "install deps", "配置环境", "setup", "bootstrap", "搭建环境", or whenever a fresh checkout needs to be made runnable.
+description: One-shot environment bootstrapper for the Boardgame Booking AI Agent. Creates a Python virtual environment, installs the project in editable mode (pip install -e ".[dev]") from pyproject.toml, scaffolds a .env file with generic OpenAI-compatible LLM / embedding, prepares the data directory, and verifies the install. Use when user says "setup environment", "一键配置", "初始化环境", "install deps", "配置环境", "setup", "bootstrap", "搭建环境", or whenever a fresh checkout needs to be made runnable.
 ---
 
 # Setup Environment
@@ -23,7 +23,7 @@ Create / reuse .venv
         ↓
 Activate venv  (idempotent)
         ↓
-pip install -r requirements.txt
+pip install -e ".[dev]"
         ↓
 Ensure .env (copy from .env.example if missing, then prompt for model keys)
         ↓
@@ -31,7 +31,7 @@ Ensure data/ directory exists
         ↓
 Verify imports (fastapi, langchain, faiss, sqlalchemy, mcp …)
         ↓
-[optional] uvicorn app:app --host 127.0.0.1 --port 8001
+[optional] uvicorn boardgame_booking.main:app --host 127.0.0.1 --port 8001
 ```
 
 > **⚠️ Always use the project-local Python environment for this repository.**
@@ -162,7 +162,7 @@ Stop here if any value still looks like `your_..._here`. Tell the user: “Pleas
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
 `faiss-cpu` may take 1–2 minutes on first install — that is normal.
@@ -205,7 +205,7 @@ This script imports the critical packages and validates the model provider varia
 ### 9. (Optional) Launch
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 8001 --reload
+.\.venv\Scripts\python.exe -m uvicorn boardgame_booking.main:app --host 127.0.0.1 --port 8001
 ```
 
 Open <http://127.0.0.1:8001/docs> to confirm.
@@ -237,4 +237,4 @@ Open <http://127.0.0.1:8001/docs> to confirm.
     └── verify_env.py  ← import-level smoke test
 ```
 
-A `.env.example` template lives at the project root (sibling of `requirements.txt`) so the bootstrap scripts can copy it on a clean checkout.
+A `.env.example` template lives at the project root (sibling of `pyproject.toml`) so the bootstrap scripts can copy it on a clean checkout.

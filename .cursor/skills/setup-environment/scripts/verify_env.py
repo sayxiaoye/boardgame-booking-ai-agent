@@ -2,7 +2,7 @@
 """
 Smoke test for the Boardgame Booking AI Agent environment.
 
-Imports every critical third-party package declared in requirements.txt and
+Imports every critical third-party package declared in pyproject.toml and
 checks the .env file for required model provider keys. Exits with a non-zero
 status if anything is missing.
 
@@ -30,11 +30,13 @@ PACKAGES: list[tuple[str, str]] = [
     ("langchain_community",    "langchain-community"),
     ("faiss",                  "faiss-cpu"),
     ("numpy",                  "numpy"),
-    ("schedule",               "schedule"),
     ("sqlalchemy",             "sqlalchemy"),
+    ("langgraph",              "langgraph"),
+    ("langgraph.checkpoint.sqlite", "langgraph-checkpoint-sqlite"),
     ("requests",               "requests"),
     ("mcp",                    "mcp"),
     ("langchain_experimental", "langchain-experimental"),
+    ("boardgame_booking",      "boardgame-booking-ai-agent (editable)"),
 ]
 
 CHAT_PROVIDERS = {"qwen", "deepseek", "zhipu", "openai", "openai-compatible"}

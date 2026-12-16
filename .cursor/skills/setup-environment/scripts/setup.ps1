@@ -5,7 +5,7 @@
 .DESCRIPTION
   - Validates Python >= 3.10
   - Creates / reuses .venv
-  - Installs requirements.txt
+  - Installs the project (pip install -e ".[dev]") from pyproject.toml
   - Scaffolds .env from .env.example
   - Ensures data/ directory exists
   - Runs verify_env.py
@@ -15,7 +15,7 @@
   Recreate the .venv from scratch.
 
 .PARAMETER Run
-  After setup, launch `uvicorn app:app` on 127.0.0.1:8001.
+  After setup, launch `uvicorn boardgame_booking.main:app` on 127.0.0.1:8001.
 
 .PARAMETER NoVerify
   Skip the verify_env.py import smoke test.
@@ -209,7 +209,7 @@ if (-not (Test-Path $VenvPython)) { Write-Err ".venv python missing"; exit 1 }
 # ---------------------------------------------------------------- 4. pip install
 Write-Step "Installing dependencies (this may take a minute)"
 & $VenvPython -m pip install --upgrade pip --quiet
-& $VenvPython -m pip install -r requirements.txt
+& $VenvPython -m pip install -e ".[dev]"
 if ($LASTEXITCODE -ne 0) { Write-Err "pip install failed"; exit 1 }
 Write-Ok "Dependencies installed"
 
@@ -228,11 +228,11 @@ if (-not $NoVerify) {
 Write-Host "`n========================================================" -ForegroundColor Green
 Write-Host " Setup complete." -ForegroundColor Green
 Write-Host " Activate the venv with:  .\.venv\Scripts\Activate.ps1"   -ForegroundColor Green
-Write-Host " Then launch the app:     uvicorn app:app --host 127.0.0.1 --port 8001 --reload" -ForegroundColor Green
+Write-Host " Then launch the app:     python -m uvicorn boardgame_booking.main:app --host 127.0.0.1 --port 8001" -ForegroundColor Green
 Write-Host "========================================================`n" -ForegroundColor Green
 
 # ---------------------------------------------------------------- 7. optional run
 if ($Run) {
     Write-Step "Launching uvicorn on 127.0.0.1:8001"
-    & $VenvPython -m uvicorn app:app --host 127.0.0.1 --port 8001 --reload
+    & $VenvPython -m uvicorn boardgame_booking.main:app --host 127.0.0.1 --port 8001
 }

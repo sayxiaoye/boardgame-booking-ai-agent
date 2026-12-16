@@ -1,7 +1,7 @@
 # 游戏介绍：写作规范与现状
 
 > 状态：**已补齐**（2026-12-01）。6 款游戏各有 1 篇「游戏介绍」，文案在数据库里，
-> 种子同步在 `services/knowledge_service.py` 的 `default_knowledge`。
+> 种子同步在 `src/boardgame_booking/services/knowledge_service.py` 的 `default_knowledge`。
 
 ---
 

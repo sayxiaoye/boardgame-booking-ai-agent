@@ -168,7 +168,7 @@ VENV_PY="$PROJECT_ROOT/.venv/bin/python"
 # ----------------------------------------------------------- 4. pip install
 step "Installing dependencies (this may take a minute)"
 "$VENV_PY" -m pip install --upgrade pip --quiet
-"$VENV_PY" -m pip install -r requirements.txt
+"$VENV_PY" -m pip install -e ".[dev]"
 ok "Dependencies installed"
 
 # ----------------------------------------------------------- 5. data dir
@@ -187,7 +187,7 @@ cat <<EOF
 ${C_GREEN}========================================================
  Setup complete.
  Activate the venv with:  source .venv/bin/activate
- Then launch the app:     uvicorn app:app --host 127.0.0.1 --port 8001 --reload
+ Then launch the app:     python -m uvicorn boardgame_booking.main:app --host 127.0.0.1 --port 8001
 ========================================================${C_OFF}
 
 EOF
@@ -195,5 +195,5 @@ EOF
 # ----------------------------------------------------------- 7. optional run
 if [ "$RUN" -eq 1 ]; then
     step "Launching uvicorn on 127.0.0.1:8001"
-    exec "$VENV_PY" -m uvicorn app:app --host 127.0.0.1 --port 8001 --reload
+    exec "$VENV_PY" -m uvicorn boardgame_booking.main:app --host 127.0.0.1 --port 8001
 fi

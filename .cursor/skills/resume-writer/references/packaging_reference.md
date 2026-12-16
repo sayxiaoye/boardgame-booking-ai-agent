@@ -1,7 +1,7 @@
 # 智能预约系统简历包装参考
 
 > 原则：可以说"已有基础能力，并按成熟 Agent 项目的设计思路做了增强/规划"；不要把尚未完整生产化的能力说成已经全部落地。  
-> **现行架构口径**：LangGraph **单图编排** + `domain/` **领域模块**；不是多套 Agent 进程互调。
+> **现行架构口径**：LangGraph **单图编排** + `src/boardgame_booking/domain/` **领域模块**；不是多套 Agent 进程互调。
 
 ## 总体叙事
 
@@ -16,7 +16,7 @@
 **可以包装成**：短期会话状态 + 长期用户偏好。
 
 **已有基础**：
-- 短期：checkpointer 中的 `draft` / `pending` / `booking`（`graph/state.py`）。
+- 短期：checkpointer 中的 `draft` / `pending` / `booking`（`src/boardgame_booking/graph/state.py`）。
 - 长期：`UserBehavior`、`UserPreference`、`PreferenceManager`。
 - 行为数据：预约/咨询后记录，供偏好与回访使用。
 
@@ -43,7 +43,7 @@
 
 **已有基础**：
 - `graph` 主图 + commit 子图负责意图理解、路由、追问与落单。
-- `domain/factual|consultant|booking` 负责领域能力；`UserBehaviorFacade` 偏后台。
+- `src/boardgame_booking/domain/factual|consultant|booking` 负责领域能力；`UserBehaviorFacade` 偏后台。
 
 **简历推荐表达**：
 - "采用单图编排：图负责状态与副作用边界，领域模块负责预约规则、档期匹配与知识检索。"
@@ -55,17 +55,17 @@
 
 **不要这样写**：
 - 不要声称子 Agent P2P 通信、动态拉起独立进程。
-- 不要把意图分类/路由写成独立主控制器或路由器进程；现行入口是 `graph/` 单图节点。
+- 不要把意图分类/路由写成独立主控制器或路由器进程；现行入口是 `src/boardgame_booking/graph/` 单图节点。
 
 ## 包装方向 4：MCP 能力接入（已落地）+ RAG 知识层（应用内）
 
 **可以包装成**：预约成功后经本机 stdio MCP 查询天气；知识检索仍是应用内 FAISS。
 
 **已有基础**（都是源码，可被追问）：
-- MCP 客户端：`adapters/mcp/weather_client.py` —— owner task 独占 session、调用超时、失败降级为空串并写 `last_status`。
+- MCP 客户端：`src/boardgame_booking/adapters/mcp/weather_client.py` —— owner task 独占 session、调用超时、失败降级为空串并写 `last_status`。
 - MCP 服务端：`mcp_servers/weather/server.py` —— stdio 暴露 `get_current_weather`，返回 `{"status","text"}`；Open-Meteo，无 API key。
-- 注册表：`config/mcp_servers.py` —— `ServerSpec`（脚本路径 / 调用超时 / env 白名单），客户端按名字取。
-- 门店城市：`config/store.py` 唯一来源；接入点是落单成功后追加一段天气，失败不影响预约结果。
+- 注册表：`src/boardgame_booking/config/mcp_servers.py` —— `ServerSpec`（脚本路径 / 调用超时 / env 白名单），客户端按名字取。
+- 门店城市：`src/boardgame_booking/config/store.py` 唯一来源；接入点是落单成功后追加一段天气，失败不影响预约结果。
 - 轻量知识库：SQLite + Embedding + FAISS + `consult` 节点调用（**应用内**，不是 MCP）。
 
 **不要这样写**：

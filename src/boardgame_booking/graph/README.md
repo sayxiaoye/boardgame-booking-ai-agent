@@ -26,7 +26,7 @@ pytest tests/test_graph.py -q
 
 | 文件 | 作用 | 一句话 |
 |---|---|---|
-| `state.py` | 状态契约 | 三层：session / turn / derived |
+| `state.py` | 状态契约 | 两层：会话层（pending / draft / booking）/ turn 层 |
 | `pending.py` | 待答问题 | create / first / resolve / expire / read_answer |
 | `nlu.py` | 拆句 + 理解 | 拆句、意图与槽位理解 |
 | `ports.py` | 端口 + 工厂 | 领域能力注入图节点的唯一入口 |

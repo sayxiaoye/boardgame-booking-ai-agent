@@ -6,17 +6,17 @@
 ## 亮点 1：LangGraph 单图编排与跨回合续接
 
 **源码锚点**：
-- `graph/graph.py`
-- `graph/subgraphs/commit.py`
-- `graph/state.py`
-- `graph/pending.py`
-- `graph/nodes/`
-- `api/chat_handler_graph.py`
+- `src/boardgame_booking/graph/graph.py`
+- `src/boardgame_booking/graph/subgraphs/commit.py`
+- `src/boardgame_booking/graph/state.py`
+- `src/boardgame_booking/graph/pending.py`
+- `src/boardgame_booking/graph/nodes/`
+- `src/boardgame_booking/api/chat_handler_graph.py`
 
 **技术要点**：
 - 一张 `StateGraph` 负责入口、草稿守卫、拆句理解、预约/咨询分发与提交子图。
 - `pending` 结构化记录「问过什么、缺什么、答案回哪」；checkpointer 按 `thread_id` 跨进程恢复。
-- 领域能力在 `domain/factual|consultant|booking`，节点只做编排；写库集中在 `commit_write`。
+- 领域能力在 `src/boardgame_booking/domain/factual|consultant|booking`，节点只做编排；写库集中在 `commit_write`。
 
 **简历话术方向**：
 - "基于 LangGraph 构建单图对话编排：跨回合追问用 checkpointer + pending 续接，预约/咨询/事实问答由领域模块承接，避免多套 Agent 状态分叉。"
@@ -27,11 +27,11 @@
 ## 亮点 2：预约状态管理与智能主持人匹配
 
 **源码锚点**：
-- `domain/booking/booking_processor.py`
-- `domain/booking/host_finder.py`
-- `domain/booking/booking_database.py`
-- `graph/nodes/booking.py`
-- `graph/nodes/commit.py`
+- `src/boardgame_booking/domain/booking/booking_processor.py`
+- `src/boardgame_booking/domain/booking/host_finder.py`
+- `src/boardgame_booking/domain/booking/booking_database.py`
+- `src/boardgame_booking/graph/nodes/booking.py`
+- `src/boardgame_booking/graph/nodes/commit.py`
 
 **技术要点**：
 - 草稿维护游戏、人数、时间、时长、主持类型与点名主持人。
@@ -47,15 +47,15 @@
 
 **源码锚点**：
 - `README.md`
-- `api/`
-- `graph/`
-- `domain/`
-- `services/`
-- `db/`
+- `src/boardgame_booking/api/`
+- `src/boardgame_booking/graph/`
+- `src/boardgame_booking/domain/`
+- `src/boardgame_booking/services/`
+- `src/boardgame_booking/db/`
 - `tests/test_architecture.py`
 
 **技术要点**：
-- Web → API → Orchestration → Domain → Services → DB；叶子层 `config/`、`domain/common/`。
+- Web → API → Orchestration → Domain → Services → DB；叶子层 `src/boardgame_booking/config/`、`src/boardgame_booking/domain/common/`。
 - 架构测试钉住：平级领域不互相顶层 import、services 不 import domain、图文档与代码一致。
 
 **简历话术方向**：
@@ -66,10 +66,10 @@
 ## 亮点 4：RAG 咨询与 FAISS 知识库检索
 
 **源码锚点**：
-- `services/knowledge_service.py`
-- `domain/consultant/knowledge_retriever.py`
-- `graph/nodes/consult.py`
-- `api/knowledge.py`
+- `src/boardgame_booking/services/knowledge_service.py`
+- `src/boardgame_booking/domain/consultant/knowledge_retriever.py`
+- `src/boardgame_booking/graph/nodes/consult.py`
+- `src/boardgame_booking/api/knowledge.py`
 
 **技术要点**：
 - SQLite 存知识正文；FAISS 语义检索；未过阈值可观测 `best_score`。
@@ -83,11 +83,11 @@
 ## 亮点 5：用户行为记录与长期偏好记忆
 
 **源码锚点**：
-- `domain/user_behavior/behavior_recorder.py`
-- `domain/user_behavior/pattern_analyzer.py`
-- `domain/user_behavior/preference_manager.py`
-- `services/user_behavior_service.py`
-- `db/models.py`
+- `src/boardgame_booking/domain/user_behavior/behavior_recorder.py`
+- `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py`
+- `src/boardgame_booking/domain/user_behavior/preference_manager.py`
+- `src/boardgame_booking/services/user_behavior_service.py`
+- `src/boardgame_booking/db/models.py`
 
 **技术要点**：
 - 记录咨询/预约行为；沉淀常玩游戏、常约主持人、常用时长。
@@ -101,8 +101,8 @@
 ## 亮点 6：行为分析与偏好沉淀（推荐未实现）
 
 **源码锚点**：
-- `domain/user_behavior/pattern_analyzer.py`
-- `domain/user_behavior/facade.py`
+- `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py`
+- `src/boardgame_booking/domain/user_behavior/facade.py`
 
 **技术要点**：
 - 已有行为记录、偏好模型与回访判定（30 天 / ≥2 单）。
@@ -117,9 +117,9 @@
 ## 亮点 7：可配置模型 Provider 与 Embedding 匹配
 
 **源码锚点**：
-- `config/model_provider.py`
-- `services/text_embedding.py`
-- `requirements.txt`
+- `src/boardgame_booking/config/model_provider.py`
+- `src/boardgame_booking/services/text_embedding.py`
+- `pyproject.toml`
 
 **技术要点**：
 - Chat 与 Embedding Provider 分离；OpenAI-compatible 后端可切换。
@@ -133,11 +133,11 @@
 ## 亮点 8：FastAPI 流式体验与发言协议
 
 **源码锚点**：
-- `app.py`
-- `api/chat_handler_graph.py`
-- `config/speakers.py`
-- `graph/text.py`
-- `domain/consultant/response_generator.py`
+- `src/boardgame_booking/main.py`
+- `src/boardgame_booking/api/chat_handler_graph.py`
+- `src/boardgame_booking/config/speakers.py`
+- `src/boardgame_booking/graph/text.py`
+- `src/boardgame_booking/domain/consultant/response_generator.py`
 
 **技术要点**：
 - FastAPI + AsyncGenerator；整轮图跑完后按块吐字（打字机效果）。
@@ -151,12 +151,12 @@
 ## 亮点 9：MCP 能力接入（已落地）+ RAG 知识层（应用内）
 
 **源码锚点**：
-- MCP：`adapters/mcp/weather_client.py`、`mcp_servers/weather/server.py`、`config/mcp_servers.py`
-- RAG：`services/knowledge_service.py`、`domain/consultant/`、`graph/nodes/consult.py`
+- MCP：`src/boardgame_booking/adapters/mcp/weather_client.py`、`mcp_servers/weather/server.py`、`src/boardgame_booking/config/mcp_servers.py`
+- RAG：`src/boardgame_booking/services/knowledge_service.py`、`src/boardgame_booking/domain/consultant/`、`src/boardgame_booking/graph/nodes/consult.py`
 
 **技术要点**：
 - 天气走本机 stdio MCP：客户端用 owner task 管 session，失败返回空串并区分 `no_city` / `upstream` / `timeout`，落单文案照常输出。
-- 服务端与客户端分离，启动方式集中在 `config/mcp_servers.py`；门店城市在 `config/store.py`，天气服务不猜默认城市。
+- 服务端与客户端分离，启动方式集中在 `src/boardgame_booking/config/mcp_servers.py`；门店城市在 `src/boardgame_booking/config/store.py`，天气服务不猜默认城市。
 - 知识检索仍是应用内 FAISS，未拆成独立 MCP 服务 —— 两者别混成"RAG over MCP"。
 
 **简历话术方向**：

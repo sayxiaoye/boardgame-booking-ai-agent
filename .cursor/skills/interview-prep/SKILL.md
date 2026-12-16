@@ -49,7 +49,7 @@ Start from real questions RQ01-RQ03 when possible:
 
 Expected follow-up angles:
 - Layered architecture: Web/API/Agents/Services/DB.
-- Startup flow in `app.py`.
+- Startup flow in `src/boardgame_booking/main.py`.
 - What happens from user input to streaming response.
 
 ### Direction 2: Real Interview Deep-Dive

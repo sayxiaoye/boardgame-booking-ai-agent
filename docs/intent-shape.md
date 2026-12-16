@@ -26,13 +26,13 @@ postmortem 附录里，A 类（解析/规则）14 条中，有 **9 条**是同�
 
 ## 2. 现状（代码事实）
 
-**Item 就是 NLU 的 JSON 原样**，在 `graph/nodes/classify.py:43-46` 直接 append：
+**Item 就是 NLU 的 JSON 原样**，在 `src/boardgame_booking/graph/nodes/classify.py:43-46` 直接 append：
 
 ```python
 items.append(await understand(chain, fragment, draft, history, pending_text))
 ```
 
-字段（`graph/nlu.py:115` `understand()`）：
+字段（`src/boardgame_booking/graph/nlu.py:115` `understand()`）：
 
 | 字段 | 类型 | 谁写 | 谁读 | 问题 |
 |---|---|---|---|---|
@@ -86,7 +86,7 @@ Item = {
 
 ## 4. 规则表（顺序即优先级）
 
-把 `domain/factual/intent.py:87` 的 if 链搬成数据表。**顺序就是优先级**，这是治"规则互相踩"的关键。
+把 `src/boardgame_booking/domain/factual/intent.py:87` 的 if 链搬成数据表。**顺序就是优先级**，这是治"规则互相踩"的关键。
 
 | 序 | kind | 触发（示意） | 数据源 | 输出 |
 |---|---|---|---|---|
@@ -123,7 +123,7 @@ Item = {
 > 判定细则都很短（合计 295 行），拆成"25 行空壳 + 264 行实心"两个文件只会多一次跳转。
 > 拆分阈值写进了模块 docstring：**规则超过 15 行、或某类细则需要自己的依赖时再拆**。
 
-- 在 `domain/factual/intent.py` 里把 if 链改成 `RULES` 表 + `match()`。**单文件**：判定细则都很短（一个文件 295 行），拆两半会让"空壳 + 实心"各占一个文件。
+- 在 `src/boardgame_booking/domain/factual/intent.py` 里把 if 链改成 `RULES` 表 + `match()`。**单文件**：判定细则都很短（一个文件 295 行），拆两半会让"空壳 + 实心"各占一个文件。
 - `classify_utterance()` 保留为唯一对外入口，签名不变。
 - 行为快照：46 句语料 + `tests/fixtures/factual_intent_golden.json` 逐条比对；外加"每条规则都要被语料命中"的覆盖率断言。
 - 落地后 `intent.py` 约 295 行；**超过 15 行规则、或某类细则开始需要自己的依赖**，再拆 `rules/` 子包。
@@ -151,7 +151,7 @@ Item = {
 > 2. 真正坏的是**查询串污染**：查询串 = 原话 + 草稿槽位，草稿里的旧游戏会被当成
 >    "用户也提到了它"。实测：草稿是血染钟楼时问「阿瓦隆几个人」，答成两款都介绍一遍。
 
-- 修法（`graph/nodes/consult.py`）：用户**已经点名**游戏时，不把草稿的 `game` 拼进查询；
+- 修法（`src/boardgame_booking/graph/nodes/consult.py`）：用户**已经点名**游戏时，不把草稿的 `game` 拼进查询；
   没点名时（"几个人能玩"）仍然拼 —— 那种情况草稿就是必要上下文。
 - 单测：`test_named_game_is_not_polluted_by_the_draft`（记录事实层实际收到的查询串）。
 - 冒烟：`test_draft_game_does_not_leak_into_a_new_question`（开单血染 → 问阿瓦隆，不许提血染）。

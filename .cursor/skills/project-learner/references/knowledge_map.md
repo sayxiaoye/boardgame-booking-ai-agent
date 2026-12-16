@@ -6,83 +6,83 @@
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D1.1 | 项目解决的业务问题与用户流程 | `README.md`, `app.py` | RQ01, RQ02, RQ03 |
-| D1.2 | 分层职责与依赖方向（含编排层） | `README.md`, `api/`, `graph/`, `domain/`, `services/`, `db/` | RQ01 |
-| D1.3 | FastAPI 启动与 ChatRuntime lifespan | `app.py`, `api/chat_handler_graph.py` | RQ01 |
-| D1.4 | Web/API/图/领域/Service/DB 端到端链路 | `app.py`, `api/chat_handler_graph.py`, `web/routes.py`, `graph/graph.py` | RQ01, RQ10 |
+| D1.1 | 项目解决的业务问题与用户流程 | `README.md`, `src/boardgame_booking/main.py` | RQ01, RQ02, RQ03 |
+| D1.2 | 分层职责与依赖方向（含编排层） | `README.md`, `src/boardgame_booking/api/`, `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/`, `src/boardgame_booking/services/`, `src/boardgame_booking/db/` | RQ01 |
+| D1.3 | FastAPI 启动与 ChatRuntime lifespan | `src/boardgame_booking/main.py`, `src/boardgame_booking/api/chat_handler_graph.py` | RQ01 |
+| D1.4 | Web/API/图/领域/Service/DB 端到端链路 | `src/boardgame_booking/main.py`, `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/web/routes.py`, `src/boardgame_booking/graph/graph.py` | RQ01, RQ10 |
 
 ## D2 单图编排与意图路由
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D2.1 | LangGraph 主图职责与节点拆分 | `graph/graph.py`, `graph/nodes/` | RQ08, RQ15 |
-| D2.2 | NLU 拆句与意图理解 | `graph/nlu.py`, `graph/nodes/classify.py` | RQ08 |
-| D2.3 | State / pending / checkpointer 跨回合续接 | `graph/state.py`, `graph/pending.py` | RQ09 |
-| D2.4 | 条件边路由与提交子图 | `graph/graph.py`, `graph/subgraphs/commit.py` | RQ08, RQ09 |
-| D2.5 | 单图编排 vs 多 Agent 进程的取舍 | `graph/`, `domain/` | RQ14, RQ15 |
+| D2.1 | LangGraph 主图职责与节点拆分 | `src/boardgame_booking/graph/graph.py`, `src/boardgame_booking/graph/nodes/` | RQ08, RQ15 |
+| D2.2 | NLU 拆句与意图理解 | `src/boardgame_booking/graph/nlu.py`, `src/boardgame_booking/graph/nodes/classify.py` | RQ08 |
+| D2.3 | State / pending / checkpointer 跨回合续接 | `src/boardgame_booking/graph/state.py`, `src/boardgame_booking/graph/pending.py` | RQ09 |
+| D2.4 | 条件边路由与提交子图 | `src/boardgame_booking/graph/graph.py`, `src/boardgame_booking/graph/subgraphs/commit.py` | RQ08, RQ09 |
+| D2.5 | 单图编排 vs 多 Agent 进程的取舍 | `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/` | RQ14, RQ15 |
 
 ## D3 预约流程与状态管理
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D3.1 | book / commit 节点主流程 | `graph/nodes/booking.py`, `graph/nodes/commit.py` | RQ01 |
-| D3.2 | draft / booking / agreed_summary 字段设计 | `graph/state.py`, `docs/draft-lifecycle.md` | RQ01 |
-| D3.3 | 槽位抽取与归一 | `graph/nlu.py`, `graph/clock.py` | RQ11 |
-| D3.4 | BookingProcessor 组合校验 | `domain/booking/booking_processor.py` | RQ11 |
-| D3.5 | 推荐确认、取消与草稿守卫 | `graph/nodes/guard.py`, `graph/draft_policy.py` | RQ09, RQ11 |
+| D3.1 | book / commit 节点主流程 | `src/boardgame_booking/graph/nodes/booking.py`, `src/boardgame_booking/graph/nodes/commit.py` | RQ01 |
+| D3.2 | draft / booking / agreed_summary 字段设计 | `src/boardgame_booking/graph/state.py`, `src/boardgame_booking/graph/draft_policy.py` | RQ01 |
+| D3.3 | 槽位抽取与归一 | `src/boardgame_booking/graph/nlu.py`, `src/boardgame_booking/graph/clock.py` | RQ11 |
+| D3.4 | BookingProcessor 组合校验 | `src/boardgame_booking/domain/booking/booking_processor.py` | RQ11 |
+| D3.5 | 推荐确认、取消与草稿守卫 | `src/boardgame_booking/graph/nodes/guard.py`, `src/boardgame_booking/graph/draft_policy.py` | RQ09, RQ11 |
 
 ## D4 RAG 知识库与分块策略
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D4.1 | 强结构数据不分块 / 走事实层 | `domain/factual/`, `services/host_service.py` | RQ04 |
-| D4.2 | 长文本分块与知识写入 | `services/knowledge_service.py` | RQ04 |
-| D4.3 | 知识加载、embedding 与 FAISS 索引 | `services/knowledge_service.py` | RQ05 |
-| D4.4 | RAG 质量观测（best_score / 诊断表） | `graph/diagnostics.py`, `tools/turn_stats.py` | RQ06 |
-| D4.5 | 咨询节点：事实库 + 知识库 | `graph/nodes/consult.py`, `domain/consultant/` | RQ13 |
+| D4.1 | 强结构数据不分块 / 走事实层 | `src/boardgame_booking/domain/factual/`, `src/boardgame_booking/services/host_service.py` | RQ04 |
+| D4.2 | 长文本分块与知识写入 | `src/boardgame_booking/services/knowledge_service.py` | RQ04 |
+| D4.3 | 知识加载、embedding 与 FAISS 索引 | `src/boardgame_booking/services/knowledge_service.py` | RQ05 |
+| D4.4 | RAG 质量观测（best_score / 诊断表） | `src/boardgame_booking/graph/diagnostics.py`, `tools/turn_stats.py` | RQ06 |
+| D4.5 | 咨询节点：事实库 + 知识库 | `src/boardgame_booking/graph/nodes/consult.py`, `src/boardgame_booking/domain/consultant/` | RQ13 |
 
 ## D5 主持人推荐与 Embedding/FAISS
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D5.1 | create_embedding_model 配置 | `config/model_provider.py` | RQ05 |
-| D5.2 | 相似度匹配流程 | `services/text_embedding.py` | RQ05 |
-| D5.3 | 主持人档案与档期推荐 | `services/host_service.py`, `domain/booking/host_finder.py` | RQ04 |
-| D5.4 | embedding 缓存与性能成本 | `services/text_embedding.py`, `services/host_service.py` | RQ10 |
+| D5.1 | create_embedding_model 配置 | `src/boardgame_booking/config/model_provider.py` | RQ05 |
+| D5.2 | 相似度匹配流程 | `src/boardgame_booking/services/text_embedding.py` | RQ05 |
+| D5.3 | 主持人档案与档期推荐 | `src/boardgame_booking/services/host_service.py`, `src/boardgame_booking/domain/booking/host_finder.py` | RQ04 |
+| D5.4 | embedding 缓存与性能成本 | `src/boardgame_booking/services/text_embedding.py`, `src/boardgame_booking/services/host_service.py` | RQ10 |
 
 ## D6 用户行为学习与主动推荐
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D6.1 | 行为记录 | `domain/user_behavior/behavior_recorder.py` | RQ12 |
-| D6.2 | 偏好管理 | `domain/user_behavior/preference_manager.py` | RQ12 |
-| D6.3 | 模式分析 | `domain/user_behavior/pattern_analyzer.py` | RQ12 |
-| D6.4 | 推荐能力（**未实现**，原调度骨架已删） | `docs/todo.md`、`domain/user_behavior/pattern_analyzer.py` | RQ12 |
+| D6.1 | 行为记录 | `src/boardgame_booking/domain/user_behavior/behavior_recorder.py` | RQ12 |
+| D6.2 | 偏好管理 | `src/boardgame_booking/domain/user_behavior/preference_manager.py` | RQ12 |
+| D6.3 | 模式分析 | `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py` | RQ12 |
+| D6.4 | 推荐能力（**未实现**，原调度骨架已删） | `docs/todo.md`、`src/boardgame_booking/domain/user_behavior/pattern_analyzer.py` | RQ12 |
 
 ## D7 API/Web/流式响应与延迟
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D7.1 | ProcessUserInput_stream 入口 | `api/chat_handler_graph.py` | RQ10 |
-| D7.2 | ainvoke 后切块吐字（非图事件流） | `api/chat_handler_graph.py`, `graph/nodes/finish.py` | RQ10 |
-| D7.3 | Web routes 与前端协议 `[REPLY]`/`[THOUGHT]` | `web/routes.py`, `config/speakers.py`, `web/templates/` | RQ10 |
-| D7.4 | 超时兜底与首段可见延迟 | `api/chat_handler_graph.py` | RQ10, RQ11 |
+| D7.1 | ProcessUserInput_stream 入口 | `src/boardgame_booking/api/chat_handler_graph.py` | RQ10 |
+| D7.2 | ainvoke 后切块吐字（非图事件流） | `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/graph/nodes/finish.py` | RQ10 |
+| D7.3 | Web routes 与前端协议 `[REPLY]`/`[THOUGHT]` | `src/boardgame_booking/web/routes.py`, `src/boardgame_booking/config/speakers.py`, `src/boardgame_booking/web/templates/` | RQ10 |
+| D7.4 | 超时兜底与首段可见延迟 | `src/boardgame_booking/api/chat_handler_graph.py` | RQ10, RQ11 |
 
 ## D8 数据库与持久化
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D8.1 | SQLAlchemy models | `db/models.py` | RQ05 |
-| D8.2 | db_router 与会话管理 | `db/db_router.py`, `db/base/session_manager.py` | RQ05 |
-| D8.3 | Repository 模式 | `db/repositories/` | RQ05 |
-| D8.4 | SQLite 本地化与 checkpointer | `db/`, `data/checkpoints.db`, `graph/graph.py` | RQ05 |
+| D8.1 | SQLAlchemy models | `src/boardgame_booking/db/models.py` | RQ05 |
+| D8.2 | db_router 与会话管理 | `src/boardgame_booking/db/db_router.py`, `src/boardgame_booking/db/base/session_manager.py` | RQ05 |
+| D8.3 | Repository 模式 | `src/boardgame_booking/db/repositories/` | RQ05 |
+| D8.4 | SQLite 本地化与 checkpointer | `src/boardgame_booking/db/`, `data/checkpoints.db`, `src/boardgame_booking/graph/graph.py` | RQ05 |
 
 ## D9 模型配置、框架选型与工程化
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
-| D9.1 | Chat LLM 与 Embedding provider 分离 | `config/model_provider.py`, `.env.example` | RQ05 |
-| D9.2 | Qwen/OpenAI-compatible/Azure 配置 | `config/model_provider.py`, `.env.example` | RQ05 |
-| D9.3 | LangChain + LangGraph 选型 | `requirements.txt`, `graph/`, `domain/` | RQ07 |
+| D9.1 | Chat LLM 与 Embedding provider 分离 | `src/boardgame_booking/config/model_provider.py`, `.env.example` | RQ05 |
+| D9.2 | Qwen/OpenAI-compatible/Azure 配置 | `src/boardgame_booking/config/model_provider.py`, `.env.example` | RQ05 |
+| D9.3 | LangChain + LangGraph 选型 | `pyproject.toml`, `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/` | RQ07 |
 | D9.4 | 评估体系（单测 / 冒烟 / 对话评估） | `tests/`, `tools/eval_conversations.py` | RQ11 |
 | D9.5 | 分层守卫与环境配置 | `tests/test_architecture.py`, `.cursor/skills/setup-environment/` | RQ11 |

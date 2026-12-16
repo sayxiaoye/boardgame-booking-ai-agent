@@ -4,30 +4,30 @@
 
 ## 总体架构
 
-六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`graph/`）→ Domain（`domain/`）→ Services → DB。  
-`config/`、`domain/common/`、`adapters/` 是叶子层：`adapters/` 只讲传输、超时与错误翻译，不许 import 业务层（守卫在 `tests/test_adapters_mcp.py`）。
+六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`src/boardgame_booking/graph/`）→ Domain（`src/boardgame_booking/domain/`）→ Services → DB。  
+`src/boardgame_booking/config/`、`src/boardgame_booking/domain/common/`、`src/boardgame_booking/adapters/` 是叶子层：`src/boardgame_booking/adapters/` 只讲传输、超时与错误翻译，不许 import 业务层（守卫在 `tests/test_adapters_mcp.py`）。
 
 关键入口：
-- `app.py`: FastAPI 应用、lifespan、`ChatRuntime` 预热/关闭 checkpointer。
-- `api/chat_handler_graph.py`: 按登录用户隔离的流式聊天；`ainvoke` 整轮后按块吐字。
-- `web/routes.py`: 页面与聊天接口（聊天需登录）。
+- `src/boardgame_booking/main.py`: FastAPI 应用、lifespan、`ChatRuntime` 预热/关闭 checkpointer。
+- `src/boardgame_booking/api/chat_handler_graph.py`: 按登录用户隔离的流式聊天；`ainvoke` 整轮后按块吐字。
+- `src/boardgame_booking/web/routes.py`: 页面与聊天接口（聊天需登录）。
 
 ## 编排：一张 LangGraph，不是多套 Agent 进程
 
 关键代码：
-- `graph/graph.py`: 主图（约 11 个节点）+ `AsyncSqliteSaver` checkpointer。
-- `graph/subgraphs/commit.py`: 提交子图（check / ask / lookup / summary / write）。
-- `graph/state.py`: session / turn 状态契约；`pending` 跨回合续接。
-- `graph/pending.py`: 待答问题 create / resolve / expire / read_answer。
-- `graph/nlu.py`: 拆句 + 意图理解（JSON）。
-- `graph/ports.py`: 外部依赖端口与生产工厂。
-- `graph/nodes/`: entry / guard / classify / booking / consult / commit / finish。
+- `src/boardgame_booking/graph/graph.py`: 主图（12 个节点）+ `AsyncSqliteSaver` checkpointer。
+- `src/boardgame_booking/graph/subgraphs/commit.py`: 提交子图（check / ask / lookup / summary / write）。
+- `src/boardgame_booking/graph/state.py`: session / turn 状态契约；`pending` 跨回合续接。
+- `src/boardgame_booking/graph/pending.py`: 待答问题 create / resolve / expire / read_answer。
+- `src/boardgame_booking/graph/nlu.py`: 拆句 + 意图理解（JSON）。
+- `src/boardgame_booking/graph/ports.py`: 外部依赖端口与生产工厂。
+- `src/boardgame_booking/graph/nodes/`: entry / guard / classify / booking / consult / commit / weather / finish。
 
 领域模块（被节点调用，自己不做编排）：
-- `domain/factual/`: 事实问答（档期、档案、游戏字段）。
-- `domain/consultant/`: RAG 咨询。
-- `domain/booking/`: 预约规则、主持人匹配、落单文案。
-- `domain/user_behavior/facade.py`: 用户行为门面（记录 / 分析 / 回访文案，偏后台，不在主图热路径）。
+- `src/boardgame_booking/domain/factual/`: 事实问答（档期、档案、游戏字段）。
+- `src/boardgame_booking/domain/consultant/`: RAG 咨询。
+- `src/boardgame_booking/domain/booking/`: 预约规则、主持人匹配、落单文案。
+- `src/boardgame_booking/domain/user_behavior/facade.py`: 用户行为门面（记录 / 分析 / 回访文案，偏后台，不在主图热路径）。
 
 面试答题要点：
 - **对外口径**：单图编排 + 领域模块。不要答成「多个 Agent 各自跑、互相 RPC」。
@@ -38,11 +38,11 @@
 ## MCP 接入（天气）
 
 关键代码：
-- `adapters/mcp/weather_client.py`: stdio MCP 客户端；**owner task**（`weather-mcp-owner`）独占 session 的 enter/call/exit，`stop()` 只 cancel 该 task，避免跨任务关闭。
-- `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_current_weather`；Open-Meteo，返回 `{"status","text"}` JSON。
-- `config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有一份。客户端 5s > 服务端冷启动预算 4s。
-- `config/store.py`: 门店城市唯一来源；`commit` 显式 `fetch(CITY)`，天气服务本身没有默认城市。
-- `graph/nodes/commit.py`（`commit_write`）：落单成功后追加天气行；失败不影响预约结果，原因记进 `diag.weather`。
+- `src/boardgame_booking/adapters/mcp/weather_client.py`: stdio MCP 客户端；**owner task**（`weather-mcp-owner`）独占 session 的 enter/call/exit，`stop()` 只 cancel 该 task，避免跨任务关闭。
+- `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_weather`；Open-Meteo，返回 `{"status","text"}` JSON。
+- `src/boardgame_booking/config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有一份。客户端 5s > 服务端冷启动预算 4s。
+- `src/boardgame_booking/config/store.py`: 门店城市唯一来源；`commit` 显式 `fetch(CITY)`，天气服务本身没有默认城市。
+- `src/boardgame_booking/graph/nodes/weather.py`（`weather_reminder`，独立节点）：落单成功后追加天气行；失败不影响预约结果，原因记进 `diag.weather`。`commit_write` 只写库。
 
 面试答题要点：
 - 只有一个 server、一个 tool，接入点是"落单成功后的附加文案"，不是模型的自主工具调用（没有 ToolNode 循环）。
@@ -52,12 +52,12 @@
 ## 预约流程
 
 关键代码：
-- `graph/nodes/booking.py`: 改草稿、确认/拒绝推荐。
-- `graph/nodes/commit.py`: 缺槽追问、查档、摘要、落单。
-- `domain/booking/booking_processor.py`: 组合校验、槽位更新规则。
-- `domain/booking/host_finder.py`: 档期匹配与相似推荐。
-- `domain/booking/booking_database.py`: 落单。
-- `domain/booking/message_builder.py`: 用户可见文案。
+- `src/boardgame_booking/graph/nodes/booking.py`: 改草稿、确认/拒绝推荐。
+- `src/boardgame_booking/graph/nodes/commit.py`: 缺槽追问、查档、摘要、落单。
+- `src/boardgame_booking/domain/booking/booking_processor.py`: 组合校验、槽位更新规则。
+- `src/boardgame_booking/domain/booking/host_finder.py`: 档期匹配与相似推荐。
+- `src/boardgame_booking/domain/booking/booking_database.py`: 落单。
+- `src/boardgame_booking/domain/booking/message_builder.py`: 用户可见文案。
 
 要能解释：
 - 必填槽：game、player_count、start_time、duration；非自助还要 host_type / host_name。
@@ -67,10 +67,10 @@
 ## RAG 与知识问答
 
 关键代码：
-- `services/knowledge_service.py`: 知识加载、向量索引、检索（含 `search_with_meta` / best_score）。
-- `api/knowledge.py`: 知识接口（注意：管理面当前未强制登录）。
-- `domain/consultant/`: 检索、提示词、回答生成。
-- `graph/nodes/consult.py`: 先事实库、再知识库；清单类问题直接读游戏目录。
+- `src/boardgame_booking/services/knowledge_service.py`: 知识加载、向量索引、检索（含 `search_with_meta` / best_score）。
+- `src/boardgame_booking/api/knowledge.py`: 知识接口（注意：管理面当前未强制登录）。
+- `src/boardgame_booking/domain/consultant/`: 检索、提示词、回答生成。
+- `src/boardgame_booking/graph/nodes/consult.py`: 先事实库、再知识库；清单类问题直接读游戏目录。
 
 真实问题答题要点：
 - 强结构数据（档期、人数、主持人档案）走事实层/目录，不交给 RAG 编。
@@ -80,29 +80,29 @@
 ## 主持人匹配与 Embedding
 
 关键代码：
-- `services/text_embedding.py`: embedding 与相似度排序。
-- `services/host_service.py`: 主持人数据与缓存。
-- `domain/booking/host_finder.py`: 推荐入口。
+- `src/boardgame_booking/services/text_embedding.py`: embedding 与相似度排序。
+- `src/boardgame_booking/services/host_service.py`: 主持人数据与缓存。
+- `src/boardgame_booking/domain/booking/host_finder.py`: 推荐入口。
 
 ## 用户行为学习与推荐
 
 关键代码：
-- `domain/user_behavior/behavior_recorder.py`
-- `domain/user_behavior/pattern_analyzer.py`
-- `domain/user_behavior/preference_manager.py`
+- `src/boardgame_booking/domain/user_behavior/behavior_recorder.py`
+- `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py`
+- `src/boardgame_booking/domain/user_behavior/preference_manager.py`
 - 推荐：**未实现**。原先那具 `schedule` 调度骨架只打印"本次没有生成新的推荐"，已删除（2026-12-08）；
   要做时按 `docs/todo.md` 的扩展方向重新设计——面试别说"有推荐闭环"。
 
 ## 模型与配置
 
 关键代码：
-- `config/model_provider.py`: `create_chat_model`, `create_embedding_model`。
+- `src/boardgame_booking/config/model_provider.py`: `create_chat_model`, `create_embedding_model`。
 - `.env.example`: MODEL_PROVIDER 与 EMBEDDING_PROVIDER 分离；`SESSION_SECRET` 必填。
 
 ## 性能与评估
 
 真实问题答题要点：
 - 当前流式是整轮生成后再切块（非节点级/token 级图事件流）。
-- 路径：用户请求 → `web/routes.py` → `ProcessUserInput_stream` → `graph.ainvoke` → 按 `STREAM_CHUNK` 吐出。
+- 路径：用户请求 → `src/boardgame_booking/web/routes.py` → `ProcessUserInput_stream` → `graph.ainvoke` → 按 `STREAM_CHUNK` 吐出。
 - 评估三层：`pytest`（单测+架构守卫）→ `pytest -m smoke`（真模型）→ `tools/eval_conversations.py`（多轮轨迹）。
 - Agent 好坏标准：任务成功率、槽位抽取、路由是否走对、pending 是否接上、RAG 命中/忠实性、落单正确性、首段可见延迟。
