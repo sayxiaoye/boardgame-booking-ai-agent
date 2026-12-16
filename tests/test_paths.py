@@ -1,6 +1,6 @@
 """运行期路径（`config/paths.py`）的契约：与 cwd 无关、可用环境变量覆盖。
 
-背景：模板、静态文件、数据库、checkpoint、embedding 缓存的路径以前是相对 cwd 的字面量，
+背景：模板、静态文件、数据库、checkpoint 的路径以前是相对 cwd 的字面量，
 只有从仓库根启动才对。这些用例钉住"换个目录启动也对"。
 """
 
@@ -26,7 +26,6 @@ def test_paths_are_absolute_and_cwd_independent(monkeypatch, tmp_path):
     assert paths.DB_FILE.is_absolute()
     assert paths.DB_FILE.parent == paths.DATA_DIR
     assert paths.CHECKPOINT_FILE.parent == paths.DATA_DIR
-    assert paths.HOST_EMBEDDINGS_FILE.parent == paths.DATA_DIR
     # DSN 是绝对路径，不再是 `sqlite:///data/...` 这种相对 cwd 的写法
     assert paths.DEFAULT_DSN.startswith("sqlite:///")
     assert paths.DEFAULT_DSN != "sqlite:///data/boardgame_booking.db"

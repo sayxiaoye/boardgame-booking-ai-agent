@@ -2,7 +2,7 @@
 
 安装后的布局（src 布局）：`src/boardgame_booking/`；本文件在 `config/paths.py`。
 
-问题：模板、静态文件、数据库、checkpoint、embedding 缓存的路径以前是相对 cwd
+问题：模板、静态文件、数据库、checkpoint 的路径以前是相对 cwd
 的字面量（`"web/templates"`、`"data/boardgame_booking.db"` …）。只有从仓库根启动才对；
 换个目录起服务 → 首页找不到模板、库指到别处，而且不报错（指纹里知识库会显示 -1 篇）。
 
@@ -10,8 +10,7 @@
 - 仓库内资源（`web/…`）从 `__file__` 推出来，与 cwd 无关；
 - 数据目录默认 `<repo>/data`，可用环境变量 `DATA_DIR` 覆盖（部署挂卷用）；
   相对路径的 `DATA_DIR` 按仓库根解析；
-- 数据库 DSN 默认 `sqlite:///<DATA_DIR>/boardgame_booking.db`，可用 `DATABASE_URL` 覆盖
-  （与 `config/database.py` 一直写在文档里的行为一致，现在真的生效）；
+- 数据库 DSN 默认 `sqlite:///<DATA_DIR>/boardgame_booking.db`，可用 `DATABASE_URL` 覆盖；
 - `ensure_data_dir()` 在启动时建数据目录 —— SQLite 不会自己建目录，新机器 clone 下来没有 `data/`。
 
 环境变量在 import 时读一次（和其它 config 一样，改了要重启进程）。
@@ -58,7 +57,6 @@ DATA_DIR = _resolve_data_dir()
 # ---- 数据文件（运行时生成，不入库） ----
 DB_FILE = DATA_DIR / "boardgame_booking.db"
 CHECKPOINT_FILE = DATA_DIR / "checkpoints.db"
-HOST_EMBEDDINGS_FILE = DATA_DIR / "host_embeddings.pkl"
 
 # 默认 SQLite DSN：绝对路径（SQLAlchemy 的 sqlite URL 用 as_posix()）。
 _BASE_DSN = f"sqlite:///{DB_FILE.as_posix()}"

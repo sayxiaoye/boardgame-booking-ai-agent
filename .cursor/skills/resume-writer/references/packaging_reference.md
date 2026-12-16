@@ -63,7 +63,7 @@
 
 **已有基础**（都是源码，可被追问）：
 - MCP 客户端：`src/boardgame_booking/adapters/mcp/weather_client.py` —— owner task 独占 session、调用超时、失败降级为空串并写 `last_status`。
-- MCP 服务端：`mcp_servers/weather/server.py` —— stdio 暴露 `get_current_weather`，返回 `{"status","text"}`；Open-Meteo，无 API key。
+- MCP 服务端：`mcp_servers/weather/server.py` —— stdio 暴露 `get_weather`，返回 `{"status","text"}`；Open-Meteo，无 API key。
 - 注册表：`src/boardgame_booking/config/mcp_servers.py` —— `ServerSpec`（脚本路径 / 调用超时 / env 白名单），客户端按名字取。
 - 门店城市：`src/boardgame_booking/config/store.py` 唯一来源；接入点是落单成功后追加一段天气，失败不影响预约结果。
 - 轻量知识库：SQLite + Embedding + FAISS + `consult` 节点调用（**应用内**，不是 MCP）。

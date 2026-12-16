@@ -13,15 +13,12 @@
 """
 
 import asyncio
-import os
-import pickle
 import threading
 
 import faiss
 import numpy as np
 
 from boardgame_booking.config.model_provider import create_embedding_model
-from boardgame_booking.config.paths import HOST_EMBEDDINGS_FILE
 
 _lock = threading.Lock()
 _client = None
@@ -80,19 +77,3 @@ def find_best_match_indices(text: str, candidates: list) -> list:
     _, indices = index.search(text_emb, len(candidates))
     return indices[0][: len(candidates)].tolist()
 
-
-def save_host_embeddings(embeddings, indices, path=None):
-    """保存主持人嵌入向量和索引到本地"""
-    path = path or str(HOST_EMBEDDINGS_FILE)
-    with open(path, "wb") as f:
-        pickle.dump({"embeddings": embeddings, "indices": indices}, f)
-
-
-def load_host_embeddings(path=None):
-    """加载本地保存的嵌入向量和索引"""
-    path = path or str(HOST_EMBEDDINGS_FILE)
-    if not os.path.exists(path):
-        return None, None
-    with open(path, "rb") as f:
-        data = pickle.load(f)
-        return data.get("embeddings"), data.get("indices")

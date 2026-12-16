@@ -14,10 +14,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from boardgame_booking.config.session_secret import require_session_secret
 from boardgame_booking.config import fingerprint, paths
-from boardgame_booking.services.knowledge_service import KnowledgeService
-from typing import List, Optional
 import logging
-import asyncio
 from contextlib import asynccontextmanager
 
 # 导入路由
@@ -28,20 +25,6 @@ from boardgame_booking.web import router as web_router
 # 配置日志
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-# Pydantic模型
-from pydantic import BaseModel
-
-class KnowledgeRequest(BaseModel):
-    content: str
-    category: str
-    keywords: List[str] = []
-
-class SearchRequest(BaseModel):
-    query: str
-    top_k: int = 5
-    category: Optional[str] = None
-
 
 async def initialize_system(application: FastAPI):
     """系统启动时自动初始化。

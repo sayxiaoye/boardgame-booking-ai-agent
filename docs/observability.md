@@ -1,6 +1,6 @@
 # 观测落库：每轮对话的"判断依据"留痕
 
-> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 228 单测 / 19 冒烟。
+> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 518 单测 / 19 冒烟。
 > 范围：只记"这一轮系统凭什么这么答"，不碰业务数据。
 
 ---

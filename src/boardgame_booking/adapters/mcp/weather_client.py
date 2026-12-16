@@ -77,7 +77,7 @@ async def _close(*context_managers: Any) -> None:
 
 
 class WeatherMcpClient:
-    """stdio MCP 客户端，工具名 get_current_weather。"""
+    """stdio MCP 客户端，工具名 get_weather。"""
 
     def __init__(
         self,
