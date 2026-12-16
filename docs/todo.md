@@ -14,7 +14,7 @@
 > 5. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`
 >    （config / common / parse / 领域）。
 
-**状态**：未完成 **0 项** · 已完成 **89 项** · 最后刷新 2026-12-15
+**状态**：未完成 **0 项** · 已完成 **90 项** · 最后刷新 2026-12-16
 
 ---
 
@@ -51,6 +51,38 @@
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/16_10:08:18 · 阶段 2：src 布局 + 单包 `boardgame_booking` + 依赖迁进 pyproject**（2026-12-16）——
+  `git mv` 9 个顶层包（adapters/api/bootstrap/config/db/domain/graph/services/web）到
+  `src/boardgame_booking/`；`app.py` → `src/boardgame_booking/main.py`；新增
+  `boardgame_booking/__init__.py`、`__main__.py`（`python -m boardgame_booking`）、
+  `graph/examples/__init__.py`。`mcp_servers/`、`tools/`、`tests/` 留在包外。
+  **import 改写**：118 个文件，`from X` → `from boardgame_booking.X`（254 条顶层 import），
+  含 `import app as app_module` → `from boardgame_booking import main as app_module`；
+  tools 的 `sys.path` 指向 `src/`；`graph/demo.py` 等 docstring 的 `-m` 命令跟改。
+  **路径**：`config/paths.py` 拆出 `PACKAGE_DIR`（web/ 随包）与 `REPO_ROOT`（向上找
+  `pyproject.toml`，找不到退回 cwd）；`config/mcp_servers.py`、`fingerprint.PROJECT_ROOT` 改用
+  `paths.REPO_ROOT`；tests 里按路径扫源码的 12 个文件改用 `PACKAGE_DIR`；
+  `test_adapters_mcp` 的 `_imported_roots` 去掉 `boardgame_booking.` 前缀后再比对。
+  **打包**：`pyproject.toml` 补 `[build-system]`、`[project].dependencies`（原 requirements.txt
+  23 条逐条搬入，注释保留）、`[project.optional-dependencies].dev`（pytest / pytest-asyncio，
+  原来 requirements.txt 里没有）、`[tool.setuptools] package-dir/package-data`
+  （web/templates/*、web/static/*）、`[tool.pytest.ini_options].pythonpath = ["src"]`；
+  **删除 `requirements.txt`**；README 结构树与命令（`pip install -e ".[dev]"`、
+  `uvicorn boardgame_booking.main:app`、`python -m boardgame_booking`）全改。
+  **验证**：主 venv `pip install -e . --no-deps`；`pytest -q` **518 passed, 19 deselected**
+  （PATH 里有可用 git 时；Hermes 自带 git 在 Python 子进程里 `PermissionError` → `git_revision` 返回
+  `nogit` → 1 skipped，属环境问题）；`pytest -m smoke --collect-only` 19/537；
+  `tools/graph_mermaid.py --check` 两张图一致；wheel 含 templates/static；
+  从 `C:/Users/Administrator` 起 `uvicorn boardgame_booking.main:app`：`GET /` 200、
+  `GET /static/styles.css` 200；`python -m boardgame_booking.graph.demo` 离线演示通过。
+  **全新 venv 验证**（`scratch/venv-stage2`，pip 建的干净 3.12 venv，`pip install -e ".[dev]"` 成功，
+  解析较慢因为范围宽）暴露 3 个"新版不兼容"，已在上界钉住并写明原因：
+  ① `sqlalchemy 2.1` 的 `str(engine.url)` 把 `C:` 编码成 `%3A` → `HostRepository.cache_key()` 对不上
+  （`test_host_cache` 红）→ `sqlalchemy>=1.4,<2.1`；② `mcp 2.3.0` 的 `stdio_client` 关闭时跨任务退
+  cancel scope 会挂住（`WeatherMcpClient.stop` 超时）→ `mcp>=1.0,<2.3`；③ `anyio 4.16.0` 跑完
+  lifespan 后再 `asyncio.run(...)` 的测试挂住（全量卡在 ~370 条）→ `anyio>=4.0,<4.16`。
+  钉完后该全新 venv 全量 `pytest -q` **518 passed, 19 deselected**（22s）；主 venv 同样 518 passed。
 
 - [x] **2026/12/16_00:03:12 · 阶段 1：运行期路径唯一来源 `config/paths.py`（消灭 cwd 依赖）**（2026-12-15）——
   新增 `config/paths.py`：`REPO_ROOT` / `TEMPLATES_DIR` / `STATIC_DIR`（从 `__file__` 推）；

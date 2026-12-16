@@ -12,7 +12,7 @@ import pytest
 
 
 def _patch_phases(monkeypatch, calls, *, startup_error=None):
-    import app as app_module
+    from boardgame_booking import main as app_module
 
     async def fake_initialize(application):
         calls.append("startup")
@@ -72,7 +72,7 @@ def test_startup_failure_aborts_before_serving(monkeypatch):
 
 def test_app_is_wired_with_lifespan_not_on_event():
     """回归：不要再退回已废弃的 on_event。"""
-    import app as app_module
+    from boardgame_booking import main as app_module
 
     assert app_module.app.router.on_startup == []
     assert app_module.app.router.on_shutdown == []
@@ -81,8 +81,8 @@ def test_app_is_wired_with_lifespan_not_on_event():
 
 def test_runtime_starts_and_releases_checkpointer(monkeypatch):
     """预热建立的连接，关闭时必须释放（否则进程退不掉）。"""
-    import api.chat_handler_graph as chat
-    from graph import memory_checkpointer
+    import boardgame_booking.api.chat_handler_graph as chat
+    from boardgame_booking.graph import memory_checkpointer
 
     async def fake_open(*args, **kwargs):
         return memory_checkpointer()
@@ -103,7 +103,7 @@ def test_runtime_starts_and_releases_checkpointer(monkeypatch):
 
 def test_runtime_is_per_instance_not_module_global():
     """两个运行时互不影响 —— 这是从模块级全局换过来的核心收益。"""
-    import api.chat_handler_graph as chat
+    import boardgame_booking.api.chat_handler_graph as chat
 
     first, second = chat.ChatRuntime(), chat.ChatRuntime()
     first.apps["u1"] = object()

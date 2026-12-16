@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 
-from graph.nlu import build_chain, understand
+from boardgame_booking.graph.nlu import build_chain, understand
 from tests.scripted_chat import ScriptedChatModel
 
 

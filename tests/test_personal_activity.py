@@ -10,16 +10,17 @@ from fastapi.testclient import TestClient
 
 os.environ["SKIP_SYSTEM_INIT"] = "1"
 
-from domain.booking.booking_database import BookingDatabase
-from domain.consultant.consultation_processor import ConsultationProcessor
-from db.base.session_manager import SessionManager
-from db.models import Booking, User, UserBehavior, UserPreference
-from services.user_behavior_service import UserBehaviorService
+from boardgame_booking.config.paths import PACKAGE_DIR
+from boardgame_booking.domain.booking.booking_database import BookingDatabase
+from boardgame_booking.domain.consultant.consultation_processor import ConsultationProcessor
+from boardgame_booking.db.base.session_manager import SessionManager
+from boardgame_booking.db.models import Booking, User, UserBehavior, UserPreference
+from boardgame_booking.services.user_behavior_service import UserBehaviorService
 
 
 @pytest.fixture
 def client():
-    import app as app_module
+    from boardgame_booking import main as app_module
 
     with TestClient(app_module.app) as test_client:
         yield test_client
@@ -80,7 +81,7 @@ def test_consultation_record_uses_current_user(monkeypatch):
             return True
 
     # 记录走 provider 的服务实例（不再每次 new 一个带 LLM 的 facade）
-    monkeypatch.setattr("services.provider.user_behavior", lambda *a, **k: StubAgent())
+    monkeypatch.setattr("boardgame_booking.services.provider.user_behavior", lambda *a, **k: StubAgent())
     processor = ConsultationProcessor(None, None, None, user_id="42")
     asyncio.run(processor._record_consultation_behavior("怎么玩", [], "session-42"))
     assert captured["user_id"] == "42"
@@ -97,7 +98,7 @@ def test_every_consultation_is_recorded_even_without_a_hit(monkeypatch):
             captured.append(kwargs)
             return True
 
-    monkeypatch.setattr("services.provider.user_behavior", lambda *a, **k: StubAgent())
+    monkeypatch.setattr("boardgame_booking.services.provider.user_behavior", lambda *a, **k: StubAgent())
 
     class EmptyRetriever:
         async def search_knowledge_with_meta(self, query, top_k=3):
@@ -114,7 +115,7 @@ def test_every_consultation_is_recorded_even_without_a_hit(monkeypatch):
 
 
 def test_anonymous_chat_is_rejected_before_agent_and_writes_nothing(client, monkeypatch):
-    import api.chat_handler_graph as chat_handler
+    import boardgame_booking.api.chat_handler_graph as chat_handler
 
     async def forbidden(self, user_id):
         raise AssertionError("未登录不应创建 Agent")
@@ -136,7 +137,7 @@ def test_public_pages_do_not_require_login_or_write_behavior(client):
 
 
 def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
-    import api.chat_handler_graph as chat_handler
+    import boardgame_booking.api.chat_handler_graph as chat_handler
 
     names = ["path-user-a", "path-user-b"]
     seen = {}
@@ -243,8 +244,8 @@ def test_reminder_for_user_without_preferences_uses_display_name(client):
         assert "星河" in message
         assert "Tom" not in message
         for path in (
-            Path("domain/user_behavior/facade.py"),
-            Path("api/user_behavior_analysis.py"),
+            PACKAGE_DIR / "domain" / "user_behavior" / "facade.py",
+            PACKAGE_DIR / "api" / "user_behavior_analysis.py",
         ):
             assert "尊敬的Tom" not in path.read_text(encoding="utf-8")
     finally:

@@ -14,11 +14,11 @@ from datetime import timedelta
 
 import pytest
 
-from bootstrap.seed import seed_hosts
-from config.time_config import time_config
-from db.db_router import close_shared, shared_router
-from services.booking_service import BookingService
-from services.host_service import HostService
+from boardgame_booking.bootstrap.seed import seed_hosts
+from boardgame_booking.config.time_config import time_config
+from boardgame_booking.db.db_router import close_shared, shared_router
+from boardgame_booking.services.booking_service import BookingService
+from boardgame_booking.services.host_service import HostService
 
 # 相对"明天零点"取基准，不是写死日期：这套用例里有按小时算的（+1h / +48h），
 # 写死日期过几天就全落在过去，`cancel_booking` 按真实时钟判 too_late，测试会自己烂掉。
@@ -80,7 +80,7 @@ def test_self_play_booking_has_a_row_but_no_schedule(env):
 
 def test_failed_schedule_insert_leaves_no_booking(env, monkeypatch):
     """一个事务：档期写失败，`bookings` 也不能留下半条。"""
-    import db.repositories.booking_repository as repo_mod
+    import boardgame_booking.db.repositories.booking_repository as repo_mod
 
     class Boom:
         def __init__(self, **kwargs):

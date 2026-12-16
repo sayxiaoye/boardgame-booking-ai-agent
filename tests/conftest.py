@@ -15,8 +15,8 @@ from typing import Dict
 
 import pytest
 
-from graph.nodes import guard as guard_mod
-from config.time_config import time_config
+from boardgame_booking.graph.nodes import guard as guard_mod
+from boardgame_booking.config.time_config import time_config
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +32,7 @@ def _diagnostics_in_tmp(tmp_path, monkeypatch):
 
     每个用例都跑一遍 end_turn，没有这个夹具，跑一次测试就往 data/ 里灌几十行脏数据。
     """
-    from graph import diagnostics
+    from boardgame_booking.graph import diagnostics
 
     monkeypatch.setattr(diagnostics, "DB_PATH", str(tmp_path / "turn_diagnostics.db"))
     return tmp_path
@@ -48,13 +48,13 @@ def app_client(tmp_path, monkeypatch):
     """
     from fastapi.testclient import TestClient
 
-    from db.db_router import DatabaseRouter
-    from services import auth_service
+    from boardgame_booking.db.db_router import DatabaseRouter
+    from boardgame_booking.services import auth_service
 
     dsn = f"sqlite:///{(tmp_path / 'app-test.db').as_posix()}"
     router = DatabaseRouter(dsn)
     monkeypatch.setattr(auth_service, "shared_router", lambda *args, **kwargs: router)
-    import app as app_module
+    from boardgame_booking import main as app_module
 
     with TestClient(app_module.app) as client:
         yield client

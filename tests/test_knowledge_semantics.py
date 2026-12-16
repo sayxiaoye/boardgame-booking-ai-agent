@@ -15,8 +15,8 @@ import asyncio
 import numpy as np
 import pytest
 
-import services.knowledge_service as ks
-from services.knowledge_service import KnowledgeService, KnowledgeUnavailable
+import boardgame_booking.services.knowledge_service as ks
+from boardgame_booking.services.knowledge_service import KnowledgeService, KnowledgeUnavailable
 
 
 def _embed(text: str):
@@ -36,7 +36,7 @@ def service(tmp_path, monkeypatch):
     svc = KnowledgeService(f"sqlite:///{tmp_path / 'kb.db'}")
     asyncio.run(svc.initialize())
     # 种子现在只在启动期写（读路径不写库），测试里要显式种一次
-    from bootstrap.seed import seed_knowledge
+    from boardgame_booking.bootstrap.seed import seed_knowledge
     asyncio.run(seed_knowledge(svc))
     return svc
 
@@ -110,7 +110,7 @@ def test_delete_drops_it_from_the_index(service):
 
 def test_consult_says_unavailable_not_missing_info():
     """检索坏了 → "稍后再试"；没查到 → "换句话问"。这两句不能混。"""
-    from domain.consultant.consultation_processor import (
+    from boardgame_booking.domain.consultant.consultation_processor import (
         EMPTY_ANSWER,
         UNAVAILABLE_ANSWER,
         ConsultationProcessor,

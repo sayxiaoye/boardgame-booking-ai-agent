@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from graph.parse.time import candidate_days
+from boardgame_booking.graph.parse.time import candidate_days
 
 
 def test_two_days_are_candidates():

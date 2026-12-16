@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from domain.factual import hours
+from boardgame_booking.domain.factual import hours
 
 
 @pytest.mark.parametrize(
@@ -53,7 +53,7 @@ def test_schedule_stops_hardcoding_the_hours(monkeypatch):
     """把营业时间改成 9–21，11:00 就该算"不在营业时间"。"""
     from datetime import datetime
 
-    import domain.factual.schedule as schedule
+    import boardgame_booking.domain.factual.schedule as schedule
 
     eleven = datetime(2026, 11, 24, 11, 0)
     assert schedule.outside_business_hours(eleven) is True      # 12 点才开门

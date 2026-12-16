@@ -11,8 +11,8 @@ import asyncio
 
 import pytest
 
-from domain.consultant.knowledge_retriever import KnowledgeRetriever
-from services.knowledge_service import MIN_SCORE
+from boardgame_booking.domain.consultant.knowledge_retriever import KnowledgeRetriever
+from boardgame_booking.services.knowledge_service import MIN_SCORE
 
 
 class FakeSvc:
@@ -98,7 +98,7 @@ def test_model_failure_does_not_break_retrieval():
 
 def test_threshold_comes_from_one_place():
     """阈值只留一个数：服务层 MIN_SCORE，检索器不许自己写常量。"""
-    from domain.consultant import knowledge_retriever as kr
+    from boardgame_booking.domain.consultant import knowledge_retriever as kr
 
     assert hasattr(kr, "MIN_SCORE")
     assert kr.MIN_SCORE == pytest.approx(0.55)

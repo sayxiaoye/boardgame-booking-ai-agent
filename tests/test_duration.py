@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from graph.parse.duration import normalize_duration
+from boardgame_booking.graph.parse.duration import normalize_duration
 
 
 @pytest.mark.parametrize(

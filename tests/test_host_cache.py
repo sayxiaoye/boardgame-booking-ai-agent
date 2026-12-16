@@ -9,7 +9,7 @@
 
 from __future__ import annotations
 
-from services.host_service import HostService
+from boardgame_booking.services.host_service import HostService
 
 
 def _warm_then_count(monkeypatch):
@@ -67,8 +67,8 @@ def test_the_two_callers_share_one_source(monkeypatch):
     """consult 与 responder 拿的是同一份名单，不再是两份缓存。"""
     calls = _warm_then_count(monkeypatch)
 
-    from graph.nodes.consult import _host_names
-    from domain.factual.responder import FactualResponder
+    from boardgame_booking.graph.nodes.consult import _host_names
+    from boardgame_booking.domain.factual.responder import FactualResponder
 
     names = _host_names()
     hosts = FactualResponder()._load_hosts()
@@ -128,7 +128,7 @@ def test_version_is_counted_per_database(tmp_path):
 
 def test_default_hosts_have_gender(tmp_path):
     """种子数据自带性别（与"老库补列"无关，跟着主持人一起走）。"""
-    from bootstrap.seed import seed_hosts
+    from boardgame_booking.bootstrap.seed import seed_hosts
 
     service = HostService("sqlite:///" + (tmp_path / "hosts2.db").as_posix())
     seed_hosts(service.db)

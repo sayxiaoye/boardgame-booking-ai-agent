@@ -11,7 +11,7 @@ from __future__ import annotations
 
 
 def test_admin_pages_are_not_exposed():
-    from app import app
+    from boardgame_booking.main import app
 
     paths = {getattr(route, "path", "") for route in app.routes}
     assert "/admin" not in paths

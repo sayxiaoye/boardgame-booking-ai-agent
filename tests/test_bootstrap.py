@@ -18,14 +18,15 @@ from pathlib import Path
 
 import pytest
 
-import bootstrap.seed as seed_mod
-import services.knowledge_service as ks
-from db.db_router import close_shared, shared_router
-from services.game_catalog_service import GameCatalogService
-from services.host_service import HostService
-from services.knowledge_service import KnowledgeService
+import boardgame_booking.bootstrap.seed as seed_mod
+import boardgame_booking.services.knowledge_service as ks
+from boardgame_booking.db.db_router import close_shared, shared_router
+from boardgame_booking.services.game_catalog_service import GameCatalogService
+from boardgame_booking.services.host_service import HostService
+from boardgame_booking.services.knowledge_service import KnowledgeService
 
 ROOT = Path(__file__).resolve().parents[1]
+from boardgame_booking.config.paths import PACKAGE_DIR
 
 
 def _dsn(tmp_path: Path, name: str = "seed.db") -> str:
@@ -36,7 +37,7 @@ def test_seed_modules_hold_only_literals():
     """种子模块只能是"数据 + 一行 import"，不许长出逻辑（否则又变回服务）。"""
     allowed = (ast.ImportFrom, ast.Assign, ast.Expr)   # Expr = 模块 docstring
     for filename in ("seed_hosts.py", "seed_games.py", "seed_knowledge.py"):
-        tree = ast.parse((ROOT / "config" / filename).read_text(encoding="utf-8"))
+        tree = ast.parse((PACKAGE_DIR / "config" / filename).read_text(encoding="utf-8"))
         offenders = [type(node).__name__ for node in tree.body if not isinstance(node, allowed)]
         assert not offenders, f"{filename} 里出现了非字面量语句：{offenders}"
 
@@ -44,7 +45,7 @@ def test_seed_modules_hold_only_literals():
 def test_services_hold_no_seed_data():
     """services 里不许再有种子数据/种子方法（只看真实代码，不看注释）。"""
     offenders = []
-    for path in (ROOT / "services").rglob("*.py"):
+    for path in (PACKAGE_DIR / "services").rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("initialize_default_"):
@@ -116,7 +117,7 @@ def test_new_database_has_no_recommendation_table(tmp_path):
     """
     import sqlite3
 
-    from db.base.session_manager import SessionManager
+    from boardgame_booking.db.base.session_manager import SessionManager
 
     path = tmp_path / "fresh.db"
     SessionManager("sqlite:///" + path.as_posix())

@@ -20,9 +20,9 @@ from datetime import datetime
 
 import pytest
 
-from bootstrap.seed import seed_hosts
-from db.db_router import close_shared, shared_router
-from services.host_service import HostService
+from boardgame_booking.bootstrap.seed import seed_hosts
+from boardgame_booking.db.db_router import close_shared, shared_router
+from boardgame_booking.services.host_service import HostService
 
 DAY = datetime(2026, 12, 17)
 NEXT_DAY = datetime(2026, 12, 18)

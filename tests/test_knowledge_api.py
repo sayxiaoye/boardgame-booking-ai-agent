@@ -19,7 +19,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-MODULE = Path(__file__).resolve().parents[1] / "api" / "knowledge.py"
+from boardgame_booking.config.paths import PACKAGE_DIR
+
+MODULE = PACKAGE_DIR / "api" / "knowledge.py"
 
 
 def test_module_never_touches_an_undefined_app_object():
@@ -52,7 +54,7 @@ def test_knowledge_item_matches_the_dashboard_form():
     页面发 `{content, category, keywords}`；接口曾经要求 `{question, answer}`，
     两边对不上 → FastAPI 直接 422，连函数体都没进。这条钉住"契约只有一份"。
     """
-    from api.knowledge import KnowledgeItem
+    from boardgame_booking.api.knowledge import KnowledgeItem
 
     fields = set(KnowledgeItem.model_fields)
     assert {"content", "category", "keywords"} <= fields

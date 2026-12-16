@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
 
 FIXTURE = ROOT / "tests" / "fixtures" / "intent_probes.json"
 
@@ -38,8 +38,8 @@ def _verdict(probe: dict, got: dict) -> tuple[bool, str]:
 
 
 async def run(runs: int, as_json: bool) -> int:
-    from config.model_provider import create_chat_model
-    from graph.nlu import build_chain, understand
+    from boardgame_booking.config.model_provider import create_chat_model
+    from boardgame_booking.graph.nlu import build_chain, understand
 
     probes = json.loads(FIXTURE.read_text(encoding="utf-8"))["probes"]
     chain = build_chain(create_chat_model(temperature=0))

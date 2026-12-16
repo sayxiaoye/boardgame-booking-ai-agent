@@ -10,8 +10,8 @@ import asyncio
 
 import numpy as np
 
-import services.knowledge_service as ks
-from services.knowledge_service import KnowledgeService
+import boardgame_booking.services.knowledge_service as ks
+from boardgame_booking.services.knowledge_service import KnowledgeService
 
 
 class FakeIndex:

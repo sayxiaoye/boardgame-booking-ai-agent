@@ -6,8 +6,8 @@
 
 from __future__ import annotations
 
-from graph.intent_rules import INTENT_NAMES, INTENT_RULES, render_rules
-from graph.nlu import INTENTS, SYSTEM_PROMPT
+from boardgame_booking.graph.intent_rules import INTENT_NAMES, INTENT_RULES, render_rules
+from boardgame_booking.graph.nlu import INTENTS, SYSTEM_PROMPT
 
 MID_SENTENCE = ("，", ",", "、", "；", ";", "：", ":")
 

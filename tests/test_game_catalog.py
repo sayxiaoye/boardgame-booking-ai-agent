@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from services.game_catalog_service import GameCatalogService
+from boardgame_booking.services.game_catalog_service import GameCatalogService
 
 
 @pytest.fixture(scope="module")

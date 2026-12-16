@@ -19,12 +19,13 @@ import ast
 import re
 from pathlib import Path
 
-import api.chat_handler_graph as ch
-from api.chat_handler_graph import ChatRuntime
+import boardgame_booking.api.chat_handler_graph as ch
+from boardgame_booking.api.chat_handler_graph import ChatRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
-SERVICES = ROOT / "services"
-DOMAIN = ROOT / "domain"
+from boardgame_booking.config.paths import PACKAGE_DIR
+SERVICES = PACKAGE_DIR / "services"
+DOMAIN = PACKAGE_DIR / "domain"
 
 
 class FakeDeps:
@@ -95,8 +96,8 @@ def test_stop_clears_the_cache(monkeypatch):
 # --------------------------------------------------------------------------
 
 def test_services_share_one_router():
-    from services.host_service import HostService
-    from services.knowledge_service import KnowledgeService
+    from boardgame_booking.services.host_service import HostService
+    from boardgame_booking.services.knowledge_service import KnowledgeService
 
     assert HostService().db is HostService().db, "同一个 dsn 应该共用一个 router"
     assert KnowledgeService().db_router is HostService().db
@@ -138,9 +139,9 @@ def test_domain_never_constructs_a_service():
 
 def test_building_deps_creates_no_new_engine(monkeypatch):
     """组装一次 deps 不该再建 engine（都是共享 router）。"""
-    import db.base.session_manager as sm
+    import boardgame_booking.db.base.session_manager as sm
     from langchain_core.runnables import RunnableLambda
-    from graph.ports import build_live_deps
+    from boardgame_booking.graph.ports import build_live_deps
 
     created = []
     original = sm.create_engine

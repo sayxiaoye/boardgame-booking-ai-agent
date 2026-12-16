@@ -11,18 +11,18 @@ import json
 
 import pytest
 
-from graph import (
+from boardgame_booking.graph import (
     Deps,
     build_app,
     close_checkpointer,
     conv_thread_id,
     open_sqlite_checkpointer,
 )
-from graph.pending import expire, new_pending
-from config.store import CITY
-from domain.booking.host_finder import HostFinder
-from domain.booking.message_builder import MessageBuilder
-from domain.factual.responder import Answer
+from boardgame_booking.graph.pending import expire, new_pending
+from boardgame_booking.config.store import CITY
+from boardgame_booking.domain.booking.host_finder import HostFinder
+from boardgame_booking.domain.booking.message_builder import MessageBuilder
+from boardgame_booking.domain.factual.responder import Answer
 from tests.scripted_chat import ScriptedChatModel
 
 
@@ -261,7 +261,7 @@ def test_cancel_word_defers_to_nlu_when_a_real_booking_exists():
 
 def test_cancel_choice_pending_is_left_to_nlu():
     """候选选择不能被词表吞成"取消本次填写"。"""
-    from graph.pending import read_answer
+    from boardgame_booking.graph.pending import read_answer
 
     pq = {"id": "p1", "expected": "choice", "text": "要取消哪一个？",
           "known": {"cancel_ids": [7, 8]}}
@@ -353,7 +353,7 @@ def test_commit_check_stops_when_the_turn_already_ended():
 
     （只断言行文是不够的 —— 用户会看到"已取消本次填写"后面紧跟一串"想玩哪款/几位/几点"。）
     """
-    from graph.nodes.commit import make_commit_nodes
+    from boardgame_booking.graph.nodes.commit import make_commit_nodes
 
     nodes = make_commit_nodes(deps(ScriptedChatModel(script={"*": J()})))
     out = asyncio.run(nodes["commit_check"]({"touched_booking": True, "stop_reason": "cancelled", "draft": {}}))
@@ -424,7 +424,7 @@ def test_weather_text_arrives_after_the_booking_success_text():
     """
     import time
 
-    from api import chat_handler_graph as ch
+    from boardgame_booking.api import chat_handler_graph as ch
 
     class SlowWeather(_StubWeather):
         async def fetch(self, city="", when=""):
@@ -530,7 +530,7 @@ def test_commit_check_stops_when_the_turn_already_ended():
 
     （只断言行文是不够的 —— 用户会看到"已取消本次填写"后面紧跟一串"想玩哪款/几位/几点"。）
     """
-    from graph.nodes.commit import make_commit_nodes
+    from boardgame_booking.graph.nodes.commit import make_commit_nodes
 
     nodes = make_commit_nodes(deps(ScriptedChatModel(script={"*": J()})))
     out = asyncio.run(nodes["commit_check"]({"touched_booking": True, "stop_reason": "cancelled", "draft": {}}))
@@ -646,7 +646,7 @@ def test_expire_counts_turns_not_minutes():
     """
     from datetime import datetime, timedelta
 
-    from config.time_config import time_config
+    from boardgame_booking.config.time_config import time_config
 
     now = datetime.now(time_config.BEIJING_TZ)
 
@@ -675,7 +675,7 @@ def test_expire_has_a_24h_safety_cap():
     """轮次没超，但隔了 25 小时 → 也要清（半年后一句"好"不该被当答案）。"""
     from datetime import datetime, timedelta
 
-    from config.time_config import time_config
+    from boardgame_booking.config.time_config import time_config
 
     now = datetime.now(time_config.BEIJING_TZ)
     pq = new_pending(
@@ -693,7 +693,7 @@ def test_three_hours_later_still_answers_the_question():
     """问一句去忙，三小时后回来说"明天下午3点"—— 问题必须还在。"""
     from datetime import datetime, timedelta
 
-    from config.time_config import time_config
+    from boardgame_booking.config.time_config import time_config
 
     now = datetime.now(time_config.BEIJING_TZ)
     pq = new_pending(
@@ -712,7 +712,7 @@ def test_old_pending_without_timestamp_is_kept():
     """没有 asked_at 的老数据不清理 —— 宁可多问一次，也别把上下文扔掉。"""
     from datetime import datetime
 
-    from config.time_config import time_config
+    from boardgame_booking.config.time_config import time_config
 
     legacy = {"id": "x", "expected": "yes_no", "missing": [], "text": "确认吗？"}
     assert expire({"x": legacy}, datetime.now(time_config.BEIJING_TZ)) == {"x": legacy}
@@ -936,7 +936,7 @@ def test_duration_in_hours_is_normalized():
     ],
 )
 def test_normalize_duration(raw, expected):
-    from graph.nodes.booking import normalize_duration
+    from boardgame_booking.graph.nodes.booking import normalize_duration
 
     assert normalize_duration(raw) == expected
 
@@ -1003,7 +1003,7 @@ def test_live_deps_wire_every_port():
     真实踩过：`_time_parser` 定义了却没传进 Deps，导致时间归一永远返回原文，
     而单测因为是手动注入 deps，完全看不出来。
     """
-    from graph import build_live_deps
+    from boardgame_booking.graph import build_live_deps
 
     d = build_live_deps(user_id="wire", knowledge=False)
     for name in (
@@ -1026,7 +1026,7 @@ def test_live_deps_wire_every_port():
 # ------------------------------------------------------------------ 19
 def test_switching_game_keeps_named_host_but_drops_recommendation():
     """换游戏不等于换人：用户点名的人保留，系统推荐的人作废。"""
-    from graph.nodes.booking import make_booking_nodes
+    from boardgame_booking.graph.nodes.booking import make_booking_nodes
 
     async def case():
         nodes = make_booking_nodes(deps(ScriptedChatModel(script={"*": J()})))
@@ -1049,8 +1049,8 @@ def test_switching_game_keeps_named_host_but_drops_recommendation():
 # ------------------------------------------------------------------ 20
 def test_ask_echoes_slots_already_collected():
     """追问不能是哑重复：先说已记下什么，再问缺的。"""
-    from graph.nodes.commit import make_commit_nodes
-    from graph.text import known_slots_note
+    from boardgame_booking.graph.nodes.commit import make_commit_nodes
+    from boardgame_booking.graph.text import known_slots_note
 
     assert known_slots_note({}) == ""
     note = known_slots_note({"game": "恐龙小镇", "player_count": 6, "duration": "180分钟"})
@@ -1103,8 +1103,8 @@ def test_impossible_combination_is_reported_instead_of_asking_host_type():
 # ------------------------------------------------------------------ 22
 def test_check_combination_on_real_catalog_data():
     """真库数据：恐龙小镇只收少儿向主持，周宁只做店员/专业。"""
-    from services.host_service import HostService
-    from domain.booking.booking_processor import BookingProcessor
+    from boardgame_booking.services.host_service import HostService
+    from boardgame_booking.domain.booking.booking_processor import BookingProcessor
 
     if HostService().get_host_by_name("周宁") is None:
         pytest.skip("演示数据里没有周宁")
@@ -1148,8 +1148,8 @@ def test_kb_answer_without_tag_gets_a_speaker():
 
     漏标的后果不是报错，是前端一个永远空着的白气泡 —— 用户看到的就是"卡住"。
     """
-    from graph import Deps
-    from graph.nodes.consult import make_consult_nodes
+    from boardgame_booking.graph import Deps
+    from boardgame_booking.graph.nodes.consult import make_consult_nodes
 
     class KB:
         async def process_consultation(self, q, session_id="default_session"):
@@ -1189,8 +1189,8 @@ def test_kb_answer_without_tag_gets_a_speaker():
 
 # ------------------------------------------------------------------ 25
 def test_reply_text_helpers():
-    from graph.text import ensure_line
-    from api.chat_handler_graph import collect_reply_text
+    from boardgame_booking.graph.text import ensure_line
+    from boardgame_booking.api.chat_handler_graph import collect_reply_text
 
     assert ensure_line("咨询助手", "裸文本") == "[REPLY][咨询助手]裸文本"
     tagged = "[REPLY][咨询助手]已带标签"
@@ -1204,7 +1204,7 @@ def test_reply_text_helpers():
 # ------------------------------------------------------------------ 26
 def test_search_drops_documents_below_threshold(monkeypatch):
     """top_k 是上限不是配额：低于阈值的片段必须丢掉，而不是凑满 3 条。"""
-    from services import knowledge_service as ks
+    from boardgame_booking.services import knowledge_service as ks
 
     class FakeIndex:
         def search(self, query_array, k):
@@ -1233,7 +1233,7 @@ def test_search_drops_documents_below_threshold(monkeypatch):
 # ------------------------------------------------------------------ 27
 def test_consult_says_no_source_instead_of_inventing():
     """一条都没过阈值时，不许带着空上下文去问模型。"""
-    from domain.consultant.consultation_processor import EMPTY_ANSWER, ConsultationProcessor
+    from boardgame_booking.domain.consultant.consultation_processor import EMPTY_ANSWER, ConsultationProcessor
 
     class Retriever:
         async def search_knowledge(self, query, top_k=3):
@@ -1254,8 +1254,8 @@ def test_consult_says_no_source_instead_of_inventing():
 # ------------------------------------------------------------------ 28
 def test_consult_queries_with_raw_words_not_the_paraphrase():
     """检索用用户原话：模型转述会把排序拉平，把相关文档挤出前 3。"""
-    from graph import Deps
-    from graph.nodes.consult import make_consult_nodes
+    from boardgame_booking.graph import Deps
+    from boardgame_booking.graph.nodes.consult import make_consult_nodes
 
     seen = []
 
@@ -1323,7 +1323,7 @@ GAMES = [
 
 
 def test_game_list_detection():
-    from graph.nodes.consult import asks_for_game_list
+    from boardgame_booking.graph.nodes.consult import asks_for_game_list
 
     catalog = FakeCatalog(GAMES)
     assert asks_for_game_list("游戏都有什么", catalog)
@@ -1341,8 +1341,8 @@ def test_game_list_detection():
 # ------------------------------------------------------------------ 30
 def test_consult_lists_games_from_catalog_without_llm():
     """列举类问题直接读目录：不调模型、不编，数据随库自动更新。"""
-    from graph import Deps
-    from graph.nodes.consult import make_consult_nodes
+    from boardgame_booking.graph import Deps
+    from boardgame_booking.graph.nodes.consult import make_consult_nodes
 
     calls = []
 
@@ -1394,7 +1394,7 @@ def test_consult_lists_games_from_catalog_without_llm():
 
 # ------------------------------------------------------------------ 31
 def test_format_game_list_handles_empty_catalog():
-    from graph.nodes.consult import format_game_list
+    from boardgame_booking.graph.nodes.consult import format_game_list
 
     assert "还没有" in format_game_list([])
     text = format_game_list(GAMES)
@@ -1404,7 +1404,7 @@ def test_format_game_list_handles_empty_catalog():
 # ------------------------------------------------------------------ 32
 def test_stream_times_out_with_a_readable_message(monkeypatch):
     """卡住不能变成"永远等"：超时必须说一句话。"""
-    from api import chat_handler_graph as ch
+    from boardgame_booking.api import chat_handler_graph as ch
 
     class SlowApp:
         async def astream(self, payload, config, stream_mode=None):
@@ -1428,7 +1428,7 @@ def test_stream_times_out_with_a_readable_message(monkeypatch):
 # ------------------------------------------------------------------ 33
 def test_stream_turns_exceptions_into_a_sentence():
     """异常不能穿过生成器 —— 响应头已发出，客户端只会收到空内容。"""
-    from api import chat_handler_graph as ch
+    from boardgame_booking.api import chat_handler_graph as ch
 
     class BoomApp:
         async def ainvoke(self, payload, config):
@@ -1448,7 +1448,7 @@ def test_stream_turns_exceptions_into_a_sentence():
 
 # ------------------------------------------------------------------ 34
 def test_stream_falls_back_when_reply_is_empty():
-    from api import chat_handler_graph as ch
+    from boardgame_booking.api import chat_handler_graph as ch
 
     class EmptyApp:
         async def astream(self, payload, config, stream_mode=None):
@@ -1509,7 +1509,7 @@ def test_consult_answer_never_pollutes_the_booking_draft():
 # ------------------------------------------------------------------ 36
 def test_reset_thread_deletes_only_that_conversation():
     """「清空对话」要真的把服务端那条 thread 删掉，而不是只清屏幕。"""
-    from api.chat_handler_graph import ChatRuntime
+    from boardgame_booking.api.chat_handler_graph import ChatRuntime
 
     class FakeCheckpointer:
         def __init__(self):
@@ -1534,7 +1534,7 @@ def test_reset_thread_deletes_only_that_conversation():
 def test_pending_records_when_it_was_asked():
     """pending 现在同时记回合和时间；时间维度将来用于过期判断。"""
     from datetime import datetime
-    from graph.pending import new_pending
+    from boardgame_booking.graph.pending import new_pending
 
     pq = new_pending(
         source="booking",
@@ -1552,7 +1552,7 @@ def test_pending_records_when_it_was_asked():
 # ------------------------------------------------------------------ 38
 def test_draft_updated_at_only_moves_when_slots_change():
     """闲聊或重复同一句不该延长草稿寿命，否则「过期」永远不会发生。"""
-    from graph.nodes.booking import make_booking_nodes
+    from boardgame_booking.graph.nodes.booking import make_booking_nodes
 
     OLD = "2000-01-01T00:00:00+08:00"
 
@@ -1580,7 +1580,7 @@ def test_draft_updated_at_only_moves_when_slots_change():
 def test_turn_entry_records_when_the_user_last_spoke(monkeypatch):
     """last_seen_at 每轮都刷新 —— 它和 draft.updated_at 的差就是「沉默多久」。"""
     from datetime import datetime
-    from graph.nodes import entry as entry_mod
+    from boardgame_booking.graph.nodes import entry as entry_mod
 
     marks = iter(["2026-01-01T10:00:00+08:00", "2026-01-01T10:30:00+08:00"])
     monkeypatch.setattr(entry_mod, "now_iso", lambda: next(marks))
@@ -1614,8 +1614,8 @@ def test_draft_policy_thresholds():
     """
     from datetime import datetime, timedelta
 
-    from graph import draft_policy as policy
-    from config.time_config import time_config
+    from boardgame_booking.graph import draft_policy as policy
+    from boardgame_booking.config.time_config import time_config
 
     now = datetime(2026, 11, 27, 9, 0, tzinfo=time_config.BEIJING_TZ)
 
@@ -1754,14 +1754,14 @@ def test_past_start_time_is_wiped_without_asking():
 
 # ------------------------------------------------------------------ 44
 def _processor():
-    from domain.booking.booking_processor import BookingProcessor
+    from boardgame_booking.domain.booking.booking_processor import BookingProcessor
 
     return BookingProcessor()
 
 
 def test_host_type_is_narrowed_by_the_game():
     """周宁会两种主持，但血染钟楼只允许专业主持 —— 答案唯一，不该问。"""
-    from services.host_service import HostService
+    from boardgame_booking.services.host_service import HostService
 
     if HostService().get_host_by_name("周宁") is None:
         pytest.skip("演示数据里没有周宁")
@@ -1825,7 +1825,7 @@ def test_resume_intent_asks_the_real_missing_slot():
 # ------------------------------------------------------------------ 46
 def test_unclear_missing_is_normalized():
     """归一化在 understand() 里，且覆盖"intent 不是 unclear 但 clear=false"那半边。"""
-    from graph.nlu import understand
+    from boardgame_booking.graph.nlu import understand
 
     class Msg:
         def __init__(self, content):
@@ -1896,7 +1896,7 @@ def test_unclear_without_kind_falls_back_to_intent_template():
 
 def test_split_does_not_break_ontime_enumerations():
     """顿号不能当分隔符：切开会把「今天」变成孤立片段，被判成听不清。"""
-    from graph.nlu import split_fragments
+    from boardgame_booking.graph.nlu import split_fragments
 
     assert split_fragments("今天、明天都行") == ["今天、明天都行"]
     assert split_fragments("有血染、阿瓦隆吗") == ["有血染、阿瓦隆吗"]
@@ -1917,7 +1917,7 @@ def test_named_game_is_not_polluted_by_the_draft():
             return Answer("[REPLY][咨询助手]《阿瓦隆》适合 5–10 人。")
 
     async def case():
-        from services.game_catalog_service import GameCatalogService
+        from boardgame_booking.services.game_catalog_service import GameCatalogService
 
         llm = ScriptedChatModel(
             replies=[
@@ -1971,7 +1971,7 @@ def test_end_turn_records_one_diagnostic_row(monkeypatch):
     """每轮只写一条诊断，字段来自本轮的 item 与 consult 的 diag。"""
     captured = []
 
-    import graph.nodes.finish as finish_mod
+    import boardgame_booking.graph.nodes.finish as finish_mod
 
     monkeypatch.setattr(
         finish_mod.diagnostics, "record", lambda **kw: captured.append(kw) or True
@@ -2006,7 +2006,7 @@ def test_diagnostic_score_does_not_leak_from_the_previous_turn(monkeypatch):
     """
     captured = []
 
-    import graph.nodes.finish as finish_mod
+    import boardgame_booking.graph.nodes.finish as finish_mod
 
     monkeypatch.setattr(
         finish_mod.diagnostics, "record", lambda **kw: captured.append(kw) or True
@@ -2122,7 +2122,7 @@ def test_give_up_closes_the_resume_question():
 
 
 def test_give_up_words_are_negative_answers():
-    from graph.pending import read_answer
+    from boardgame_booking.graph.pending import read_answer
 
     pq = {"id": "p", "expected": "resume_or_new", "missing": []}
     for word in ("放弃", "不要了", "算了", "不了", "重新来", "取消"):
@@ -2131,7 +2131,7 @@ def test_give_up_words_are_negative_answers():
 
 # ------------------------------------------------------------------ #13 回答 pending 交给 NLU
 def _resume_pending():
-    from graph.pending import new_pending
+    from boardgame_booking.graph.pending import new_pending
 
     return new_pending(
         source="guard",

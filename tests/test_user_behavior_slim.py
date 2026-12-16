@@ -18,11 +18,11 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from db.base.session_manager import SessionManager
-from db.models import Booking, UserBehavior, UserPreference
-from domain.booking.booking_database import BookingDatabase
-from services.booking_service import BookingService
-from services.user_behavior_service import UserBehaviorService
+from boardgame_booking.db.base.session_manager import SessionManager
+from boardgame_booking.db.models import Booking, UserBehavior, UserPreference
+from boardgame_booking.domain.booking.booking_database import BookingDatabase
+from boardgame_booking.services.booking_service import BookingService
+from boardgame_booking.services.user_behavior_service import UserBehaviorService
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PROD_DIRS = ("domain", "db", "services", "graph", "api", "web", "adapters", "mcp_servers", "config")
@@ -72,7 +72,7 @@ def test_booking_behavior_row_is_only_a_pointer(uid, service):
     )
     assert ok
 
-    from db.db_router import shared_router
+    from boardgame_booking.db.db_router import shared_router
 
     bookings = shared_router().bookings.get_by_user(uid)
     assert len(bookings) == 1
@@ -110,8 +110,8 @@ def test_preferences_are_still_written_from_the_draft(uid, service):
 
 def test_cancelled_bookings_do_not_count_in_analysis(uid):
     """分析读 bookings；已取消的不算（`get_by_user` 默认只看 booked）。"""
-    from domain.user_behavior.pattern_analyzer import PatternAnalyzer
-    from services import provider
+    from boardgame_booking.domain.user_behavior.pattern_analyzer import PatternAnalyzer
+    from boardgame_booking.services import provider
 
     start = datetime(2026, 12, 23, 14, 0)
     BookingDatabase(user_id=uid).save_booking(
@@ -127,7 +127,7 @@ def test_cancelled_bookings_do_not_count_in_analysis(uid):
     assert analyzer.analyze_user_preferences(uid)["total_bookings"] == 2
 
     # 取消掉一单（未来时间，满足 2 小时门槛）
-    from db.db_router import shared_router
+    from boardgame_booking.db.db_router import shared_router
 
     first = shared_router().bookings.get_by_user(uid)[0]
     report = BookingService().cancel_booking(uid, booking_ids=[first["id"]])

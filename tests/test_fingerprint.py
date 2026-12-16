@@ -10,7 +10,7 @@ import sqlite3
 
 import pytest
 
-from config import fingerprint
+from boardgame_booking.config import fingerprint
 
 
 def test_git_revision_is_a_short_hash_or_nogit():
@@ -59,7 +59,7 @@ def test_startup_line_says_the_four_things_that_matter():
 
 def test_health_reports_the_fingerprint():
     """/health 不跑 lifespan 也能答（退化成现算一次）。"""
-    import app as app_module
+    from boardgame_booking import main as app_module
     from fastapi.testclient import TestClient
 
     body = TestClient(app_module.app).get("/health").json()
@@ -73,7 +73,7 @@ def test_health_reports_the_fingerprint():
 def test_health_hides_the_fingerprint_when_disabled(monkeypatch):
     """生产关掉之后，`/health` 只回 `{"ok": true}` —— 别把 git hash 晾在公开面上。"""
     monkeypatch.setenv("EXPOSE_FINGERPRINT", "0")
-    import app as app_module
+    from boardgame_booking import main as app_module
     from fastapi.testclient import TestClient
 
     body = TestClient(app_module.app).get("/health").json()

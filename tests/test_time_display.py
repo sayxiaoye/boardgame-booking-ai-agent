@@ -10,7 +10,7 @@ from datetime import datetime
 
 import pytest
 
-from config.time_config import time_config
+from boardgame_booking.config.time_config import time_config
 
 NOW = datetime(2026, 12, 1, 10, 0)  # 周二上午
 
@@ -50,7 +50,7 @@ def test_machine_format_is_untouched():
 def test_format_display_day_has_no_clock():
     from datetime import datetime
 
-    from config.time_config import time_config
+    from boardgame_booking.config.time_config import time_config
 
     now = datetime(2026, 12, 2, 9, 0)
     assert time_config.format_display_day("2026-12-02 15:00", now=now) == "今天"
@@ -62,7 +62,7 @@ def test_factual_answers_never_echo_machine_time():
     """事实层的「谁有空」也必须说人话 —— 曾经吐过 2026-12-03 15:00。"""
     from datetime import datetime, timedelta
 
-    from domain.factual.responder import FactualResponder
+    from boardgame_booking.domain.factual.responder import FactualResponder
 
     moment = (datetime.now() + timedelta(days=1)).replace(
         hour=15, minute=0, second=0, microsecond=0
@@ -81,7 +81,7 @@ def test_factual_moment_leads_with_time():
     """
     from datetime import datetime, timedelta
 
-    from domain.factual.responder import FactualResponder
+    from boardgame_booking.domain.factual.responder import FactualResponder
 
     moment = (datetime.now() + timedelta(days=1)).replace(
         hour=15, minute=0, second=0, microsecond=0

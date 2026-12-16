@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 os.environ.setdefault("SKIP_SYSTEM_INIT", "1")
+from boardgame_booking.config.paths import PACKAGE_DIR
 
 
 @pytest.fixture
@@ -26,7 +27,7 @@ def logged_in(app_client):
 
 
 def test_chat_stream_forwards_conversation_id(logged_in, monkeypatch):
-    from web import routes
+    from boardgame_booking.web import routes
 
     seen = {}
 
@@ -42,7 +43,7 @@ def test_chat_stream_forwards_conversation_id(logged_in, monkeypatch):
 
 
 def test_chat_stream_defaults_to_default_when_front_end_does_not_send(logged_in, monkeypatch):
-    from web import routes
+    from boardgame_booking.web import routes
 
     seen = {}
 
@@ -74,7 +75,7 @@ def test_reset_only_clears_the_conversation_it_is_given(logged_in):
 
 def test_two_conversations_get_two_threads():
     """同一用户、不同 conversation_id → 不同 thread_id（不会互相串 pending/draft）。"""
-    from graph.graph import conv_thread_id
+    from boardgame_booking.graph.graph import conv_thread_id
 
     a = conv_thread_id("7", "conv-a")
     b = conv_thread_id("7", "conv-b")
@@ -84,7 +85,7 @@ def test_two_conversations_get_two_threads():
 
 def test_state_no_longer_has_a_field_called_session_id():
     """字段名必须和语义一致：`user_key` 是用户，`conversation_id` 是会话。"""
-    source = Path("graph/state.py").read_text(encoding="utf-8")
+    source = (PACKAGE_DIR / "graph" / "state.py").read_text(encoding="utf-8")
     assert "session_id" not in source
     assert "user_key" in source and "conversation_id" in source
 
@@ -92,7 +93,7 @@ def test_state_no_longer_has_a_field_called_session_id():
 def test_nobody_reads_a_session_id_key_from_state():
     """守卫：state 里的 `"session_id"` 已清零（域层的**列名**不含引号，不受影响）。"""
     offenders = []
-    for path in Path("graph").rglob("*.py"):
+    for path in (PACKAGE_DIR / "graph").rglob("*.py"):
         if "__pycache__" in str(path):
             continue
         if '"session_id"' in path.read_text(encoding="utf-8"):

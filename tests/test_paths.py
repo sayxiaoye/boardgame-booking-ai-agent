@@ -11,13 +11,15 @@ from pathlib import Path
 
 os.environ.setdefault("SKIP_SYSTEM_INIT", "1")   # 用 app_client 时不要真初始化
 
-from config import paths  # noqa: E402
+from boardgame_booking.config import paths  # noqa: E402
 
 
 def test_paths_are_absolute_and_cwd_independent(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
 
-    assert paths.REPO_ROOT == Path(paths.__file__).resolve().parents[1]
+    assert paths.PACKAGE_DIR == Path(paths.__file__).resolve().parents[1]
+    assert (paths.REPO_ROOT / "pyproject.toml").is_file()
+    assert paths.TEMPLATES_DIR == paths.PACKAGE_DIR / "web" / "templates"
     assert paths.TEMPLATES_DIR.is_dir()
     assert (paths.TEMPLATES_DIR / "index.html").exists()
     assert paths.STATIC_DIR.is_dir()

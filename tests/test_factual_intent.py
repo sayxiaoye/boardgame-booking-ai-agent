@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from domain.factual.intent import RULES, Context, classify_utterance, first_rule, match
-from domain.factual.responder import ASK_TIME, FactualResponder
-from domain.factual.moment import build_time_prompt
-from services.game_catalog_service import GameCatalogService
+from boardgame_booking.domain.factual.intent import RULES, Context, classify_utterance, first_rule, match
+from boardgame_booking.domain.factual.responder import ASK_TIME, FactualResponder
+from boardgame_booking.domain.factual.moment import build_time_prompt
+from boardgame_booking.services.game_catalog_service import GameCatalogService
+from boardgame_booking.config.paths import PACKAGE_DIR
 
 
 HOSTS = ["陈屿", "林可"]
@@ -55,9 +56,9 @@ def test_time_prompt_includes_beijing_now_and_skips_booking_parser():
     source = "\n".join(
         path.read_text(encoding="utf-8")
         for path in (
-            Path("domain/factual/moment.py"),
-            Path("domain/factual/responder.py"),
-            Path("domain/factual/intent.py"),
+            PACKAGE_DIR / "domain" / "factual" / "moment.py",
+            PACKAGE_DIR / "domain" / "factual" / "responder.py",
+            PACKAGE_DIR / "domain" / "factual" / "intent.py",
         )
     )
     assert "parse_stream" not in source
@@ -88,7 +89,7 @@ def test_missing_time_asks_only_for_time_without_knowledge_text():
 
 
 # --------------------------------------------------------------------------- 规则表快照
-DATA = Path("tests/fixtures")
+DATA = Path(__file__).resolve().parent / "fixtures"
 CORPUS = json.loads((DATA / "factual_corpus.json").read_text(encoding="utf-8"))
 GOLDEN = json.loads((DATA / "factual_intent_golden.json").read_text(encoding="utf-8"))
 
@@ -145,7 +146,7 @@ def test_existence_asks_about_the_game_after_you(ctx):
 
 
 def test_existence_with_two_games_keeps_them_all(ctx):
-    from domain.factual.intent import existence_focus
+    from boardgame_booking.domain.factual.intent import existence_focus
 
     decision = classify_utterance("有阿瓦隆和血染吗", ctx.host_names, ctx.resolve_game)
     assert decision["kind"] == "game_exists"

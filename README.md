@@ -30,7 +30,7 @@ Boardgame Booking AI Agent 是一个面向桌游门店场景的智能预约与�
 分层方向只有一条：**上面的层可以调下面的层，反过来不行**。
 
 ```text
-Web & Application      app.py、web/            页面、启动、lifespan
+Web & Application      main.py、web/           页面、启动、lifespan
       ↓
 API                    api/                    外部接口、按用户隔离、流式输出
       ↓
@@ -114,7 +114,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 [`docs/graph_commit.mmd`](./docs/graph_commit.mmd)（提交子图内部），由 `tools/graph_mermaid.py`
 从代码直接导出（`--check` 比对；测试 `test_graph_doc_matches_code` 钉住它不许落后于代码）。
 
-更细的设计见 [`graph/README.md`](./graph/README.md)。
+更细的设计见 [`src/boardgame_booking/graph/README.md`](./src/boardgame_booking/graph/README.md)。
 
 ## 领域能力
 
@@ -246,98 +246,100 @@ commit（子图）: check ─┬─ ask / summary / write → END
 ## 项目结构
 
 ```text
-├── graph/                     # 对话编排（LangGraph StateGraph）
-│   ├── graph.py                      # 主图 12 个节点接线 + checkpointer（AsyncSqliteSaver）
-│   ├── subgraphs/commit.py           # 提交子图（check / ask / lookup / summary / write）
-│   ├── state.py                      # 两层状态契约：会话层（pending / draft / booking）/ turn 层
-│   ├── pending.py                    # 待答问题：创建、归位、过期
-│   ├── draft_policy.py               # 草稿过期：静默续用 / 确认 / 作废
-│   ├── nlu.py                        # 拆句 / 意图理解 / JSON 容错（含 host_type 枚举约束）
-│   ├── intent_rules.py               # 意图探测规则（配合 tools/probe_intents.py）
-│   ├── ports.py                      # 外部依赖端口 + 生产工厂
-│   ├── clock.py                      # 业务时刻（时区、ISO、展示格式入口）
-│   ├── text.py                       # 回复行拼装（[REPLY][谁] 前缀、分段、去重）
-│   ├── diagnostics.py                # 每轮诊断落库 + 汇总（tools/turn_stats.py 消费）
-│   ├── parse/                        # 纯正则：中文数字、时长、时间形状
-│   ├── nodes/                        # entry / guard / classify / booking / consult / commit / weather / finish
-│   ├── demo.py                       # 离线演示（脚本化模型）
-│   ├── examples/live_chat.py         # 真依赖验证脚本
-│   └── README.md                     # 图的详细设计说明
-├── domain/                          # 领域实现（不含编排）
-│   ├── common/                       # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
-│   ├── factual/                      # 事实问答：意图规则表、档期计算、文案、时刻、营业时间
-│   ├── consultant/                   # 知识检索、提示词、回答生成
-│   ├── booking/                      # 预约解析、主持人匹配、消息构建、落单
-│   └── user_behavior/                # 行为记录、偏好管理、模式分析、门面（facade）
-├── api/                             # API 编排层（按登录用户隔离）
-│   ├── auth.py                       # 注册 / 登录 / 退出
-│   ├── chat_handler_graph.py         # 流式聊天（走 graph，SSE）
-│   ├── host.py                       # 主持人接口
-│   ├── knowledge.py                  # 知识库接口
-│   ├── user_behavior_analysis.py     # 当前用户的行为分析与回访
-│   └── core/                         # 业务异常与统一异常处理
-├── services/                        # I/O 与外部适配（不放业务判断）
-│   ├── provider.py                   # 进程级服务实例入口
-│   ├── booking_service.py            # 预约表读写
-│   ├── knowledge_service.py          # 知识库 + 向量检索（MIN_SCORE=0.6）
-│   ├── host_service.py               # 主持人（含唯一缓存）
-│   ├── game_catalog_service.py       # 游戏目录与校验
-│   ├── text_embedding.py             # Embedding 与向量索引存取
-│   ├── auth_service.py               # 注册 / 登录
-│   ├── passwords.py                  # 密码哈希
-│   └── user_behavior_service.py      # 行为表读写
-├── adapters/                        # 协议适配（不懂业务）
-│   └── mcp/weather_client.py         # 天气 MCP 客户端（stdio）
-├── mcp_servers/                     # 本机 MCP 工具进程
-│   └── weather/server.py             # Open-Meteo 天气工具
-├── bootstrap/                       # 启动期种子写入（空表才写）
-│   └── seed.py
-├── db/                              # 持久化层
-│   ├── models.py                     # SQLAlchemy 模型
-│   ├── db_router.py                  # 数据库路由
-│   ├── base/                         # 会话与接口
-│   └── repositories/                 # 各表 Repository
-├── config/                          # 配置与契约（叶子层，零反向依赖）
-│   ├── host_types.py                 # HostType + 中文 + 两个转换函数
-│   ├── speakers.py                   # 发言人、[REPLY][谁] 前缀（含天气助手）
-│   ├── store.py                      # 门店经营常量（CITY 等）
-│   ├── paths.py                      # 运行期路径（模板 / 静态 / 数据目录 / DSN），与 cwd 无关
-│   ├── mcp_servers.py                # MCP 启动清单与超时
-│   ├── database.py                   # DATABASE_URL 等库连接配置
-│   ├── seed_games.py / seed_hosts.py / seed_knowledge.py
-│   ├── time_config.py                # 北京时间、机器格式 / 展示格式
-│   ├── fingerprint.py                # 启动指纹（git / 知识篇数 / pid）
-│   ├── model_provider.py             # 模型与 Embedding 工厂
-│   ├── settings.py                   # 应用配置
-│   └── session_secret.py             # 登录 cookie 密钥校验
-├── web/                             # 页面层
-│   ├── routes.py                     # 页面路由
-│   ├── templates/                    # Jinja2 模板
-│   └── static/                       # 静态资源
-├── tools/                           # 运维与评估脚本
-│   ├── eval_conversations.py         # 对话级评估（跑真模型，四态：pass/flaky/fail/known）
-│   ├── eval_pending_answers.py       # 语义判断评估（词表 / LLM / 混合）
-│   ├── eval_kb_retrieval.py          # 知识检索评估
-│   ├── probe_intents.py              # 意图探针（比对话评估更灵敏）
-│   ├── turn_stats.py                 # 每轮诊断汇总（检索最佳分、未命中阈值）
-│   ├── prune_checkpoints.py          # 清理过期 checkpoint
-│   ├── graph_mermaid.py              # 从代码导出主图 / 提交子图 mermaid
-│   └── gen_factual_golden.py         # 事实问答快照生成
-├── tests/                           # 单测 + 冒烟（tests/fixtures 存语料）
-├── docs/                            # 设计文档
-│   ├── graph.mmd / graph_commit.mmd  # 主图与提交子图（从代码导出，测试钉住）
-│   ├── judgment-map.md               # 语义判断点盘点（哪些接模型、哪些永不接）
-│   ├── intent-shape.md               # 结构化意图设计与取舍记录
-│   ├── knowledge-gaps.md             # 游戏介绍写作规范
-│   ├── observability.md              # 每轮诊断落库
-│   ├── reply-style.md                # 文案规范
-│   ├── todo.md                       # 待办与已完成变更日志
-│   └── postmortem.md                 # 复盘：问题类型、根因、本轮教训
-├── openspec/                        # 规格与变更记录（spec 驱动：proposal / design / tasks / specs）
-├── data/                            # 运行期数据（boardgame_booking.db、checkpoints.db）
-├── pyproject.toml                   # 项目元数据 + 测试配置（原 pytest.ini 已并入）
-├── app.py                           # 应用入口（lifespan 管理 ChatRuntime）
-├── requirements.txt
+├── src/                                                           # 源码根（src 布局）
+│   └── boardgame_booking/                                         # 唯一顶层包
+│       ├── main.py                                                # FastAPI 应用（create_app + app）；lifespan 管理 ChatRuntime
+│       ├── __main__.py                                            # `python -m boardgame_booking` 起服务
+│       ├── graph/                                                 # 对话编排（LangGraph StateGraph）
+│       │   ├── graph.py                                           # 主图 12 个节点接线 + checkpointer（AsyncSqliteSaver）
+│       │   ├── subgraphs/commit.py                                # 提交子图（check / ask / lookup / summary / write）
+│       │   ├── state.py                                           # 两层状态契约：会话层（pending / draft / booking）/ turn 层
+│       │   ├── pending.py                                         # 待答问题：创建、归位、过期
+│       │   ├── draft_policy.py                                    # 草稿过期：静默续用 / 确认 / 作废
+│       │   ├── nlu.py                                             # 拆句 / 意图理解 / JSON 容错（含 host_type 枚举约束）
+│       │   ├── intent_rules.py                                    # 意图探测规则（配合 tools/probe_intents.py）
+│       │   ├── ports.py                                           # 外部依赖端口 + 生产工厂
+│       │   ├── clock.py                                           # 业务时刻（时区、ISO、展示格式入口）
+│       │   ├── text.py                                            # 回复行拼装（[REPLY][谁] 前缀、分段、去重）
+│       │   ├── diagnostics.py                                     # 每轮诊断落库 + 汇总（tools/turn_stats.py 消费）
+│       │   ├── parse/                                             # 纯正则：中文数字、时长、时间形状
+│       │   ├── nodes/                                             # entry / guard / classify / booking / consult / commit / weather / finish
+│       │   ├── demo.py                                            # 离线演示（脚本化模型）
+│       │   ├── examples/live_chat.py                              # 真依赖验证脚本
+│       │   └── README.md                                          # 图的详细设计说明
+│       ├── domain/                                                # 领域实现（不含编排）
+│       │   ├── common/                                            # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
+│       │   ├── factual/                                           # 事实问答：意图规则表、档期计算、文案、时刻、营业时间
+│       │   ├── consultant/                                        # 知识检索、提示词、回答生成
+│       │   ├── booking/                                           # 预约解析、主持人匹配、消息构建、落单
+│       │   └── user_behavior/                                     # 行为记录、偏好管理、模式分析、门面（facade）
+│       ├── api/                                                   # API 编排层（按登录用户隔离）
+│       │   ├── auth.py                                            # 注册 / 登录 / 退出
+│       │   ├── chat_handler_graph.py                              # 流式聊天（走 graph，SSE）
+│       │   ├── host.py                                            # 主持人接口
+│       │   ├── knowledge.py                                       # 知识库接口
+│       │   ├── user_behavior_analysis.py                          # 当前用户的行为分析与回访
+│       │   └── core/                                              # 业务异常与统一异常处理
+│       ├── services/                                              # I/O 与外部适配（不放业务判断）
+│       │   ├── provider.py                                        # 进程级服务实例入口
+│       │   ├── booking_service.py                                 # 预约表读写
+│       │   ├── knowledge_service.py                               # 知识库 + 向量检索（MIN_SCORE=0.6）
+│       │   ├── host_service.py                                    # 主持人（含唯一缓存）
+│       │   ├── game_catalog_service.py                            # 游戏目录与校验
+│       │   ├── text_embedding.py                                  # Embedding 与向量索引存取
+│       │   ├── auth_service.py                                    # 注册 / 登录
+│       │   ├── passwords.py                                       # 密码哈希
+│       │   └── user_behavior_service.py                           # 行为表读写
+│       ├── adapters/                                              # 协议适配（不懂业务）
+│       │   └── mcp/weather_client.py                              # 天气 MCP 客户端（stdio）
+│       ├── bootstrap/                                             # 启动期种子写入（空表才写）
+│       │   └── seed.py
+│       ├── db/                                                    # 持久化层
+│       │   ├── models.py                                          # SQLAlchemy 模型
+│       │   ├── db_router.py                                       # 数据库路由
+│       │   ├── base/                                              # 会话与接口
+│       │   └── repositories/                                      # 各表 Repository
+│       ├── config/                                                # 配置与契约（叶子层，零反向依赖）
+│       │   ├── host_types.py                                      # HostType + 中文 + 两个转换函数
+│       │   ├── speakers.py                                        # 发言人、[REPLY][谁] 前缀（含天气助手）
+│       │   ├── store.py                                           # 门店经营常量（CITY 等）
+│       │   ├── paths.py                                           # 运行期路径（模板 / 静态 / 数据目录 / DSN），与 cwd 无关
+│       │   ├── mcp_servers.py                                     # MCP 启动清单与超时
+│       │   ├── database.py                                        # DATABASE_URL 等库连接配置
+│       │   ├── seed_games.py / seed_hosts.py / seed_knowledge.py
+│       │   ├── time_config.py                                     # 北京时间、机器格式 / 展示格式
+│       │   ├── fingerprint.py                                     # 启动指纹（git / 知识篇数 / pid）
+│       │   ├── model_provider.py                                  # 模型与 Embedding 工厂
+│       │   ├── settings.py                                        # 应用配置
+│       │   └── session_secret.py                                  # 登录 cookie 密钥校验
+│       └── web/                                                   # 页面层
+│           ├── routes.py                                          # 页面路由
+│           ├── templates/                                         # Jinja2 模板
+│           └── static/                                            # 静态资源
+├── mcp_servers/                                                   # 本机 MCP 工具进程
+│   └── weather/server.py                                          # Open-Meteo 天气工具
+├── tools/                                                         # 运维与评估脚本
+│   ├── eval_conversations.py                                      # 对话级评估（跑真模型，四态：pass/flaky/fail/known）
+│   ├── eval_pending_answers.py                                    # 语义判断评估（词表 / LLM / 混合）
+│   ├── eval_kb_retrieval.py                                       # 知识检索评估
+│   ├── probe_intents.py                                           # 意图探针（比对话评估更灵敏）
+│   ├── turn_stats.py                                              # 每轮诊断汇总（检索最佳分、未命中阈值）
+│   ├── prune_checkpoints.py                                       # 清理过期 checkpoint
+│   ├── graph_mermaid.py                                           # 从代码导出主图 / 提交子图 mermaid
+│   └── gen_factual_golden.py                                      # 事实问答快照生成
+├── tests/                                                         # 单测 + 冒烟（tests/fixtures 存语料）
+├── docs/                                                          # 设计文档
+│   ├── graph.mmd / graph_commit.mmd                               # 主图与提交子图（从代码导出，测试钉住）
+│   ├── judgment-map.md                                            # 语义判断点盘点（哪些接模型、哪些永不接）
+│   ├── intent-shape.md                                            # 结构化意图设计与取舍记录
+│   ├── knowledge-gaps.md                                          # 游戏介绍写作规范
+│   ├── observability.md                                           # 每轮诊断落库
+│   ├── reply-style.md                                             # 文案规范
+│   ├── todo.md                                                    # 待办与已完成变更日志
+│   └── postmortem.md                                              # 复盘：问题类型、根因、本轮教训
+├── openspec/                                                      # 规格与变更记录（spec 驱动：proposal / design / tasks / specs）
+├── data/                                                          # 运行期数据（boardgame_booking.db、checkpoints.db）
+├── pyproject.toml                                                 # 项目元数据 + 依赖 + 测试配置（唯一来源；`pip install -e ".[dev]"`）
 ├── .env.example
 └── README.md
 ```
@@ -373,8 +375,11 @@ source .venv/bin/activate
 ### 2. 安装依赖
 
 ```bash
-pip install -r requirements.txt
+pip install -e ".[dev]"      # 可编辑安装 + 开发依赖（pytest 等）；只要运行时用 pip install -e .
 ```
+
+依赖只在 `pyproject.toml` 的 `[project].dependencies` 一处（`requirements.txt` 已并走）。
+`pip install -e .` 之后 `boardgame_booking` 在任何目录都可 import。
 
 ### 3. 配置环境变量
 
@@ -422,10 +427,10 @@ SESSION_SECRET=replace_with_a_long_random_string
 ### 4. 启动服务
 
 ```bash
-python -m uvicorn app:app --host 127.0.0.1 --port 8001
+python -m uvicorn boardgame_booking.main:app --host 127.0.0.1 --port 8001
 ```
 
-直接运行 `python app.py` 也会监听 `127.0.0.1:8001`。端口被占用时，把命令里的端口改成其他值。
+直接运行 `python -m boardgame_booking` 也会监听 `127.0.0.1:8001`。端口被占用时，把命令里的端口改成其他值。
 
 > **Windows 上别加 `--reload`。** 改 `.py` 会重启 worker，撞上重启窗口会打断在途对话（前端表现为白气泡）；
 > 更麻烦的是它偶尔会进入半死状态：端口仍 `LISTENING`，但所有请求超时，只能重启进程。

@@ -14,6 +14,7 @@ import ast
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+from boardgame_booking.config.paths import PACKAGE_DIR
 
 
 def _top_level_imports(path: Path) -> list[str]:
@@ -24,11 +25,11 @@ def _top_level_imports(path: Path) -> list[str]:
             names.append(node.module)
         elif isinstance(node, ast.Import):
             names.extend(alias.name for alias in node.names)
-    return names
+    return [n.removeprefix("boardgame_booking.") for n in names]
 
 
 def _modules(package: str) -> list[Path]:
-    base = ROOT / "domain" / package
+    base = PACKAGE_DIR / "domain" / package
     return sorted(p for p in base.glob("*.py") if p.name != "__init__.py")
 
 
@@ -46,7 +47,7 @@ def test_booking_does_not_depend_on_factual():
 
 def test_status_question_is_shared_not_owned():
     """那句话的判断住在 common，两个域都从那里取。"""
-    from domain.common.text_rules import is_status_question
+    from boardgame_booking.domain.common.text_rules import is_status_question
 
     assert is_status_question("我的预约到哪了") is True
     assert is_status_question("我要预约血染钟楼") is False
@@ -66,12 +67,12 @@ def test_config_holds_configuration_not_understanding():
         domain/common/values.py    一句话里的值是什么 + 值有没有效
         domain/common/wording.py   成句的文案
     """
-    import config.host_types as host_types
+    import boardgame_booking.config.host_types as host_types
 
     for moved in ("normalize_host_type", "parse_player_count", "is_known", "reply_tag"):
         assert not hasattr(host_types, moved), f"{moved} 不该在 config/host_types.py"
 
-    from domain.common.values import is_known, normalize_host_type, parse_player_count
+    from boardgame_booking.domain.common.values import is_known, normalize_host_type, parse_player_count
 
     assert normalize_host_type("专业主持人") == "pro_host"
     assert parse_player_count("6") == 6
@@ -86,15 +87,15 @@ def test_config_has_no_catch_all_module():
     `reply_tag`、`host_type_label` —— 每一次都是"不知道放哪，就放 constants 吧"。
     现在按家族分文件：host_types / speakers / time_config / fingerprint / model_provider。
     """
-    assert not (ROOT / "config" / "constants.py").exists(), (
+    assert not (PACKAGE_DIR / "config" / "constants.py").exists(), (
         "config/ 按家族分文件；别再建 constants.py 这类通用名"
     )
 
 
 def test_config_families_are_self_contained():
     """一个家族一个文件：主持类型（枚举+中文+转换）、发言协议（名字+前缀）。"""
-    from config.host_types import HostType, host_type_label, join_host_type_labels
-    from config.speakers import REPLY_BOOKING, SPEAKER_BOOKING, reply_tag, thought_tag
+    from boardgame_booking.config.host_types import HostType, host_type_label, join_host_type_labels
+    from boardgame_booking.config.speakers import REPLY_BOOKING, SPEAKER_BOOKING, reply_tag, thought_tag
 
     assert host_type_label("pro_host") == "专业主持人"
     assert join_host_type_labels(["pro_host", "kids_host"]) == "专业主持人、少儿向主持"
@@ -135,11 +136,11 @@ def test_agents_never_import_the_orchestration_layer():
     现在那个判断住在 `domain/common/text_rules.py`，两边都从那里取。
     """
     offenders = []
-    for path in (ROOT / "domain").rglob("*.py"):
+    for path in (PACKAGE_DIR / "domain").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         for line in text.splitlines():
             stripped = line.strip()
-            if stripped.startswith(("from graph", "import graph")):
+            if stripped.startswith(("from boardgame_booking.graph", "import boardgame_booking.graph")):
                 offenders.append(f"{path.relative_to(ROOT)}: {stripped}")
     assert not offenders, f"领域层反向依赖了编排层：{offenders}"
 
@@ -165,10 +166,10 @@ def test_services_never_import_agents():
     那会把当前的 `api → domain`（跳层，方向朝下）换成 `services → domain`（反向）。
     """
     offenders = []
-    for path in (ROOT / "services").rglob("*.py"):
+    for path in (PACKAGE_DIR / "services").rglob("*.py"):
         for line in path.read_text(encoding="utf-8").splitlines():
             stripped = line.strip()
-            if stripped.startswith(("from domain", "import domain")):
+            if stripped.startswith(("from boardgame_booking.domain", "import boardgame_booking.domain")):
                 offenders.append(f"{path.relative_to(ROOT)}: {stripped}")
     assert not offenders, f"服务层反向依赖了领域层：{offenders}"
 
@@ -197,11 +198,12 @@ def test_cwd_relative_runtime_paths_come_from_config_paths():
     import re
 
     pattern = re.compile(r"^(?:\./)?(?:data|web)/|^sqlite:///data/")
-    allowed = {ROOT / "config" / "paths.py"}
-    production = [ROOT / "app.py"]
+    allowed = {PACKAGE_DIR / "config" / "paths.py"}
+    production = [PACKAGE_DIR / "main.py"]
     for part in ("adapters", "api", "bootstrap", "config", "db", "domain", "graph",
-                 "services", "web", "mcp_servers"):
-        production.extend((ROOT / part).rglob("*.py"))
+                 "services", "web"):
+        production.extend((PACKAGE_DIR / part).rglob("*.py"))
+    production.extend((ROOT / "mcp_servers").rglob("*.py"))   # 独立进程，仍在包外
 
     offenders = []
     for path in production:

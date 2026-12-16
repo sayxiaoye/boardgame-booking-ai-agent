@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 
-from graph.nlu import build_chain, understand
+from boardgame_booking.graph.nlu import build_chain, understand
 from tests.scripted_chat import ScriptedChatModel
 
 
@@ -40,6 +40,6 @@ def test_resume_is_reachable_at_the_model_layer():
     这里不跑真模型 —— 真模型的行为由 `tools/probe_intents.py` 覆盖；
     这条只保证 resume 仍是合法的模型意图值，别被从 INTENTS 里删掉。
     """
-    from graph.nlu import INTENTS
+    from boardgame_booking.graph.nlu import INTENTS
 
     assert "resume" in INTENTS

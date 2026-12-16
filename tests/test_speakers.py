@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import pathlib
 
-from config.speakers import REPLY_PREFIX, has_reply_tag, reply_tag, thought_tag
+from boardgame_booking.config.paths import PACKAGE_DIR
+from boardgame_booking.config.speakers import REPLY_PREFIX, has_reply_tag, reply_tag, thought_tag
 
 
 def test_tags_are_built_in_one_place():
@@ -30,7 +31,7 @@ def test_protocol_literal_is_not_spelled_out_elsewhere():
 
     别处手写，就是等哪天改格式时静默失效的地方。
     """
-    root = pathlib.Path(__file__).resolve().parents[1]
+    root = PACKAGE_DIR
     offenders = []
     for package in ("domain", "graph", "api", "services"):
         for path in (root / package).rglob("*.py"):

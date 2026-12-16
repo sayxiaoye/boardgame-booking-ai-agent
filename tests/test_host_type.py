@@ -12,9 +12,10 @@ import pathlib
 
 import pytest
 
-from domain.common.values import normalize_host_type
-from domain.common.wording import host_type_choices
-from config.host_types import HOST_TYPE_LABELS, HostType, join_host_type_labels
+from boardgame_booking.config.paths import PACKAGE_DIR
+from boardgame_booking.domain.common.values import normalize_host_type
+from boardgame_booking.domain.common.wording import host_type_choices
+from boardgame_booking.config.host_types import HOST_TYPE_LABELS, HostType, join_host_type_labels
 
 
 @pytest.mark.parametrize(
@@ -55,7 +56,7 @@ def test_fuzzy_matches_are_gone():
 
 def test_prompt_tells_the_model_the_allowed_values():
     """提示词里必须写死四个枚举值 —— 抽取的真相源在这里，不在这张表里。"""
-    from graph.nlu import SYSTEM_PROMPT
+    from boardgame_booking.graph.nlu import SYSTEM_PROMPT
 
     for code in ("pro_host", "staff_guide", "self_play", "kids_host"):
         assert code in SYSTEM_PROMPT, code
@@ -82,7 +83,7 @@ def test_choices_follow_the_enum_order():
 
 def test_the_choice_list_is_written_once():
     """只允许 `domain/common/wording.py` 里出现这串 —— 别处再写一版就说明又分叉了。"""
-    root = pathlib.Path(__file__).resolve().parents[1]
+    root = PACKAGE_DIR
     allowed = root / "domain" / "common" / "wording.py"
     for package in ("domain", "graph"):
         for path in (root / package).rglob("*.py"):
@@ -97,7 +98,7 @@ def test_prompts_are_rendered_not_left_as_placeholders():
 
     这类错误语法检查抓不到（普通字符串里的花括号完全合法），只有真机或断言能发现。
     """
-    from domain.booking.message_builder import MessageBuilder
+    from boardgame_booking.domain.booking.message_builder import MessageBuilder
 
     prompts = MessageBuilder().missing_info_prompts
     assert "专业主持人" in prompts["host_type"], "可选清单没渲染进去"
@@ -124,6 +125,6 @@ def test_api_field_name_is_not_the_function_name():
 
     改名那次全局替换就把这个字段一起改了，前端读的是 `host_type_labels`。
     """
-    from api.host import HostResponse
+    from boardgame_booking.api.host import HostResponse
 
     assert "host_type_labels" in HostResponse.model_fields

@@ -18,10 +18,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from domain.booking.booking_database import BookingDatabase
-from domain.user_behavior.facade import UserBehaviorFacade
-from db.base.session_manager import SessionManager
-from db.models import Booking, UserBehavior, UserPreference
+from boardgame_booking.domain.booking.booking_database import BookingDatabase
+from boardgame_booking.domain.user_behavior.facade import UserBehaviorFacade
+from boardgame_booking.db.base.session_manager import SessionManager
+from boardgame_booking.db.models import Booking, UserBehavior, UserPreference
 
 
 @pytest.fixture

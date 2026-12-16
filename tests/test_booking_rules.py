@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-from domain.booking.booking_database import BookingDatabase
-from domain.booking.booking_processor import BookingProcessor
-from domain.booking.host_finder import HostFinder
-from services.game_catalog_service import GameCatalogService
-from services.host_service import HostService
+from boardgame_booking.domain.booking.booking_database import BookingDatabase
+from boardgame_booking.domain.booking.booking_processor import BookingProcessor
+from boardgame_booking.domain.booking.host_finder import HostFinder
+from boardgame_booking.services.game_catalog_service import GameCatalogService
+from boardgame_booking.services.host_service import HostService
 
 
 def _db_url(tmp_path: Path) -> str:
@@ -15,7 +15,7 @@ def _db_url(tmp_path: Path) -> str:
 
 def _processor(tmp_path: Path) -> BookingProcessor:
     db_url = _db_url(tmp_path)
-    from bootstrap.seed import seed_games, seed_hosts
+    from boardgame_booking.bootstrap.seed import seed_games, seed_hosts
 
     catalog = GameCatalogService(db_url)
     hosts = HostService(db_url)
@@ -126,7 +126,7 @@ def test_self_play_save_does_not_occupy_host(tmp_path):
     from datetime import datetime
 
     db_url = _db_url(tmp_path)
-    from bootstrap.seed import seed_hosts
+    from boardgame_booking.bootstrap.seed import seed_hosts
     seed_hosts(HostService(db_url).db)
     database = BookingDatabase(user_id=None, db_path=db_url)
     draft = {

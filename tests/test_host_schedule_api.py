@@ -11,8 +11,8 @@ from datetime import datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from api.host import router
-from services.host_service import HostService
+from boardgame_booking.api.host import router
+from boardgame_booking.services.host_service import HostService
 
 
 def _app() -> TestClient:

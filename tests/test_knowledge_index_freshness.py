@@ -18,8 +18,8 @@ import asyncio
 
 import pytest
 
-import services.knowledge_service as ks
-from services.knowledge_service import KnowledgeService
+import boardgame_booking.services.knowledge_service as ks
+from boardgame_booking.services.knowledge_service import KnowledgeService
 
 
 def _fake_embed(text: str):
@@ -34,7 +34,7 @@ def test_a_write_in_one_instance_is_visible_to_another(tmp_path, monkeypatch):
     monkeypatch.setattr(ks, "embed_input", _fake_embed)
     dsn = f"sqlite:///{tmp_path / 'kb.db'}"
 
-    from bootstrap.seed import seed_knowledge
+    from boardgame_booking.bootstrap.seed import seed_knowledge
 
     writer = KnowledgeService(dsn)
     asyncio.run(writer.initialize())
@@ -54,7 +54,7 @@ def test_reader_without_the_write_still_reports_nothing_to_find(tmp_path, monkey
     monkeypatch.setattr(ks, "embed_input", _fake_embed)
     dsn = f"sqlite:///{tmp_path / 'kb2.db'}"
 
-    from bootstrap.seed import seed_knowledge
+    from boardgame_booking.bootstrap.seed import seed_knowledge
 
     service = KnowledgeService(dsn)
     asyncio.run(service.initialize())

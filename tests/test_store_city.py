@@ -15,16 +15,19 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from config.store import CITY
+from boardgame_booking.config.paths import PACKAGE_DIR
+from boardgame_booking.config.store import CITY
 
 ROOT = Path(__file__).resolve().parents[1]
-PRODUCTION_DIRS = ("graph", "api", "services", "domain", "db", "web", "bootstrap", "mcp_servers", "adapters", "tools")
+PACKAGE_DIRS = ("graph", "api", "services", "domain", "db", "web", "bootstrap", "adapters")
+TOP_DIRS = ("mcp_servers", "tools")        # 包外：独立进程 / 运维脚本
 SKIP_PARTS = {"__pycache__"}
 
 
 def _files():
-    for directory in PRODUCTION_DIRS:
-        for path in (ROOT / directory).rglob("*.py"):
+    bases = [PACKAGE_DIR / d for d in PACKAGE_DIRS] + [ROOT / d for d in TOP_DIRS]
+    for base in bases:
+        for path in base.rglob("*.py"):
             if SKIP_PARTS & set(path.parts):
                 continue
             yield path
@@ -44,11 +47,11 @@ def test_the_city_literal_lives_only_in_config_store():
 
 def test_the_weather_node_asks_for_the_configured_city():
     """天气节点（不是 commit）负责拿城市 —— 拿天气是只读的外部调用。"""
-    source = (ROOT / "graph" / "nodes" / "weather.py").read_text(encoding="utf-8")
-    assert "from config.store import CITY" in source
+    source = (PACKAGE_DIR / "graph" / "nodes" / "weather.py").read_text(encoding="utf-8")
+    assert "from boardgame_booking.config.store import CITY" in source
     assert re.search(r"await fetch\(CITY", source), "天气节点必须把 CITY 传下去"
 
-    commit = (ROOT / "graph" / "nodes" / "commit.py").read_text(encoding="utf-8")
+    commit = (PACKAGE_DIR / "graph" / "nodes" / "commit.py").read_text(encoding="utf-8")
     assert "CITY" not in commit, "commit 只写库，不该再管天气"
 
 
@@ -63,7 +66,7 @@ def test_the_weather_server_has_no_default_city():
 
 def test_the_weather_client_has_no_default_city():
     """客户端也不猜城市：漏传时服务端回 no_city，不要悄悄查北京。"""
-    source = (ROOT / "adapters" / "mcp" / "weather_client.py").read_text(encoding="utf-8")
+    source = (PACKAGE_DIR / "adapters" / "mcp" / "weather_client.py").read_text(encoding="utf-8")
     for signature in re.findall(r"async def (?:fetch|_arun)\(([^)]*)\)", source):
         assert "city" in signature
         assert 'city: str = ""' in signature, f"默认值应是空串：{signature}"

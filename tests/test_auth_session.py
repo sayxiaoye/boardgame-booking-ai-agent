@@ -16,14 +16,14 @@ def client(app_client):
 
 
 def test_env_example_has_placeholder_session_secret():
-    text = Path(".env.example").read_text(encoding="utf-8")
+    text = (Path(__file__).resolve().parents[1] / ".env.example").read_text(encoding="utf-8")
     secret_lines = [line for line in text.splitlines() if line.startswith("SESSION_SECRET=")]
     assert secret_lines == ["SESSION_SECRET=replace_with_a_long_random_string"]
 
 
 def test_app_refuses_to_start_without_session_secret(monkeypatch):
-    import app as app_module
-    from config.session_secret import SESSION_SECRET_PLACEHOLDER, require_session_secret
+    from boardgame_booking import main as app_module
+    from boardgame_booking.config.session_secret import SESSION_SECRET_PLACEHOLDER, require_session_secret
 
     monkeypatch.setenv("SESSION_SECRET", SESSION_SECRET_PLACEHOLDER)
     with pytest.raises(RuntimeError):

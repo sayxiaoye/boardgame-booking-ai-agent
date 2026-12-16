@@ -23,7 +23,7 @@ from typing import Any, Dict, Tuple
 
 import pytest
 
-from graph import build_app, build_live_deps, conv_thread_id
+from boardgame_booking.graph import build_app, build_live_deps, conv_thread_id
 
 pytestmark = pytest.mark.smoke
 

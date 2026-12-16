@@ -52,7 +52,7 @@ def _copy_dev_db():
     shutil.copy2(DEV_DB, target)
     return target
 
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
 CORPUS = ROOT / "tests" / "fixtures" / "conversations.json"
 
@@ -141,7 +141,7 @@ def check(case: dict, replies: list[str], values: dict) -> tuple[bool, list[str]
 
 
 async def run_case(case: dict, deps) -> tuple[list[str], dict]:
-    from graph import build_app, conv_thread_id
+    from boardgame_booking.graph import build_app, conv_thread_id
 
     app = build_app(deps)          # 每次一个新 app：内存 checkpointer，互不传染
     cfg = {
@@ -199,12 +199,12 @@ async def main() -> int:
     args = parser.parse_args()
 
     # 诊断表写到临时文件：评估不能污染开发库的统计
-    from graph import diagnostics
+    from boardgame_booking.graph import diagnostics
 
     tmp = Path(tempfile.mkdtemp(prefix="evalconv_")) / "diag.db"
     diagnostics.DB_PATH = str(tmp)
 
-    from graph.ports import build_live_deps
+    from boardgame_booking.graph.ports import build_live_deps
 
     class _StubWeather:
         """评估不拉 MCP 子进程、不打外网；约成后只拼固定文案。"""

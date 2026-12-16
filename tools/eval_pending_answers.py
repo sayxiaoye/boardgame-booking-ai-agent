@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
 CORPUS = ROOT / "tests" / "fixtures" / "pending_answers.json"
 CACHE = ROOT / "tools" / ".eval_cache.json"
@@ -66,7 +66,7 @@ def load_cases() -> list[dict]:
 
 def lex_answer(case: dict) -> str:
     """现状：纯词表。判不出（None）算 unrelated —— 系统会继续正常分类。"""
-    from graph.pending import read_answer
+    from boardgame_booking.graph.pending import read_answer
 
     if case["kind"] == "resume":
         pq = {"id": "eval", "expected": "resume_or_new", "missing": []}
@@ -118,7 +118,7 @@ def _parse(raw: str) -> str:
 
 
 async def build_judge(fresh: bool):
-    from config.model_provider import create_chat_model
+    from boardgame_booking.config.model_provider import create_chat_model
 
     llm = create_chat_model(temperature=0)
     cache: dict[str, str] = {}

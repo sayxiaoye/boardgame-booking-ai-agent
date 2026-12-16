@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "src"))
 
 FIXTURE = ROOT / "tests" / "fixtures" / "kb_queries.json"
 CACHE = ROOT / "data" / ".eval_kb_cache.json"
@@ -39,7 +39,7 @@ def load_fixture():
 
 async def collect(queries, refresh: bool):
     """每条形如 {"q","expect","top":[{"id","score"}]}，缓存到 data/.eval_kb_cache.json。"""
-    from services.knowledge_service import KnowledgeService
+    from boardgame_booking.services.knowledge_service import KnowledgeService
 
     svc = KnowledgeService(f"sqlite:///{DB}")
     await svc.initialize()
@@ -124,7 +124,7 @@ async def main():
     queries = load_fixture()
     rows = await collect(queries, args.refresh)
 
-    from services.knowledge_service import KnowledgeService
+    from boardgame_booking.services.knowledge_service import KnowledgeService
     svc = KnowledgeService(f"sqlite:///{DB}")
     await svc.initialize()
     by_id = {int(d["id"]): d for d in svc.get_all_documents()}
@@ -160,7 +160,7 @@ async def main():
         print(fmt(f"cut={cut:.2f} + 2-gram", m2, n_pos, n_neg))
 
     if args.llm:
-        from config.model_provider import create_chat_model
+        from boardgame_booking.config.model_provider import create_chat_model
         llm = create_chat_model(temperature=0)
 
         async def judge(q: str, doc: dict) -> bool:

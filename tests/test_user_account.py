@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from db.base.session_manager import SessionManager
-from db.repositories.user_repository import UserRepository
-from services.auth_service import AuthService, AuthValidationError, DuplicateUsernameError
-from services.passwords import hash_password, verify_password
+from boardgame_booking.db.base.session_manager import SessionManager
+from boardgame_booking.db.repositories.user_repository import UserRepository
+from boardgame_booking.services.auth_service import AuthService, AuthValidationError, DuplicateUsernameError
+from boardgame_booking.services.passwords import hash_password, verify_password
 
 
 def test_users_table_rejects_duplicate_username_without_altering_behavior_table(tmp_path: Path):

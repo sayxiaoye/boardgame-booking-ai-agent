@@ -14,8 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from adapters.mcp import weather_client
-from adapters.mcp.weather_client import WeatherMcpClient, _text_from_result, parse_payload
+from boardgame_booking.adapters.mcp import weather_client
+from boardgame_booking.adapters.mcp.weather_client import WeatherMcpClient, _text_from_result, parse_payload
 
 
 class _FakeSession:

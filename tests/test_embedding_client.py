@@ -17,7 +17,7 @@ import time
 
 import pytest
 
-import services.text_embedding as te
+import boardgame_booking.services.text_embedding as te
 
 
 class FakeEmbeddings:

@@ -19,10 +19,10 @@ from pathlib import Path
 
 # 直接 `python tools/gen_factual_golden.py` 时，sys.path[0] 是 tools/，
 # 不补仓库根就 import 不到 domain。
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from domain.factual.intent import classify_utterance
-from services.game_catalog_service import GameCatalogService
+from boardgame_booking.domain.factual.intent import classify_utterance
+from boardgame_booking.services.game_catalog_service import GameCatalogService
 
 GAMES = [
     {"name": "血染钟楼", "min_players": 5, "max_players": 12, "duration_min": 90,

@@ -14,10 +14,12 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INTERFACES = ROOT / "db" / "base" / "interfaces.py"
+from boardgame_booking.config.paths import PACKAGE_DIR
+INTERFACES = PACKAGE_DIR / "db" / "base" / "interfaces.py"
 
 # 生产代码目录；`tests/` 不算消费方 —— 只在测试里被调的方法同样是没人用
-PRODUCTION_DIRS = ("db", "api", "services", "domain", "graph", "web", "bootstrap", "tools")
+PACKAGE_DIRS = ("db", "api", "services", "domain", "graph", "web", "bootstrap")
+PRODUCTION_DIRS = tuple(PACKAGE_DIR / d for d in PACKAGE_DIRS) + (ROOT / "tools",)
 SKIP_PARTS = {"__pycache__", ".venv", "data", "node_modules"}
 
 
@@ -35,8 +37,8 @@ def _call_sites(method: str) -> list[str]:
     pattern = re.compile(rf"\b{re.escape(method)}\s*\(")
     defined = re.compile(rf"^\s*(async\s+)?def\s+{re.escape(method)}\s*\(")
     hits: list[str] = []
-    for directory in PRODUCTION_DIRS:
-        for path in (ROOT / directory).rglob("*.py"):
+    for base in PRODUCTION_DIRS:
+        for path in base.rglob("*.py"):
             if SKIP_PARTS & set(path.parts):
                 continue
             for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

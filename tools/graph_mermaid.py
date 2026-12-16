@@ -28,8 +28,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 # 从 tools/ 直接跑时，sys.path[0] 是 tools/，仓库根不在里面
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+if str(ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT / "src"))
 
 HEADER = """%% 由 tools/graph_mermaid.py 从 graph/ 生成，不要手改。
 %% 重新生成：python tools/graph_mermaid.py
@@ -52,21 +52,21 @@ def _deps():
     """
     from langchain_core.runnables import RunnableLambda
 
-    from graph.ports import Deps
+    from boardgame_booking.graph.ports import Deps
 
     return Deps(llm=RunnableLambda(lambda payload: payload))
 
 
 def main_graph():
-    from graph.graph import build_app
+    from boardgame_booking.graph.graph import build_app
 
     return build_app(_deps()).get_graph()
 
 
 def commit_graph():
     """提交子图单独画 —— 主图里它只有一个 `commit` 方块。"""
-    from graph.subgraphs.commit import build_commit_graph
-    from graph.nodes import make_all_nodes
+    from boardgame_booking.graph.subgraphs.commit import build_commit_graph
+    from boardgame_booking.graph.nodes import make_all_nodes
 
     return build_commit_graph(make_all_nodes(_deps())).get_graph()
 

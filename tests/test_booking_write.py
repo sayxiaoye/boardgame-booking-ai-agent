@@ -15,10 +15,10 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from db.db_router import close_shared
-from services.booking_service import BookingService
-from services.host_service import HostService
-from services.user_behavior_service import UserBehaviorService
+from boardgame_booking.db.db_router import close_shared
+from boardgame_booking.services.booking_service import BookingService
+from boardgame_booking.services.host_service import HostService
+from boardgame_booking.services.user_behavior_service import UserBehaviorService
 
 
 def _service(tmp_path: Path) -> BookingService:
@@ -30,7 +30,7 @@ def _service(tmp_path: Path) -> BookingService:
 
 def test_booking_id_is_the_schedule_row(tmp_path: Path):
     url = "sqlite:///" + (tmp_path / "b.db").as_posix()
-    from bootstrap.seed import seed_hosts
+    from boardgame_booking.bootstrap.seed import seed_hosts
 
     host_service = HostService(url)
     seed_hosts(host_service.db)
@@ -56,7 +56,7 @@ def test_booking_id_is_the_schedule_row(tmp_path: Path):
 def test_self_play_writes_no_schedule_but_records_the_booking(tmp_path: Path):
     """自助不占档期 —— 但"这单存在过"必须留痕，否则查询/推荐全瞎。"""
     url = "sqlite:///" + (tmp_path / "b.db").as_posix()
-    from domain.booking.booking_database import BookingDatabase
+    from boardgame_booking.domain.booking.booking_database import BookingDatabase
 
     database = BookingDatabase(user_id="77", db_path=url)
     ok = database.save_booking(
@@ -69,7 +69,7 @@ def test_self_play_writes_no_schedule_but_records_the_booking(tmp_path: Path):
     assert ok
 
     # 不占任何主持人档期
-    from db.db_router import shared_router
+    from boardgame_booking.db.db_router import shared_router
 
     router = shared_router(url)
     assert router.hosts.get_all_hosts() == [] or all(

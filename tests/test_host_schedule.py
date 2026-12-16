@@ -5,7 +5,7 @@ import asyncio
 import pytest
 from fastapi import HTTPException
 
-from api.host import get_all_hosts_schedule, resolve_schedule_date
+from boardgame_booking.api.host import get_all_hosts_schedule, resolve_schedule_date
 
 
 def test_missing_date_means_today():

@@ -1,17 +1,76 @@
-# 项目元数据与工具配置。
+# 项目元数据、依赖与工具配置（唯一来源）。
 #
-# 本文件当前只做两件事：
-#   1. 把原先散在 pytest.ini 的测试配置收进来（[tool.pytest.ini_options]）；
-#   2. 声明最低 Python 版本（[project].requires-python），让工具在装依赖前就能挡住旧解释器。
+#   pip install -e .            # 安装（可编辑）；依赖只在 [project].dependencies
+#   pip install -e ".[dev]"     # 开发：外加 pytest / pytest-asyncio
+#   pytest                      # 读 [tool.pytest.ini_options]；pythonpath 指向 src/
 #
-# 依赖清单仍然只在 requirements.txt —— 不在这里重复 `dependencies`，避免两个真相源。
-# 打包配置（[build-system] / setuptools packages）留到 src 包化那一步再加。
+# 布局：src/boardgame_booking/ 是唯一顶层包；tests/、tools/、mcp_servers/ 在包外。
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "boardgame-booking-ai-agent"
 version = "0.1.0"
 description = "桌游门店智能预约与咨询 Agent（FastAPI + LangGraph）"
 requires-python = ">=3.10"
+
+dependencies = [
+    # --- Web ---
+    "fastapi>=0.115,<0.116",
+    "itsdangerous>=2.1.2",
+    "uvicorn[standard]>=0.30.0",
+    "jinja2>=3.1.2",
+    "python-multipart>=0.0.9",
+    "pydantic>=2.5.1",
+    "aiofiles>=23.2.1",
+    "python-dotenv>=1.0.0",
+    # anyio 4.16.0：跑完 lifespan（anyio task group）后再 asyncio.run 的测试会挂住；
+    # 新环境装到 4.16.0 时全量 pytest 卡在第 ~370 条。4.15.1 验证过。
+    "anyio>=4.0,<4.16",
+    # --- LangChain / LangGraph ---
+    "langchain>=0.3,<1.0",
+    "langchain-openai>=0.2,<1.0",
+    "langchain-core>=0.3,<1.0",
+    "langchain-community>=0.3,<1.0",
+    "langchain-experimental>=0.3,<1.0",
+    "langgraph>=0.2.76,<0.3",
+    "langgraph-checkpoint>=2.0.10,<3.0",
+    "langgraph-checkpoint-sqlite>=2.0,<3.0",
+    # aiosqlite 0.22 移除了 Connection.is_alive，langgraph 0.2.x 仍在用，必须锁 0.20
+    "aiosqlite>=0.20,<0.21",
+    # --- 存储 / 网络 ---
+    "faiss-cpu>=1.7.0",
+    "numpy>=1.21.0",
+    # 2.1 起 str(engine.url) 会把 Windows 路径的 `:` 编码成 `%3A`，HostRepository.cache_key()
+    # 认不出来 → 缓存键对不上（新环境装到 2.1 时 test_host_cache 直接红）。2.0.x 验证过。
+    "sqlalchemy>=1.4.0,<2.1",
+    "requests>=2.25.0",
+    "httpx>=0.27.0",
+    # --- MCP（adapters/mcp 客户端 + mcp_servers 天气服务端）---
+    # mcp 2.3.0 的 stdio_client 关闭时跨任务退出 cancel scope 会挂住（WeatherMcpClient.stop
+    # 超时）；2.2.0 验证过 正常。
+    "mcp>=1.0.0,<2.3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+boardgame_booking = [
+    "web/templates/*",
+    "web/static/*",
+]
 
 [tool.pytest.ini_options]
 # 冒烟要真模型 + 真库，慢且花额度，默认不跑：pytest -m smoke
@@ -20,3 +79,4 @@ markers = [
 ]
 addopts = '-m "not smoke"'
 testpaths = ["tests"]
+pythonpath = ["src"]

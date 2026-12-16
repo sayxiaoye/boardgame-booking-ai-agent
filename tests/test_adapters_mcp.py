@@ -14,26 +14,30 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from config.mcp_servers import SERVERS, server
+from boardgame_booking.config.mcp_servers import SERVERS, server
 
 ROOT = Path(__file__).resolve().parents[1]
+from boardgame_booking.config.paths import PACKAGE_DIR
 FORBIDDEN = ("graph", "domain", "api", "db", "services", "web")
 
 
 def _imported_roots(path: Path) -> set[str]:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     roots: set[str] = set()
+    def root_of(name: str) -> str:
+        return name.removeprefix("boardgame_booking.").split(".")[0]
+
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            roots.update(alias.name.split(".")[0] for alias in node.names)
+            roots.update(root_of(alias.name) for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            roots.add(node.module.split(".")[0])
+            roots.add(root_of(node.module))
     return roots
 
 
 def test_adapters_never_import_the_application_layers():
     offenders = {}
-    for file in (ROOT / "adapters").rglob("*.py"):
+    for file in (PACKAGE_DIR / "adapters").rglob("*.py"):
         bad = _imported_roots(file) & set(FORBIDDEN)
         if bad:
             offenders[str(file.relative_to(ROOT))] = sorted(bad)
@@ -47,7 +51,7 @@ def test_every_registered_server_script_exists():
 
 def test_client_defaults_come_from_the_registry():
     """客户端默认的脚本和超时必须等于清单里的 —— 不允许在客户端另写一份。"""
-    from adapters.mcp.weather_client import WeatherMcpClient
+    from boardgame_booking.adapters.mcp.weather_client import WeatherMcpClient
 
     spec = server("weather")
     client = WeatherMcpClient()
