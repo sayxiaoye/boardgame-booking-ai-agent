@@ -44,7 +44,9 @@ create table if not exists turn_diagnostics (
     top_score   real,
     missing     text,
     reply_len   integer,
-    weather     text           -- 约成后天气：ok / no_city / upstream / timeout / error / skip；旧数据可能还有 fail
+    weather     text,          -- 约成后天气：ok / no_city / upstream / timeout / error / skip；旧数据可能还有 fail
+    elapsed_ms  integer,       -- 本轮耗时（毫秒）：chat 入口开始 → end_turn 前
+    llm_calls   integer        -- 本轮聊天模型调用次数（on_chat_model_start 计数，不含 embedding）
 )
 """
 
@@ -52,7 +54,10 @@ _writes_since_clean = 0
 
 
 # 后加的列：sqlite 的 create table if not exists 不会补列，只能自己 alter
-_EXTRA_COLUMNS = {"best_score": "real", "stop_reason": "text", "weather": "text"}
+_EXTRA_COLUMNS = {
+    "best_score": "real", "stop_reason": "text", "weather": "text",
+    "elapsed_ms": "integer", "llm_calls": "integer",
+}
 
 
 def _connect(db_path: Optional[str] = None) -> sqlite3.Connection:
@@ -71,6 +76,13 @@ def _add_missing_columns(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def _int_or_none(value: Any) -> Optional[int]:
+    """耗时/次数列只存整数；None 或非数字就当没有。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return int(value)
+
+
 def record(
     *,
     user_id: Any = None,
@@ -85,6 +97,8 @@ def record(
     missing: Any = None,
     reply_len: int = 0,
     weather: Any = None,
+    elapsed_ms: Any = None,
+    llm_calls: Any = None,
     db_path: Optional[str] = None,
 ) -> bool:
     """写一条。返回是否写成 —— 调用方不该关心，它永远不抛。"""
@@ -95,8 +109,9 @@ def record(
             conn.execute(
                 "insert into turn_diagnostics"
                 " (created_at, user_id, turn_no, fragment, intent, source_pref, path,"
-                "  stop_reason, top_score, best_score, missing, reply_len, weather)"
-                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "  stop_reason, top_score, best_score, missing, reply_len, weather,"
+                "  elapsed_ms, llm_calls)"
+                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now().isoformat(timespec="seconds"),
                     None if user_id is None else str(user_id),
@@ -111,6 +126,8 @@ def record(
                     None if missing is None else str(missing),
                     reply_len,
                     None if weather is None else str(weather),
+                    _int_or_none(elapsed_ms),
+                    _int_or_none(llm_calls),
                 ),
             )
             _writes_since_clean += 1
@@ -136,7 +153,8 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
     conn = _connect(db_path)
     try:
         rows = conn.execute(
-            "select intent, path, top_score, missing, best_score, stop_reason, weather"
+            "select intent, path, top_score, missing, best_score, stop_reason, weather,"
+            " elapsed_ms, llm_calls"
             " from turn_diagnostics where created_at >= ?",
             (cutoff,),
         ).fetchall()
@@ -151,12 +169,26 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
         return dict(sorted(result.items(), key=lambda item: -item[1]))
 
     scores = sorted(row[2] for row in rows if row[2] is not None)
+    elapsed = sorted(row[7] for row in rows if row[7] is not None)
+    calls = sorted(row[8] for row in rows if row[8] is not None)
 
-    def _pct(p: float) -> Optional[float]:
-        if not scores:
+    def _pct(values: list, p: float) -> Optional[float]:
+        """线性插值太绕，按 nearest-rank 取：没数据 → None。"""
+        if not values:
             return None
-        index = min(len(scores) - 1, max(0, int(round(p * (len(scores) - 1)))))
-        return round(scores[index], 3)
+        index = min(len(values) - 1, max(0, int(round(p * (len(values) - 1)))))
+        return round(values[index], 3)
+
+    def _stats(values: list) -> Dict[str, Any]:
+        if not values:
+            return {"n": 0, "min": None, "p50": None, "p95": None, "max": None}
+        return {
+            "n": len(values),
+            "min": values[0],
+            "p50": _pct(values, 0.5),
+            "p95": _pct(values, 0.95),
+            "max": values[-1],
+        }
 
     # 没命中时最接近阈值是多少 —— 阈值定高了的直接证据
     missed = sorted(
@@ -179,8 +211,11 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
         "top_score": {
             "n": len(scores),
             "min": round(scores[0], 3) if scores else None,
-            "p50": _pct(0.5),
-            "p90": _pct(0.9),
+            "p50": _pct(scores, 0.5),
+            "p90": _pct(scores, 0.9),
             "max": round(scores[-1], 3) if scores else None,
         },
+        # 一轮走了多久、调了几次模型（老数据这两列为空，n 只数有值的行）
+        "elapsed_ms": _stats(elapsed),
+        "llm_calls": _stats(calls),
     }

@@ -50,11 +50,22 @@ create table if not exists turn_diagnostics (
     intent      text,               -- slot / question / unclear / chat ...
     source_pref text,               -- 模型猜"先查哪边"：db / kb / both
     path        text,               -- 实际走了哪条路：db / kb / both / none
+    stop_reason text,               -- 为什么停（没记时是 replied / silent）
     top_score   real,               -- 知识库检索最高分（没走 kb 就是 NULL）
+    best_score  real,               -- 没命中时最接近阈值的那次分数（后加列）
     missing     text,               -- 缺哪类信息：intent / entity / when / []
-    reply_len   integer
+    reply_len   integer,
+    weather     text,               -- 约成后天气：ok / no_city / upstream / timeout / error / skip
+    elapsed_ms  integer,            -- 本轮耗时（毫秒）：chat 入口开始 → end_turn 前
+    llm_calls   integer             -- 本轮聊天模型调用次数（on_chat_model_start 计数，不含 embedding）
 )
 ```
+
+**`elapsed_ms` / `llm_calls`**（后加列，老库打开时自动 `ALTER TABLE` 补列）：由
+`graph/turn_metrics.py` 的 contextvar 传给 `end_turn` —— 聊天入口 `track_turn()` 记
+`time.monotonic()` 起点，挂在 `astream` config 上的 `LlmCallCounter`（LangChain
+`BaseCallbackHandler`）在每次 `on_chat_model_start` +1（**不数 embedding**）。
+这两项不进 state、不持久化；直接跑图（单测 / 评估脚本）没有这层，两列记 NULL。
 
 两个字段值得单独说：
 

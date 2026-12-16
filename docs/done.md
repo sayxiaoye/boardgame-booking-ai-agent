@@ -11,6 +11,20 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/16_21:31:21 · 诊断加耗时与 LLM 调用次数（测评+观测补强 b）**（2026-12-16）——
+  新增 `graph/turn_metrics.py`：`track_turn()` 用 contextvar 记 `time.monotonic()` 起点与计数；
+  `LlmCallCounter(BaseCallbackHandler)` 挂在 `astream` config 的 `callbacks` 上，每次
+  `on_chat_model_start` +1（不数 embedding）；`finish.end_turn` 调 `current()` 写入诊断。
+  不进 state、不持久化；直接跑图（单测 / 评估脚本）两列为 NULL。
+  `graph/diagnostics.py`：`_SCHEMA` 与 `_EXTRA_COLUMNS` 加 `elapsed_ms integer`、`llm_calls integer`
+  （老库连接时自动 ALTER 补列）；`record()` 新参数，非数字当 None；`summary()` 加两列的
+  n/min/p50/p95/max（top_score 的 p50/p90 数值不变）；`tools/turn_stats.py` docstring 同步。
+  文档同步：`docs/observability.md` 的 DDL 补齐（顺带补 stop_reason / best_score / weather）+
+  说明两种计数怎么来；README 观测一句提到耗时/调用次数。
+  **验证**：`pytest -q` 531 passed, 19 deselected（+8 单测，含 LangGraph 节点内 callbacks
+  传播、`ProcessUserInput_stream` 端到端落两列、老库补列、非数字忽略、分位数）；真实模型探针
+  （"你好"）：`elapsed_ms=844, llm_calls=1`，summary 的 p50/p95 有值。
+
 - [x] **2026/12/16_21:31:20 · 评估报告留档 + 语料覆盖统计（测评+观测补强 a）**（2026-12-16）——
   `tools/eval_conversations.py` 加 `--report [DIR]`：默认写 `data/eval_reports/<YYYYMMDD_HHMMSS>.json`
   （同一秒重复写追加 `-2` 不覆盖）；字段含 timestamp / corpus / runs / keyword / git（短 hash + dirty，

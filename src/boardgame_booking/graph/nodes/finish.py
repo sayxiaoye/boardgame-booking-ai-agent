@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from boardgame_booking.graph import diagnostics
+from boardgame_booking.graph import diagnostics, turn_metrics
 from boardgame_booking.graph.state import State
 from boardgame_booking.graph.text import join_replies
 
@@ -27,6 +27,9 @@ def _record_diagnostics(state: State, reply_text: str) -> None:
     # 没记原因的轮次（大多数：正常回答、或某个节点问了句就结束）——
     # 至少区分"说了一句" 和 "什么都没说"。后者才是要排查的异常。
     reason = state.get("stop_reason") or ("replied" if reply_text.strip() else "silent")
+    # 耗时 / LLM 调用次数由 chat 入口的 track_turn() 记着（contextvar）；
+    # 直接跑图（单测、评估脚本）没有这层 → 两个都是 None。
+    elapsed_ms, llm_calls = turn_metrics.current()
 
     diagnostics.record(
         user_id=state.get("user_id"),
@@ -42,6 +45,8 @@ def _record_diagnostics(state: State, reply_text: str) -> None:
         missing=item.get("missing"),
         reply_len=len(reply_text),
         weather=diag.get("weather"),
+        elapsed_ms=elapsed_ms,
+        llm_calls=llm_calls,
     )
 
 

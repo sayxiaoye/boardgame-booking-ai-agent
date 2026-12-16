@@ -24,6 +24,7 @@ from boardgame_booking.graph import (
     open_sqlite_checkpointer,
 )
 from boardgame_booking.config.speakers import SPEAKER_ASSISTANT, reply_tag
+from boardgame_booking.graph.turn_metrics import LlmCallCounter, track_turn
 
 logger = logging.getLogger(__name__)
 
@@ -182,39 +183,42 @@ async def ProcessUserInput_stream(
     """
     key = str(user_id)
     app = await runtime.get_app(key)
-    config = {
-        "configurable": {"thread_id": conv_thread_id(key, conversation_id)},
-        "recursion_limit": RECURSION_LIMIT,
-    }
-    inputs = {
-        "user_input": user_input or "",
-        "user_key": key,
-        "conversation_id": conversation_id,
-        "user_id": key,
-    }
-
     seen = {"thoughts": 0, "replies": 0, "ask": ""}
     emitted = False
 
-    # 一轮最多等 TURN_TIMEOUT 秒。卡住时也要把话说出来 ——
-    # 之前 worker 卡死时，客户端只能看到"200 + 空 body"，页面就一直白着。
-    try:
-        async with asyncio.timeout(TURN_TIMEOUT):
-            async for snapshot in app.astream(inputs, config, stream_mode="values"):
-                for piece in _new_segments(snapshot, seen):
-                    emitted = True
-                    # 每段单独一块：前端会按 [REPLY] / [THOUGHT] 切段渲染
-                    yield piece if piece.endswith("\n") else piece + "\n"
-    except (asyncio.TimeoutError, TimeoutError):
-        logger.warning("对话超时 user_id=%s input=%r", key, user_input)
-        yield f"{reply_tag(SPEAKER_ASSISTANT)}这轮处理时间太长了，请再试一次。"
-        return
-    except Exception:
-        # 不能让异常穿过生成器：响应头已经发出去了，客户端只会收到空内容
-        logger.exception("对话处理失败 user_id=%s input=%r", key, user_input)
-        if not emitted:
-            yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
-        return
+    # 本轮的耗时与 LLM 调用次数（contextvar，不进 state）：end_turn 写进 turn_diagnostics。
+    with track_turn() as metrics:
+        config = {
+            "configurable": {"thread_id": conv_thread_id(key, conversation_id)},
+            "recursion_limit": RECURSION_LIMIT,
+            "callbacks": [LlmCallCounter(metrics)],
+        }
+        inputs = {
+            "user_input": user_input or "",
+            "user_key": key,
+            "conversation_id": conversation_id,
+            "user_id": key,
+        }
+
+        # 一轮最多等 TURN_TIMEOUT 秒。卡住时也要把话说出来 ——
+        # 之前 worker 卡死时，客户端只能看到"200 + 空 body"，页面就一直白着。
+        try:
+            async with asyncio.timeout(TURN_TIMEOUT):
+                async for snapshot in app.astream(inputs, config, stream_mode="values"):
+                    for piece in _new_segments(snapshot, seen):
+                        emitted = True
+                        # 每段单独一块：前端会按 [REPLY] / [THOUGHT] 切段渲染
+                        yield piece if piece.endswith("\n") else piece + "\n"
+        except (asyncio.TimeoutError, TimeoutError):
+            logger.warning("对话超时 user_id=%s input=%r", key, user_input)
+            yield f"{reply_tag(SPEAKER_ASSISTANT)}这轮处理时间太长了，请再试一次。"
+            return
+        except Exception:
+            # 不能让异常穿过生成器：响应头已经发出去了，客户端只会收到空内容
+            logger.exception("对话处理失败 user_id=%s input=%r", key, user_input)
+            if not emitted:
+                yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
+            return
 
     if not emitted:
         yield f"{reply_tag(SPEAKER_ASSISTANT)}没有生成回复，请再试一次。"

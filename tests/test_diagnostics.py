@@ -195,3 +195,47 @@ def test_end_turn_forwards_weather_diag(monkeypatch):
         "预约成功",
     )
     assert captured["weather"] == "ok"
+
+
+def test_records_elapsed_and_llm_calls_and_summarizes_latency(tmp_path):
+    """耗时/调用次数落库；summary 给 min/p50/p95/max。"""
+    db = _tmp_db(tmp_path)
+    for ms, calls in [(100, 1), (200, 1), (300, 2), (400, 2), (1000, 4)]:
+        diagnostics.record(fragment="x", elapsed_ms=ms, llm_calls=calls, db_path=db)
+
+    data = diagnostics.summary(db_path=db)
+    assert data["elapsed_ms"] == {"n": 5, "min": 100, "p50": 300, "p95": 1000, "max": 1000}
+    assert data["llm_calls"] == {"n": 5, "min": 1, "p50": 2, "p95": 4, "max": 4}
+
+
+def test_old_table_without_timing_gets_columns_added(tmp_path):
+    """老库没有 elapsed_ms / llm_calls：打开时自动补列，老行留空。"""
+    db = str(tmp_path / "old3.db")
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "create table turn_diagnostics (id integer primary key autoincrement, created_at text,"
+        " user_id text, turn_no integer, fragment text, intent text, source_pref text,"
+        " path text, top_score real, missing text, reply_len integer)"
+    )
+    conn.execute("insert into turn_diagnostics (created_at, fragment) values ('2026-01-01T00:00:00', '旧的')")
+    conn.commit()
+    conn.close()
+
+    assert diagnostics.record(fragment="新的", elapsed_ms=1234, llm_calls=3, db_path=db)
+
+    conn = sqlite3.connect(db)
+    cols = {row[1] for row in conn.execute("pragma table_info(turn_diagnostics)")}
+    rows = conn.execute("select fragment, elapsed_ms, llm_calls from turn_diagnostics order by id").fetchall()
+    conn.close()
+    assert {"elapsed_ms", "llm_calls"} <= cols
+    assert rows[0] == ("旧的", None, None)
+    assert rows[1] == ("新的", 1234, 3)
+
+
+def test_timing_columns_ignore_non_numbers(tmp_path):
+    db = _tmp_db(tmp_path)
+    diagnostics.record(fragment="x", elapsed_ms="abc", llm_calls=None, db_path=db)
+    conn = sqlite3.connect(db)
+    row = conn.execute("select elapsed_ms, llm_calls from turn_diagnostics").fetchone()
+    conn.close()
+    assert row == (None, None)
