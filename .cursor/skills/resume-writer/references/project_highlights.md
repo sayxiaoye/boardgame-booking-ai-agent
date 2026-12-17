@@ -172,14 +172,20 @@
 - `tests/test_architecture.py`
 - `tests/test_smoke.py`
 - `tests/test_user_behavior.py`
-- `tools/eval_conversations.py`
+- `tests/test_eval_tools.py`、`tests/fixtures/conversations.json`
+- `tests/test_turn_metrics.py`、`tests/test_llm_reliability.py`、`tests/test_langsmith_wiring.py`
+- `tools/eval_conversations.py`、`tools/eval_coverage.py`
+- `docs/observability.md`
 - `.cursor/skills/setup-environment/`
 
 **技术要点**：
-- 覆盖图跨回合、分层守卫、事实意图、预约规则、冒烟与对话级评估。
+- 覆盖图跨回合、分层守卫、事实意图、预约规则、冒烟与对话级评估；语料 35 条，`--report` 留档 `data/eval_reports/<时间戳>.json`，`tools/eval_coverage.py` 统计断言键/场景覆盖。
+- 每轮指标落 `turn_diagnostics`：`elapsed_ms`（p50/p95）、`llm_calls`、`llm_error` 四分类；`LLM_TIMEOUT` / `LLM_MAX_RETRIES` 显式透传。
+- LangSmith 靠环境变量零代码追踪 LangGraph 节点与 LLM；`@traceable` 只用在天气 MCP 这个非 Runnable 边界；单测硬关 tracing、数据目录指会话临时库。
 - 具备一键环境配置 skill，降低复现成本。
 
 **简历话术方向**：
-- "围绕状态图跨回合、架构守卫、事实问答与预约规则建立多层测试；对话评估钉住轨迹级行为。"
+- "围绕状态图跨回合、架构守卫、事实问答与预约规则建立多层测试；对话评估钉住轨迹级行为，报告留档并统计语料覆盖。"
+- "为每轮对话记录耗时、LLM 调用次数与失败分类；接入 LangSmith 做单轮排查，单测硬关上传与临时库隔离。"
 
-**可量化角度**：`pytest` 用例数、冒烟条数、对话评估用例数、演示成功率。
+**可量化角度**：`pytest` 用例数、冒烟条数、对话评估用例数、报告留档份数、耗时 p50/p95、LLM 错误分类占比、演示成功率。

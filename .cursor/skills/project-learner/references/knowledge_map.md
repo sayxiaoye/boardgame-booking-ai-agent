@@ -38,7 +38,7 @@
 | D4.1 | 强结构数据不分块 / 走事实层 | `src/boardgame_booking/domain/factual/`, `src/boardgame_booking/services/host_service.py` | RQ04 |
 | D4.2 | 长文本分块与知识写入 | `src/boardgame_booking/services/knowledge_service.py` | RQ04 |
 | D4.3 | 知识加载、embedding 与 FAISS 索引 | `src/boardgame_booking/services/knowledge_service.py` | RQ05 |
-| D4.4 | RAG 质量观测（best_score / 诊断表） | `src/boardgame_booking/graph/diagnostics.py`, `tools/turn_stats.py` | RQ06 |
+| D4.4 | RAG 质量观测（best_score / turn_diagnostics / turn_stats） | `src/boardgame_booking/graph/diagnostics.py`, `src/boardgame_booking/graph/turn_metrics.py`, `src/boardgame_booking/domain/common/llm_errors.py`, `tools/turn_stats.py`, `docs/observability.md` | RQ06 |
 | D4.5 | 咨询节点：事实库 + 知识库 | `src/boardgame_booking/graph/nodes/consult.py`, `src/boardgame_booking/domain/consultant/` | RQ13 |
 
 ## D5 主持人推荐与 Embedding/FAISS
@@ -64,9 +64,9 @@
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
 | D7.1 | ProcessUserInput_stream 入口 | `src/boardgame_booking/api/chat_handler_graph.py` | RQ10 |
-| D7.2 | ainvoke 后切块吐字（非图事件流） | `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/graph/nodes/finish.py` | RQ10 |
+| D7.2 | `astream(stream_mode="values")` 节点级流式（非 token 级） | `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/graph/nodes/finish.py` | RQ10 |
 | D7.3 | Web routes 与前端协议 `[REPLY]`/`[THOUGHT]` | `src/boardgame_booking/web/routes.py`, `src/boardgame_booking/config/speakers.py`, `src/boardgame_booking/web/templates/` | RQ10 |
-| D7.4 | 超时兜底与首段可见延迟 | `src/boardgame_booking/api/chat_handler_graph.py` | RQ10, RQ11 |
+| D7.4 | 超时兜底（TURN_TIMEOUT / LLM_TIMEOUT）与首段可见延迟 | `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/config/model_provider.py`, `src/boardgame_booking/graph/turn_metrics.py` | RQ10, RQ11 |
 
 ## D8 数据库与持久化
 
@@ -84,5 +84,5 @@
 | D9.1 | Chat LLM 与 Embedding provider 分离 | `src/boardgame_booking/config/model_provider.py`, `.env.example` | RQ05 |
 | D9.2 | Qwen/OpenAI-compatible/Azure 配置 | `src/boardgame_booking/config/model_provider.py`, `.env.example` | RQ05 |
 | D9.3 | LangChain + LangGraph 选型 | `pyproject.toml`, `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/` | RQ07 |
-| D9.4 | 评估体系（单测 / 冒烟 / 对话评估） | `tests/`, `tools/eval_conversations.py` | RQ11 |
+| D9.4 | 评估与观测体系（单测 / 冒烟 / 对话评估+留档+覆盖统计 / 诊断表 / LangSmith trace） | `tests/`, `tools/eval_conversations.py`, `tools/eval_coverage.py`, `tests/fixtures/conversations.json`, `docs/observability.md` | RQ11 |
 | D9.5 | 分层守卫与环境配置 | `tests/test_architecture.py`, `.cursor/skills/setup-environment/` | RQ11 |

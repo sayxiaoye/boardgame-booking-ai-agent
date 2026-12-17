@@ -66,8 +66,8 @@ When the user mentions a claim from the resume, anchor the question in the claim
 Convert real questions into code-level probes:
 - "为什么设计成多 Agent?" → first require the honest shape (`graph` + domain modules); then ask trade-offs vs multi-Agent processes; probe `pending`, commit subgraph, single write point.
 - "RAG 怎么存?" → ask about `KnowledgeService`, SQLite, FAISS index, embedding model, and index refresh.
-- "端到端延迟是多少?" → ask where to measure first visible chunk latency given `ainvoke`-then-slice streaming.
-- "Agent 好坏怎么评价?" → ask for `pytest` / smoke / `eval_conversations`, trajectory checks, booking success, extraction accuracy, RAG quality.
+- "端到端延迟是多少?" → ask where to measure first visible chunk latency given node-level `astream(stream_mode="values")` streaming, and where `elapsed_ms` / `llm_calls` come from (`turn_metrics` → `turn_diagnostics`, p50/p95 via `turn_stats.py`).
+- "Agent 好坏怎么评价?" → ask for `pytest` / smoke / `eval_conversations`, trajectory checks, booking success, extraction accuracy, RAG quality; probe `--report` archived baselines, `eval_coverage.py` coverage stats, and per-turn diagnostics (`elapsed_ms`, `llm_error`).
 
 ## Real-Question Integration Rules
 

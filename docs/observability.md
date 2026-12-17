@@ -1,6 +1,6 @@
 # 观测落库：每轮对话的"判断依据"留痕
 
-> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 518 单测 / 19 冒烟。
+> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 547 passed / 19 deselected（冒烟 19 条）。
 > 范围：只记"这一轮系统凭什么这么答"，不碰业务数据。
 
 ---
@@ -26,7 +26,7 @@
 | 不侵入业务 | 独立表 `turn_diagnostics`，无外键、无 ORM 关系 | 它是观测数据，不是领域数据；删表不影响任何业务查询 |
 | 不拖慢对话 | 只写一行 SQLite insert，异常全吞 | 诊断写不进去，用户也必须看到回复 |
 | 单一写入点 | 只在 `end_turn` 写 | 一个回合只可能有一条记录，不会重复也不会漏 |
-| 只存判断依据 | 意图、来源偏好、实际路径、检索最高分、缺哪类、回复长度 | 6 个字段足够回答"为什么这么答"；存全文没意义 |
+| 只存判断依据 | 最初 6 个判断字段（意图、来源偏好、实际路径、检索最高分、缺哪类、回复长度）+ 后加的观测列（stop_reason / best_score / weather / elapsed_ms / llm_calls / llm_error） | 回答"为什么这么答 / 这轮多慢 / 调了几次模型 / 错在哪"；存全文没意义 |
 | 隐私最小化 | 用户原话只留前 60 字；不存回复正文 | 标定阈值需要查询文本，但不需要全量留存 |
 | 自动过期 | 保留 7 天，每 200 次写入清一次 | 开发期不需要定时任务；量级可控 |
 
@@ -81,7 +81,7 @@ create table if not exists turn_diagnostics (
 两者不一致才是最有价值的数据：模型说查知识库、实际走了数据库，说明兜底策略在起作用；
 模型说 db、结果两条路都空，说明这一句我们压根答不了。
 
-**`top_score` 的 NULL 有三种含义**，靠 `path` 区分：
+**`top_score` 的 NULL 有三种含义**，靠 `path` 区分（被阈值挡掉时看 `best_score`：阈值之前的最高分）：
 
 | path | top_score | 含义 |
 |---|---|---|
@@ -194,9 +194,11 @@ kb_meta = (...) if "kb" in used else {}
 
 | 层 | 内容 |
 |---|---|
-| 单元（`tests/test_diagnostics.py`，8 条） | 写入后能汇总；窗口外的不计入；库不可用返回 `False` 而不抛；原话截断；过期清理；耗时/调用次数落库与分位、老库自动补列 |
+| 单元（`tests/test_diagnostics.py`，15 条） | 写入后能汇总；窗口外的不计入；库不可用返回 `False` 而不抛；原话截断；过期清理；耗时/调用次数落库与分位、老库自动补列 |
 | 集成（`tests/test_graph.py`，2 条） | `end_turn` 只写一条且字段来源正确；分数不跨轮泄漏 |
-| 隔离（`tests/conftest.py`） | autouse 夹具把 `diagnostics.DB_PATH` 指到 `tmp_path` —— 否则每跑一次测试就往开发库灌几十行 |
+| 轮次指标 / 可靠性（`tests/test_turn_metrics.py` 5 条、`tests/test_llm_reliability.py` 9 条、`tests/test_langsmith_wiring.py` 5 条） | contextvar 计数与 LangGraph 传播、老库补列、LLM 异常四分类与兜底文案不变、LangSmith 硬关与 `@traceable` 元数据 |
+| 评估工具（`tests/test_eval_tools.py`，5 条） | `--report` 报告字段、env 指纹不泄密钥、覆盖统计 |
+| 隔离（`tests/conftest.py`） | 顶部（任何 app import 之前）把 `DATA_DIR` / `DATABASE_URL` 指到会话临时库，`pytest_configure` 用 `config/seed_*.py` 播种 hosts/games；`_diagnostics_in_tmp` autouse 夹具再把 `diagnostics.DB_PATH` 指到 `tmp_path`；开发库行数守卫兜底 |
 
 那条隔离夹具很重要：观测代码是"每条路径都会执行"的副作用，**测试一旦漏隔离，污染的是别人手里的数据库**。
 
@@ -206,20 +208,18 @@ kb_meta = (...) if "kb" in used else {}
 
 | 局限 | 影响 | 打算 |
 |---|---|---|
-| **看不到"差多少没过线"** | `search()` 在阈值处丢弃候选，`top_score` 只能是 `NULL` | 下一步：让 `search()` 返回被过滤的最高分（一次 embedding，不改召回） |
 | 单进程单写入点 | 没有并发控制，靠 SQLite 的锁 | 开发期够用；真要并发写，换 WAL 或独立库 |
 | 只留 7 天、无导出 | 长期趋势看不到 | 需要时加一个 `--export csv` |
 | 记录的是"单轮" | 跨轮效果（同一会话第 5 轮比第 1 轮好多少）要自己按 `user_id` 聚合 | 表里有 `user_id` 和 `turn_no`，聚合得到 |
-| 只覆盖咨询路径 | 预约链路没有诊断 | 预约的关键指标是"卡在哪个槽"，需要另一套字段 |
+| 预约侧只有通用字段 | 预约轮也有 `stop_reason / 耗时 / LLM 调用 / 失败分类`，但"草稿卡在哪个槽"还没有专门字段 | 需要时再加 draft 侧字段 |
 
 ---
 
 ## 9. 后续演进（按价值排）
 
-1. **分数补全**：`search()` 返回 `{docs, best_below_threshold}` → `top_score` 永远有值，阈值标定才有依据。
-2. **按会话聚合**：`turn_stats.py --by session`，看"同一用户第几轮开始放弃"。
-3. **告警阈值**：连续 N 轮 `path=none` 就在日志里打一行 —— 不接监控系统也能起到兜底作用。
-4. **预约侧对称记录**：`draft` 停在哪个槽、卡了多久。
+1. **按会话聚合**：`turn_stats.py --by session`，看"同一用户第几轮开始放弃"。
+2. **告警阈值**：连续 N 轮 `path=none` 就在日志里打一行 —— 不接监控系统也能起到兜底作用。
+3. **预约侧对称记录**：`draft` 停在哪个槽、卡了多久。
 
 ---
 
@@ -231,6 +231,7 @@ kb_meta = (...) if "kb" in used else {}
 - **接入方式零代码**：`LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` + `LANGSMITH_PROJECT`，再配上老拼写 `LANGCHAIN_TRACING_V2=true`（langchain-core 0.3.x 还认它）；见 `.env.example` 末尾的注释块（默认注释掉）。
 - **自动上树**：LangGraph 根 run → 每个节点一个子 run → 节点里每次 `ChatModel` 调用（带 prompt / 回复 / token 数 / 延迟）；`configurable.thread_id` 会进 metadata。
 - **手动 span**：不是 Runnable 的东西（天气 MCP stdio 调用、本地 FAISS 检索、SQL）不会自动出现；`WeatherMcpClient.fetch` 加了 `@traceable(name="weather_mcp.fetch", run_type="tool")`，tracing 关着时是空操作。
+- **为什么全项目只有一处 `import traceable`**：节点、Prompt、`ChatOpenAI` 本身都是 Runnable，callback manager 会自动挂 run；只有 MCP 的 `session.call_tool` 是普通异步函数，看不见，才需要手动画 span。
 - **单测硬关**：`tests/conftest.py` 顶部（任何 app import 之前）把 `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2` 直接赋成 `"false"`。
 - **隐私 / 成本**：trace 上传 prompt 与回复原文（用户原话、预约信息、知识库内容），所以生产默认关闭，只在本地调试 / 评估时打开；上传在后台线程批量发，失败不影响请求本身。
 
@@ -255,12 +256,12 @@ kb_meta = (...) if "kb" in used else {}
 **T（任务）**：让"系统为什么这么答"变成可查询的事实，而不是靠重跑对话去猜。
 
 **A（行动）**：
-1. 先定**观测边界**：只记判断依据（6 个字段），不记回复正文；用户原话只留前 60 字。
+1. 先定**观测边界**：只记判断依据（当时 6 个字段；现在的列见 §3），不记回复正文；用户原话只留前 60 字。
 2. 选**独立表**而不是塞进业务表：它是技术数据，删表不影响业务查询。
 3. **单一写入点**放在 `end_turn`：一轮只可能一条，不会重也不会漏。
 4. 写库**全部 try/except**：诊断失败不能让用户看不到回复 —— 观测代码最忌讳影响主链路。
 5. 读侧配一个 `turn_stats.py`，输出意图分布、路径分布、分数分位、缺什么 —— 直接对上"我该怎么调"。
-6. 测试上把 `DB_PATH` 用 autouse 夹具指到 `tmp_path`：每条路径都会执行这个副作用，没隔离就会污染开发库。
+6. 测试上把 `DB_PATH` 用 autouse 夹具指到 `tmp_path`（现在还有顶部 `DATA_DIR`/`DATABASE_URL` 主隔离，见 §7）：每条路径都会执行这个副作用，没隔离就会污染开发库。
 
 **R（结果）**：跑 3 句就能看到 `path: {kb:2, db:1}`、`top_score: 0.759`；调阈值从"凭感觉"变成"看分布"。
 抓到的那个分数泄漏 bug，如果不修，会让人把 0.6 调到 0.75 还以为是改进。
