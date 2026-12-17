@@ -186,7 +186,7 @@ kb_meta = (...) if "kb" in used else {}
 
 | 层 | 内容 |
 |---|---|
-| 单元（`tests/test_diagnostics.py`，5 条） | 写入后能汇总；窗口外的不计入；库不可用返回 `False` 而不抛；原话截断；过期清理 |
+| 单元（`tests/test_diagnostics.py`，8 条） | 写入后能汇总；窗口外的不计入；库不可用返回 `False` 而不抛；原话截断；过期清理；耗时/调用次数落库与分位、老库自动补列 |
 | 集成（`tests/test_graph.py`，2 条） | `end_turn` 只写一条且字段来源正确；分数不跨轮泄漏 |
 | 隔离（`tests/conftest.py`） | autouse 夹具把 `diagnostics.DB_PATH` 指到 `tmp_path` —— 否则每跑一次测试就往开发库灌几十行 |
 
@@ -212,6 +212,19 @@ kb_meta = (...) if "kb" in used else {}
 2. **按会话聚合**：`turn_stats.py --by session`，看"同一用户第几轮开始放弃"。
 3. **告警阈值**：连续 N 轮 `path=none` 就在日志里打一行 —— 不接监控系统也能起到兜底作用。
 4. **预约侧对称记录**：`draft` 停在哪个槽、卡了多久。
+
+---
+
+## 10. 可选：LangSmith trace（单轮排查用）
+
+上面 1–9 节是**本地诊断表**（离线 SQL 聚合，统计的唯一真相源）；这一节是**外部 trace 平台**，回答的是另一个问题："这一轮到底发生了什么 —— 哪个节点慢、prompt 长什么样、tokens 多少、哪里报错"。
+两者分工：诊断表管统计，LangSmith 管单次排查；代码里不读 LangSmith 的数据。
+
+- **接入方式零代码**：`LANGSMITH_TRACING=true` + `LANGSMITH_API_KEY` + `LANGSMITH_PROJECT`，再配上老拼写 `LANGCHAIN_TRACING_V2=true`（langchain-core 0.3.x 还认它）；见 `.env.example` 末尾的注释块（默认注释掉）。
+- **自动上树**：LangGraph 根 run → 每个节点一个子 run → 节点里每次 `ChatModel` 调用（带 prompt / 回复 / token 数 / 延迟）；`configurable.thread_id` 会进 metadata。
+- **手动 span**：不是 Runnable 的东西（天气 MCP stdio 调用、本地 FAISS 检索、SQL）不会自动出现；`WeatherMcpClient.fetch` 加了 `@traceable(name="weather_mcp.fetch", run_type="tool")`，tracing 关着时是空操作。
+- **单测硬关**：`tests/conftest.py` 顶部（任何 app import 之前）把 `LANGSMITH_TRACING` / `LANGCHAIN_TRACING_V2` 直接赋成 `"false"`。
+- **隐私 / 成本**：trace 上传 prompt 与回复原文（用户原话、预约信息、知识库内容），所以生产默认关闭，只在本地调试 / 评估时打开；上传在后台线程批量发，失败不影响请求本身。
 
 ---
 

@@ -11,6 +11,23 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/16_21:31:22 · LangSmith 接入（测评+观测补强 c）**（2026-12-16）——
+  `.env.example` 末尾加注释版 `LANGSMITH_TRACING` / `LANGSMITH_API_KEY` / `LANGSMITH_PROJECT` +
+  老拼写 `LANGCHAIN_TRACING_V2`（本机 langsmith 0.17.0 读 `LANGSMITH_TRACING`，langchain-core 0.3.86 的
+  `get_env_var` 两种前缀都认）。`tests/conftest.py` 在 `from __future__` 之后、任何 app import 之前
+  直接赋值硬关两个开关（赋值而非 `setdefault`，能覆盖 `.env` 里的 true）。
+  `WeatherMcpClient.fetch` 加 `@traceable(name="weather_mcp.fetch", run_type="tool")` ——
+  MCP 不是 Runnable，手动 span；tracing 关着时是空操作。`pyproject.toml` 显式声明
+  `langsmith>=0.3,<1.0`（代码直接 import 了 `traceable`）。`docs/observability.md` 加 §10
+  （本地诊断表 vs trace 平台分工、自动上树范围、手动 span、隐私/成本），§7 测试计数改 8。
+  **验证**：`pytest -q` 536 passed, 19 deselected（+5 `tests/test_langsmith_wiring.py`：conftest 硬关
+  + `tracing_is_enabled()` 为 False、`.env.example` 注释块、pyproject 依赖、`@traceable` 元数据、
+  关 tracing 时 fetch 照常返回）。本机假 endpoint 探针（`LANGSMITH_ENDPOINT` 指本地 HTTP 抓包）：
+  一次对话上传 `/runs/multipart` 约 95KB，run 树含根 `LangGraph` + 节点（turn_entry / understand /
+  dispatch / consult / route_guard / draft_guard / route_next / end_turn / ...）+ `ChatPromptTemplate`
+  / `RunnableSequence` / `ScriptedChatModel`；天气 span 单独上传 `weather_mcp.fetch`。
+  未用真 key（本机无 LangSmith key）；配 key 后 UI 同链路。
+
 - [x] **2026/12/16_21:31:21 · 诊断加耗时与 LLM 调用次数（测评+观测补强 b）**（2026-12-16）——
   新增 `graph/turn_metrics.py`：`track_turn()` 用 contextvar 记 `time.monotonic()` 起点与计数；
   `LlmCallCounter(BaseCallbackHandler)` 挂在 `astream` config 的 `callbacks` 上，每次

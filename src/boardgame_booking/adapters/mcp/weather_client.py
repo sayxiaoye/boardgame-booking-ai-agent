@@ -21,6 +21,7 @@ import logging
 from pathlib import Path
 from typing import Any, Optional
 
+from langsmith import traceable
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
@@ -195,6 +196,7 @@ class WeatherMcpClient:
         await self._requests.put((future, name, arguments))
         return await future
 
+    @traceable(name="weather_mcp.fetch", run_type="tool")  # MCP 不是 Runnable，手动挂一个 span；tracing 关着时是空操作
     async def fetch(self, city: str = "", when: str = "") -> str:
         """取天气：给了 `when`（"2026-12-20 15:00"）就查那一刻的预报，否则查当前。
 

@@ -9,6 +9,14 @@
 
 from __future__ import annotations
 
+import os
+
+# 单测硬关 LangSmith tracing —— 必须在 import app / langchain 之前设
+# （langsmith 的 get_env_var 有 lru_cache，且 .env 里可能已开着）。
+# 用赋值而不是 setdefault：测试也带真 key 跑，不关就会上传用户原话/预约信息。
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
 from datetime import datetime
 from pathlib import Path
 from typing import Dict

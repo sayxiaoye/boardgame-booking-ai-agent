@@ -38,6 +38,8 @@ dependencies = [
     "langgraph>=0.2.76,<0.3",
     "langgraph-checkpoint>=2.0.10,<3.0",
     "langgraph-checkpoint-sqlite>=2.0,<3.0",
+    # 天气 MCP 不是 LangChain Runnable，用 @traceable 手动画 span → 直接 import，显式声明
+    "langsmith>=0.3,<1.0",
     # aiosqlite 0.22 移除了 Connection.is_alive，langgraph 0.2.x 仍在用，必须锁 0.20
     "aiosqlite>=0.20,<0.21",
     # --- 存储 / 网络 ---
