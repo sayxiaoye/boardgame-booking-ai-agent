@@ -14,16 +14,11 @@
 > 5. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 6. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`。
 
-**状态**：未完成 **5 项** · 已完成 **93 项**（见 `docs/done.md`）· 最后刷新 2026-12-16
+**状态**：未完成 **4 项** · 已完成 **94 项**（见 `docs/done.md`）· 最后刷新 2026-12-16
 
 ---
 
 ## 待办（按登记时间排序，ID = 登记时刻）
-
-- [ ] `2026/12/16_15:17:40` **`tests/test_personal_activity.py` 会写开发库**
-      · 现状：用真实 app + 默认 DSN 跑 `/chat/stream`，落单写进 `data/boardgame_booking.db`；目前靠 `finally` 里的 `_cleanup` 删（已补上 `bookings`）。根因是"测试没指向临时库"。
-      · 验收：该测试不碰 `data/boardgame_booking.db`（计划：conftest 在 import app 前把 `DATA_DIR`/`DATABASE_URL` 指到会话临时目录，删掉测试里的 `_cleanup`）。
-      · 代价：给 DSN 加环境变量或依赖注入，改动不小。
 
 - [ ] `2026/12/16_15:17:41` **预约成功文案用了机器时间**
       · 现状：`已为您预约《卡卡颂》…2026-12-05 15:00`。事实层已用 `format_display`（"明天 15:00"），`message_builder` 的成功消息还在拼 `YYYY-MM-DD HH:MM`。
@@ -49,6 +44,6 @@
 
 ## 已完成 / 决策 / 判断点 去哪看
 
-- 已完成记录（93 条）：`docs/done.md`
+- 已完成记录（94 条）：`docs/done.md`
 - 判断过不做 / 已知取舍：`docs/decisions.md`
 - 语义判断点：`docs/judgment-map.md`

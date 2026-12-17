@@ -14,7 +14,7 @@ from boardgame_booking.config.paths import PACKAGE_DIR
 from boardgame_booking.domain.booking.booking_database import BookingDatabase
 from boardgame_booking.domain.consultant.consultation_processor import ConsultationProcessor
 from boardgame_booking.db.base.session_manager import SessionManager
-from boardgame_booking.db.models import Booking, User, UserBehavior, UserPreference
+from boardgame_booking.db.models import User, UserBehavior
 from boardgame_booking.services.user_behavior_service import UserBehaviorService
 
 
@@ -30,18 +30,6 @@ def _behavior_count() -> int:
     manager = SessionManager()
     with manager.session_scope() as session:
         return session.query(UserBehavior).count()
-
-
-def _cleanup(usernames):
-    manager = SessionManager()
-    with manager.session_scope() as session:
-        users = session.query(User).filter(User.username.in_(usernames)).all()
-        user_ids = [str(user.id) for user in users]
-        if user_ids:
-            session.query(UserBehavior).filter(UserBehavior.user_id.in_(user_ids)).delete(synchronize_session=False)
-            session.query(UserPreference).filter(UserPreference.user_id.in_(user_ids)).delete(synchronize_session=False)
-            session.query(Booking).filter(Booking.user_id.in_(user_ids)).delete(synchronize_session=False)
-            session.query(User).filter(User.id.in_([user.id for user in users])).delete(synchronize_session=False)
 
 
 def test_saved_booking_behavior_and_preferences_belong_to_that_user(tmp_path: Path):
@@ -221,32 +209,22 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
         assert client.get("/api/user-behavior/analysis").status_code == 401
     finally:
         runtime.reset()
-        _cleanup(names)
-        manager = SessionManager()
-        with manager.session_scope() as session:
-            leftovers = session.query(UserBehavior).filter(UserBehavior.user_id == "default_user").all()
-            for row in leftovers:
-                if (row.action_data or {}).get("game") == "旧的默认记录":
-                    session.delete(row)
 
 
 def test_reminder_for_user_without_preferences_uses_display_name(client):
     username = "reminder-user"
-    try:
-        registered = client.post(
-            "/api/auth/register",
-            json={"username": username, "password": "long-enough", "display_name": "星河"},
-        )
-        assert registered.status_code == 200
-        response = client.post("/api/user-behavior/send-reminder", json={})
-        assert response.status_code == 200
-        message = response.json()["message"]
-        assert "星河" in message
-        assert "Tom" not in message
-        for path in (
-            PACKAGE_DIR / "domain" / "user_behavior" / "facade.py",
-            PACKAGE_DIR / "api" / "user_behavior_analysis.py",
-        ):
-            assert "尊敬的Tom" not in path.read_text(encoding="utf-8")
-    finally:
-        _cleanup([username])
+    registered = client.post(
+        "/api/auth/register",
+        json={"username": username, "password": "long-enough", "display_name": "星河"},
+    )
+    assert registered.status_code == 200
+    response = client.post("/api/user-behavior/send-reminder", json={})
+    assert response.status_code == 200
+    message = response.json()["message"]
+    assert "星河" in message
+    assert "Tom" not in message
+    for path in (
+        PACKAGE_DIR / "domain" / "user_behavior" / "facade.py",
+        PACKAGE_DIR / "api" / "user_behavior_analysis.py",
+    ):
+        assert "尊敬的Tom" not in path.read_text(encoding="utf-8")

@@ -9,19 +9,32 @@
 
 from __future__ import annotations
 
+import atexit
 import os
-
-# 单测硬关 LangSmith tracing —— 必须在 import app / langchain 之前设
-# （langsmith 的 get_env_var 有 lru_cache，且 .env 里可能已开着）。
-# 用赋值而不是 setdefault：测试也带真 key 跑，不关就会上传用户原话/预约信息。
-os.environ["LANGSMITH_TRACING"] = "false"
-os.environ["LANGCHAIN_TRACING_V2"] = "false"
-
+import shutil
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Dict
 
 import pytest
+
+# ── 测试环境变量：必须在任何 boardgame_booking import 之前设 ──────────────
+# 1) 单测硬关 LangSmith tracing（langsmith 的 get_env_var 有 lru_cache，.env 里也可能开着）。
+#    用赋值而不是 setdefault：测试也带真 key 跑，不关就会上传用户原话/预约信息。
+os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LANGCHAIN_TRACING_V2"] = "false"
+
+# 2) 数据目录 / 数据库指到会话临时目录：config/paths.py 在 import 时读一次 DATA_DIR /
+#    DATABASE_URL 并把 DEFAULT_DSN 绑进各处的默认参数，所以在这里设完之后，
+#    SessionManager() / AuthService() / BookingDatabase() / 诊断库 / checkpoints
+#    全部落在临时目录 —— 跑测试永远不会写 data/boardgame_booking.db。
+_SESSION_DATA_DIR = tempfile.mkdtemp(prefix="boardgame-booking-tests-")
+os.environ["DATA_DIR"] = _SESSION_DATA_DIR
+os.environ["DATABASE_URL"] = (
+    f"sqlite:///{Path(_SESSION_DATA_DIR, 'boardgame_booking.db').as_posix()}"
+)
+atexit.register(shutil.rmtree, _SESSION_DATA_DIR, ignore_errors=True)
 
 from boardgame_booking.graph.nodes import guard as guard_mod
 from boardgame_booking.config.time_config import time_config
@@ -69,10 +82,11 @@ def app_client(tmp_path, monkeypatch):
     router.close()
 
 
-# ── 开发库守卫：测试不许写 data/boardgame_booking.db ──────────────────────
+# ── 开发库守卫（兜底）：测试不许写 data/boardgame_booking.db ──────────────
 # 来由：`test_auth_session` 用真 app + 默认 DSN 注册用户，每跑一次 pytest
 # 就多一个 `cookie-xxxxxxxx` 账号，攒到 295 个才发现。
-# 光修一个测试不够 —— 这里统一拦：整轮测试前后，开发库这几张表的行数必须一致。
+# 主隔离已经是文件顶部的 DATA_DIR / DATABASE_URL（指到会话临时目录）；
+# 这里保留一道兜底：整轮测试前后，开发库这几张表的行数必须一致。
 DEV_DB = Path(__file__).resolve().parents[1] / "data" / "boardgame_booking.db"
 WATCHED_TABLES = ("users", "bookings", "user_behaviors", "turn_diagnostics", "user_preferences")
 _DEV_SNAPSHOT: Dict[str, int] = {}
@@ -95,9 +109,25 @@ def _count_dev_tables() -> Dict[str, int]:
     return counts
 
 
+def _seed_session_db() -> None:
+    """会话临时库按 `config/seed_*.py` 播种主持人和游戏。
+
+    这些测试以前读的是开发库里已播种的数据；现在测试库是全新的空库，
+    这里用唯一的种子真相源补上 —— 测试不再依赖开发库当前内容。
+    知识库要调 embedding，不在这里播。
+    """
+    from boardgame_booking.bootstrap.seed import seed_games, seed_hosts
+    from boardgame_booking.db.db_router import shared_router
+
+    db = shared_router()
+    seed_hosts(db)
+    seed_games(db)
+
+
 def pytest_configure(config):
     _DEV_SNAPSHOT.clear()
     _DEV_SNAPSHOT.update(_count_dev_tables())
+    _seed_session_db()
 
 
 def pytest_sessionfinish(session, exitstatus):

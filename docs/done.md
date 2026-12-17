@@ -11,6 +11,18 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/16_15:17:40 · `tests/test_personal_activity.py` 会写开发库**（2026-12-16）——
+  `tests/conftest.py` 顶部（任何 boardgame_booking import 之前、与 LANGSMITH 硬关同一处）建会话级临时目录，
+  设置 `DATA_DIR` / `DATABASE_URL`（`sqlite:///<tmp>/boardgame_booking.db`），`atexit` 清理；
+  `config/paths.py` import 时就把 `DEFAULT_DSN` 绑进各处默认参数 → SessionManager / AuthService /
+  BookingDatabase / 诊断库 / checkpoints 全部落在临时目录。`pytest_configure` 里用
+  `bootstrap.seed.seed_hosts/seed_games` 给临时库播种（主持人 + 游戏，知识库要 embedding 不播）——
+  之前 `test_game_catalog` / `test_host_schedule` 等 24 条用例其实一直在读开发库里的种子数据。
+  `test_personal_activity.py` 删掉 `_cleanup` 及两处收尾清理；开发库行数守卫保留当兜底。
+  `tests/test_paths.py` 加 1 条：钉住测试用的 `DATA_DIR` 是会话临时目录、不是 `<repo>/data`。
+  **验证**：`pytest -q` 537 passed, 19 deselected；单跑 `test_personal_activity.py`（7 passed）前后
+  `data/boardgame_booking.db` 的 mtime/size 不变（`1797434972 540672`），全量跑完也不变。
+
 - [x] **2026/12/16_21:31:22 · LangSmith 接入（测评+观测补强 c）**（2026-12-16）——
   `.env.example` 末尾加注释版 `LANGSMITH_TRACING` / `LANGSMITH_API_KEY` / `LANGSMITH_PROJECT` +
   老拼写 `LANGCHAIN_TRACING_V2`（本机 langsmith 0.17.0 读 `LANGSMITH_TRACING`，langchain-core 0.3.86 的

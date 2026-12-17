@@ -64,3 +64,11 @@ def test_app_serves_pages_when_cwd_is_elsewhere(app_client, monkeypatch, tmp_pat
     response = app_client.get("/")
     assert response.status_code == 200
     assert "text/html" in response.headers.get("content-type", "")
+
+
+def test_tests_use_session_tempdir_not_repo_data():
+    """conftest 在任何 app import 之前就把 DATA_DIR / DATABASE_URL 指到会话临时目录。"""
+    assert paths.DATA_DIR == Path(os.environ["DATA_DIR"])
+    assert paths.DATA_DIR != paths.REPO_ROOT / "data"
+    assert paths.DEFAULT_DSN == f"sqlite:///{paths.DB_FILE.as_posix()}"
+    assert Path(paths.DEFAULT_DSN.removeprefix("sqlite:///")).parent == paths.DATA_DIR
