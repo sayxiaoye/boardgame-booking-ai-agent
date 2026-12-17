@@ -336,6 +336,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── intent-shape.md                                            # 结构化意图设计与取舍记录
 │   ├── knowledge-gaps.md                                          # 游戏介绍写作规范
 │   ├── observability.md                                           # 每轮诊断落库
+│   ├── preference-memory.md                                       # 设计稿：user_preferences 接回对话（默认值 / 排序 / 提示）
 │   ├── reply-style.md                                             # 文案规范
 │   ├── todo.md                                                    # 待办（唯一来源；只放未完成）
 │   ├── done.md                                                    # 已完成记录（从 todo.md 迁出，只增不改）
