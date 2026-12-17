@@ -259,7 +259,9 @@ class MessageBuilder:
     def _booking_summary(self, draft: Dict[str, Any]) -> str:
         game = draft.get("game") or "桌游"
         players = draft.get("player_count")
-        start_time = draft.get("start_time") or ""
+        # 念给用户听的时间：和确认摘要一致用 format_display（"明天 15:00"），
+        # 不再直接拼库里存的 `YYYY-MM-DD HH:MM`。
+        start_time = time_config.format_display(draft.get("start_time")) or ""
         duration = draft.get("duration") or ""
         duration_note = "（已按建议时长安排）" if draft.get("duration_defaulted") else ""
         player_text = f"{players}人，" if players else ""

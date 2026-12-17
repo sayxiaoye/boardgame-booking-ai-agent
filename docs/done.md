@@ -11,6 +11,15 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/16_15:17:41 · 预约成功文案用了机器时间**（2026-12-16）——
+  `domain/booking/message_builder.py` 的 `_booking_summary` 改用 `time_config.format_display(...)`
+  （与确认摘要同一口径），成功文案从 `2026-12-17 15:00` 变成 `明天 15:00`；
+  `create_booking_success_message` / `create_self_play_success_message` 共用它。
+  `tests/test_graph.py` 加 1 条（冻结 `TimeConfig.now`）：两条成功文案都含「明天 15:00」、
+  且不含 `YYYY-MM-DD HH:MM`。
+  **验证**：`pytest -q` 538 passed, 19 deselected；真实评估单条 `确认之后落单成功` pass，
+  第 2 轮回复：`已为您预约《卡卡颂》，4人，明天 15:00，时长45分钟（已按建议时长安排）…预约成功！`。
+
 - [x] **2026/12/16_15:17:40 · `tests/test_personal_activity.py` 会写开发库**（2026-12-16）——
   `tests/conftest.py` 顶部（任何 boardgame_booking import 之前、与 LANGSMITH 硬关同一处）建会话级临时目录，
   设置 `DATA_DIR` / `DATABASE_URL`（`sqlite:///<tmp>/boardgame_booking.db`），`atexit` 清理；

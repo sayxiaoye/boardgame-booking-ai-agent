@@ -1142,6 +1142,34 @@ def test_summary_marks_host_carried_over():
     assert "沿用" not in plain
 
 
+def test_success_message_uses_human_time_not_machine_timestamp(monkeypatch):
+    """成功文案跟确认摘要同口径：`明天 15:00`，不再出现 `YYYY-MM-DD HH:MM`。"""
+    import re
+    from datetime import datetime
+    from boardgame_booking.config.time_config import TimeConfig, time_config
+
+    fixed = datetime(2026, 11, 27, 9, 0, tzinfo=time_config.BEIJING_TZ)
+    monkeypatch.setattr(TimeConfig, "now", classmethod(lambda cls: fixed))
+
+    draft = {
+        "game": "卡卡颂",
+        "player_count": 4,
+        "start_time": "2026-11-28 15:00",
+        "duration": "45分钟",
+        "host_type": "self_play",
+        "duration_defaulted": True,
+    }
+    builder = MessageBuilder()
+    self_play = builder.create_self_play_success_message(draft)
+    hosted = builder.create_booking_success_message(
+        {"name": "周宁"}, {**draft, "host_type": "pro_host"}
+    )
+
+    for text in (self_play, hosted):
+        assert "明天 15:00" in text
+        assert not re.search(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", text)
+
+
 # ------------------------------------------------------------------ 24
 def test_kb_answer_without_tag_gets_a_speaker():
     """知识库回答是裸文本（generate_response 不加标签），图必须补上。
