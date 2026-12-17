@@ -262,13 +262,14 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │       │   ├── clock.py                                           # 业务时刻（时区、ISO、展示格式入口）
 │       │   ├── text.py                                            # 回复行拼装（[REPLY][谁] 前缀、分段、去重）
 │       │   ├── diagnostics.py                                     # 每轮诊断落库 + 汇总（tools/turn_stats.py 消费）
+│       │   ├── turn_metrics.py                                    # 每轮耗时 / LLM 调用次数的 contextvar（end_turn 落库）
 │       │   ├── parse/                                             # 纯正则：中文数字、时长、时间形状
 │       │   ├── nodes/                                             # entry / guard / classify / booking / consult / commit / weather / finish
 │       │   ├── demo.py                                            # 离线演示（脚本化模型）
 │       │   ├── examples/live_chat.py                              # 真依赖验证脚本
 │       │   └── README.md                                          # 图的详细设计说明
 │       ├── domain/                                                # 领域实现（不含编排）
-│       │   ├── common/                                            # 跨领域共用：判断（text_rules）、值（values）、文案（wording）
+│       │   ├── common/                                            # 跨领域共用：判断（text_rules）、值（values）、文案（wording）、LLM 错误分类（llm_errors）
 │       │   ├── factual/                                           # 事实问答：意图规则表、档期计算、文案、时刻、营业时间
 │       │   ├── consultant/                                        # 知识检索、提示词、回答生成
 │       │   ├── booking/                                           # 预约解析、主持人匹配、消息构建、落单
@@ -320,10 +321,11 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   └── weather/server.py                                          # Open-Meteo 天气工具
 ├── tools/                                                         # 运维与评估脚本
 │   ├── eval_conversations.py                                      # 对话级评估（跑真模型，四态：pass/flaky/fail/known）
+│   ├── eval_coverage.py                                           # 语料覆盖表（断言键 / 场景关键字 / 零覆盖清单）
 │   ├── eval_pending_answers.py                                    # 语义判断评估（词表 / LLM / 混合）
 │   ├── eval_kb_retrieval.py                                       # 知识检索评估
 │   ├── probe_intents.py                                           # 意图探针（比对话评估更灵敏）
-│   ├── turn_stats.py                                              # 每轮诊断汇总（检索最佳分、未命中阈值）
+│   ├── turn_stats.py                                              # 每轮诊断汇总（stop_reason / 耗时 p50·p95 / LLM 调用 / 失败分类）
 │   ├── prune_checkpoints.py                                       # 清理过期 checkpoint
 │   ├── graph_mermaid.py                                           # 从代码导出主图 / 提交子图 mermaid
 │   └── gen_factual_golden.py                                      # 事实问答快照生成
@@ -415,6 +417,16 @@ SESSION_SECRET=replace_with_a_long_random_string
 
 # /health 要不要暴露 git hash / pid。生产设 0，只回 {"ok": true}
 # EXPOSE_FINGERPRINT=0
+
+# 模型调用超时（秒）/ SDK 自动重试次数。初定 30 / 1，不是上线设定
+# LLM_TIMEOUT=30
+# LLM_MAX_RETRIES=1
+
+# LangSmith（可选：本地调试看 trace 树；trace 含 prompt 与回复原文，生产别开）
+# LANGSMITH_TRACING=true
+# LANGCHAIN_TRACING_V2=true
+# LANGSMITH_API_KEY=your_langsmith_api_key_here
+# LANGSMITH_PROJECT=boardgame-booking-dev
 ```
 
 数据库默认落在 `<仓库根>/data/boardgame_booking.db`（绝对路径，与 cwd 无关；路径事实只在 `config/paths.py` 一处）。改数据目录设 `DATA_DIR`，换整条连接串设 `DATABASE_URL`（优先）。模板与静态资源同样从 `__file__` 推导，所以可以从任意目录启动。
@@ -461,26 +473,32 @@ pytest
 # 2) 端到端冒烟：真模型 + 真库 + 真图
 pytest -m smoke
 
-# 3) 对话级评估：多轮用例，每条跑 N 遍，允许偶发（flaky）单独列出
+# 3) 对话级评估：多轮用例，每条跑 N 遍，允许偶发（flaky）单独列出；--report 留档到 data/eval_reports/
 .venv/Scripts/python.exe tools/eval_conversations.py --runs 2
+.venv/Scripts/python.exe tools/eval_conversations.py --runs 1 --report
+.venv/Scripts/python.exe tools/eval_coverage.py          # 语料覆盖表（断言键 / 场景关键字 / 零覆盖清单）
 ```
 
 当前基线：
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **512 passed / 19 deselected** | 含分层、协议、文案、天气、行为等守卫 |
+| `pytest` | **547 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
-| 对话级评估 | **34 条 × 2 遍全过** | 断言最终状态 + 轨迹（同一问题最多问几次） |
+| 对话级评估 | **35 条**（`--runs 1` 全过，基线 `data/eval_reports/20261216_220723.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 
 评估的判定分四态：`pass` / `flaky` / `fail` / `known`（已记录缺陷，通过反而要报喜）。
 没全过的用例会连同**实际回复**追加到 `data/eval_failures.jsonl` —— 终端里的细节滚过去就没了，
-而 flaky 只能事后看。
+而 flaky 只能事后看；`--report` 另存一份 JSON 基线到 `data/eval_reports/`（带 env 指纹，不含密钥）。
+
+`pytest` 的数据目录在 `tests/conftest.py` 顶部就指到**会话临时库**（`DATA_DIR` / `DATABASE_URL`），
+`pytest_configure` 用 `config/seed_*.py` 播种主持人和游戏；同时硬关 LangSmith tracing（单测零上传）。
 
 其余诊断工具：
 
 ```bash
-python tools/turn_stats.py              # 每轮诊断汇总（检索最佳分、未命中阈值、缺参）
+python tools/turn_stats.py              # 每轮诊断汇总（stop_reason / 耗时 p50·p95 / LLM 调用 / 失败分类）
+python tools/eval_coverage.py           # 语料覆盖表（断言键 / 场景关键字 / 零覆盖清单）
 python tools/eval_pending_answers.py    # 语义判断：词表 / 纯 LLM / 混合 的准确率对比
 python tools/eval_kb_retrieval.py       # 知识检索评估
 python tools/probe_intents.py           # 意图探针（对提示词改动更敏感）
