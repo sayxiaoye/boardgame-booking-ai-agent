@@ -10,6 +10,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from boardgame_booking.domain.common.llm_errors import record_llm_error
+
 logger = logging.getLogger(__name__)
 
 
@@ -81,7 +83,8 @@ def build_live_deps(
 
         try:
             dt = parse_moment(text, llm)
-        except Exception:
+        except Exception as exc:
+            record_llm_error(exc)
             return None
         return time_config.format_datetime(dt) if dt else None
 
@@ -95,7 +98,8 @@ def build_live_deps(
 
         try:
             return parse_moment(text, llm, now)
-        except Exception:
+        except Exception as exc:
+            record_llm_error(exc)
             return None
 
     return Deps(

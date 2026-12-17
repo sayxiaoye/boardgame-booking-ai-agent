@@ -8,6 +8,7 @@ from typing import Dict, Any, AsyncGenerator
 from langchain_core.language_models.chat_models import BaseChatModel
 from .prompt_builder import PromptBuilder
 from boardgame_booking.config.speakers import REPLY_CONSULT, THOUGHT_CONSULT
+from boardgame_booking.domain.common.llm_errors import record_llm_error
 
 
 class ResponseGenerator:
@@ -24,6 +25,7 @@ class ResponseGenerator:
             response = await self.llm.ainvoke([{"role": "user", "content": prompt}])
             return response.content
         except Exception as e:
+            record_llm_error(e)
             return f"抱歉，处理您的问题时出现了错误。请稍后再试。"
     
     async def generate_response_stream(self, user_input: str, knowledge_docs: list) -> AsyncGenerator[str, None]:
@@ -39,6 +41,7 @@ class ResponseGenerator:
                 yield char
                 
         except Exception as e:
+            record_llm_error(e)
             error_msg = f"抱歉，处理您的问题时出现了错误：{str(e)}"
             yield f"{REPLY_CONSULT}"
             for char in error_msg:

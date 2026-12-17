@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
+from boardgame_booking.domain.common.llm_errors import record_llm_error
 from boardgame_booking.graph.nlu import BOOKING_INTENTS, build_chain, split_fragments, understand
 from boardgame_booking.graph.pending import first, new_pending, resolve, upsert
 from boardgame_booking.graph.state import State
@@ -71,7 +72,12 @@ def make_classify_nodes(deps) -> Dict[str, Any]:
         history = state.get("history") or []
         items: List[Dict[str, Any]] = []
         for fragment in state.get("fragments") or []:
-            items.append(await understand(chain, fragment, draft, history, pending_text))
+            try:
+                items.append(await understand(chain, fragment, draft, history, pending_text))
+            except Exception as exc:
+                # 记下失败分类再抛：兜底文案仍由 chat 入口统一说（行为不变）
+                record_llm_error(exc)
+                raise
         out: Dict[str, Any] = {"items": items}
         out.update(apply_pending_answer(state, items))
         return out

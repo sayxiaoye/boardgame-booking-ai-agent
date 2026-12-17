@@ -11,6 +11,22 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/16_21:31:23 · LLM 显式 timeout/retries + 失败分类诊断（测评+观测补强 e）**（2026-12-16）——
+  `config/model_provider.py`：`LLM_TIMEOUT`（初定 30s，非上线设定）/ `LLM_MAX_RETRIES`（初定 1）
+  经 `get_llm_timeout()` / `get_llm_max_retries()` 透传到 `ChatOpenAI` 与 `AzureChatOpenAI`
+  （非法/非正/负数回落初定值）；`.env.example` 补两行注释。
+  新增 `domain/common/llm_errors.py`：`classify_llm_error(exc)` 按 `status_code` / 异常类名归
+  `timeout / rate_limit / auth / other`（不直接 import openai）；`track_llm_errors()` contextvar 收集盒
+  （chat 入口每轮开启），`record_llm_error(exc)` 在既有 `except` 兜底前记一条：NLU（记完 re-raise，
+  兜底文案不变）、知识判官、咨询生成/分类、时间解析、推荐/拒绝文案。
+  `graph/diagnostics.py` 加列 `llm_error text`（`_SCHEMA` + `_EXTRA_COLUMNS` 老库自动补列），
+  `summary()` 给分类计数；`finish.end_turn` 透传；整轮被异常打断时 chat 入口补一条
+  `stop_reason=error` 诊断（含分类）。`tools/turn_stats.py` docstring、`docs/observability.md`、README 同步。
+  **验证**：`pytest -q` 547 passed, 19 deselected（+9 `tests/test_llm_reliability.py`：默认/覆盖/非法 env、
+  两个 provider 透传、分类词表、收集盒首条与退出清零、两处兜底文案不变 + 分类记录、NLU 401 端到端
+  （文案不变 + 表里 stop_reason=error / llm_error=auth）、summary 计数、老库补列）；
+  真实模型冒烟 `有血染吗` pass（新构造参数可用）。
+
 - [x] **2026/12/16_15:17:41 · 预约成功文案用了机器时间**（2026-12-16）——
   `domain/booking/message_builder.py` 的 `_booking_summary` 改用 `time_config.format_display(...)`
   （与确认摘要同一口径），成功文案从 `2026-12-17 15:00` 变成 `明天 15:00`；

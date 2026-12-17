@@ -13,6 +13,7 @@
   - 约成后天气：weather（ok / no_city / upstream / timeout / error / skip / -；旧数据可能有 fail）
   - 每轮耗时：elapsed_ms 的 min/p50/p95/max（毫秒，chat 入口开始 → end_turn 前）
   - LLM 调用次数：llm_calls 的 min/p50/p95/max（聊天模型 on_chat_model_start 计数，不含 embedding）
+  - LLM 失败分类：llm_error（timeout / rate_limit / auth / other；没失败为 -）
 """
 
 from __future__ import annotations

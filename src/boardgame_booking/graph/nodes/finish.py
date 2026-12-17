@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from boardgame_booking.domain.common.llm_errors import current_llm_error
 from boardgame_booking.graph import diagnostics, turn_metrics
 from boardgame_booking.graph.state import State
 from boardgame_booking.graph.text import join_replies
@@ -47,6 +48,7 @@ def _record_diagnostics(state: State, reply_text: str) -> None:
         weather=diag.get("weather"),
         elapsed_ms=elapsed_ms,
         llm_calls=llm_calls,
+        llm_error=current_llm_error(),
     )
 
 

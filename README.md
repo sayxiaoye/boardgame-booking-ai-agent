@@ -489,7 +489,7 @@ python tools/graph_mermaid.py --check   # 主图 / 提交子图文档是否与�
 ```
 
 每轮对话的走向（走了哪条路、`stop_reason` 为什么停、检索最高分、命中几篇、天气状态、
-本轮耗时与 LLM 调用次数）落在 `turn_diagnostics` 表里，`tools/turn_stats.py` 能看
+本轮耗时、LLM 调用次数与 LLM 失败分类）落在 `turn_diagnostics` 表里，`tools/turn_stats.py` 能看
 `stop_reason` 分布与耗时 p50/p95；`/health` 能看到当前
 进程的知识库篇数与代码版本。
 

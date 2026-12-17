@@ -5,6 +5,7 @@
 """
 
 from langchain_core.language_models.chat_models import BaseChatModel
+from boardgame_booking.domain.common.llm_errors import record_llm_error
 from .prompt_builder import PromptBuilder
 
 
@@ -23,6 +24,7 @@ class ConsultationClassifier:
             result = response.content.strip().upper()
             return result == "YES"
         except Exception as e:
+            record_llm_error(e)
             print(f"分类判断出错：{e}")
             # 如果分类出错，默认认为是相关的，避免误判
             return True

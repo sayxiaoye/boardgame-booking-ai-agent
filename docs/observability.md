@@ -57,7 +57,8 @@ create table if not exists turn_diagnostics (
     reply_len   integer,
     weather     text,               -- 约成后天气：ok / no_city / upstream / timeout / error / skip
     elapsed_ms  integer,            -- 本轮耗时（毫秒）：chat 入口开始 → end_turn 前
-    llm_calls   integer             -- 本轮聊天模型调用次数（on_chat_model_start 计数，不含 embedding）
+    llm_calls   integer,            -- 本轮聊天模型调用次数（on_chat_model_start 计数，不含 embedding）
+    llm_error   text                -- 本轮第一次被捕获的 LLM 异常：timeout / rate_limit / auth / other
 )
 ```
 
@@ -66,6 +67,13 @@ create table if not exists turn_diagnostics (
 `time.monotonic()` 起点，挂在 `astream` config 上的 `LlmCallCounter`（LangChain
 `BaseCallbackHandler`）在每次 `on_chat_model_start` +1（**不数 embedding**）。
 这两项不进 state、不持久化；直接跑图（单测 / 评估脚本）没有这层，两列记 NULL。
+
+**`llm_error`**（后加列，老库自动补列）：各处既有 `except`（NLU、咨询生成、判官、时间解析、
+推荐文案）在兜底前调 `record_llm_error(exc)`，把异常归成 `timeout / rate_limit / auth / other`
+放进同一个 contextvar 小盒子（`domain/common/llm_errors.py`）；分类靠 `status_code` 与异常类名，
+不直接 import openai。异常打断整轮时 `end_turn` 没跑到，chat 入口会补一条 `stop_reason=error`
+的诊断并带上分类。模型调用的超时/重试由 `LLM_TIMEOUT`（初定 30s）/ `LLM_MAX_RETRIES`（初定 1）
+透传给两个 provider，不是上线设定。
 
 两个字段值得单独说：
 

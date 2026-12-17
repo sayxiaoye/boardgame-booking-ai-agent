@@ -5,6 +5,7 @@
 """
 
 from typing import Dict, Any, List
+from boardgame_booking.domain.common.llm_errors import record_llm_error
 from boardgame_booking.domain.common.values import is_known
 from boardgame_booking.domain.common.wording import host_type_choices
 from boardgame_booking.config.speakers import REPLY_BOOKING
@@ -122,6 +123,7 @@ class MessageBuilder:
                 if generated:
                     return f"\n{generated}\n"
             except Exception as exc:
+                record_llm_error(exc)
                 print(f"LLM生成推荐消息失败: {exc}")
 
         return (
@@ -139,6 +141,7 @@ class MessageBuilder:
                 if generated:
                     return f"\n{generated}\n"
             except Exception as exc:
+                record_llm_error(exc)
                 print(f"LLM生成拒绝消息失败: {exc}")
         return "\n好的。您可以换一个时间，或告诉我其他主持类型，我再帮您看档期。\n"
 

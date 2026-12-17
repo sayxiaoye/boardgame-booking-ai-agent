@@ -46,7 +46,8 @@ create table if not exists turn_diagnostics (
     reply_len   integer,
     weather     text,          -- 约成后天气：ok / no_city / upstream / timeout / error / skip；旧数据可能还有 fail
     elapsed_ms  integer,       -- 本轮耗时（毫秒）：chat 入口开始 → end_turn 前
-    llm_calls   integer        -- 本轮聊天模型调用次数（on_chat_model_start 计数，不含 embedding）
+    llm_calls   integer,       -- 本轮聊天模型调用次数（on_chat_model_start 计数，不含 embedding）
+    llm_error   text           -- 本轮第一次被捕获的 LLM 异常：timeout / rate_limit / auth / other
 )
 """
 
@@ -56,7 +57,7 @@ _writes_since_clean = 0
 # 后加的列：sqlite 的 create table if not exists 不会补列，只能自己 alter
 _EXTRA_COLUMNS = {
     "best_score": "real", "stop_reason": "text", "weather": "text",
-    "elapsed_ms": "integer", "llm_calls": "integer",
+    "elapsed_ms": "integer", "llm_calls": "integer", "llm_error": "text",
 }
 
 
@@ -99,6 +100,7 @@ def record(
     weather: Any = None,
     elapsed_ms: Any = None,
     llm_calls: Any = None,
+    llm_error: Any = None,
     db_path: Optional[str] = None,
 ) -> bool:
     """写一条。返回是否写成 —— 调用方不该关心，它永远不抛。"""
@@ -110,8 +112,8 @@ def record(
                 "insert into turn_diagnostics"
                 " (created_at, user_id, turn_no, fragment, intent, source_pref, path,"
                 "  stop_reason, top_score, best_score, missing, reply_len, weather,"
-                "  elapsed_ms, llm_calls)"
-                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "  elapsed_ms, llm_calls, llm_error)"
+                " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     datetime.now().isoformat(timespec="seconds"),
                     None if user_id is None else str(user_id),
@@ -128,6 +130,7 @@ def record(
                     None if weather is None else str(weather),
                     _int_or_none(elapsed_ms),
                     _int_or_none(llm_calls),
+                    None if llm_error is None else str(llm_error),
                 ),
             )
             _writes_since_clean += 1
@@ -154,7 +157,7 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
     try:
         rows = conn.execute(
             "select intent, path, top_score, missing, best_score, stop_reason, weather,"
-            " elapsed_ms, llm_calls"
+            " elapsed_ms, llm_calls, llm_error"
             " from turn_diagnostics where created_at >= ?",
             (cutoff,),
         ).fetchall()
@@ -218,4 +221,6 @@ def summary(days: int = KEEP_DAYS, db_path: Optional[str] = None) -> Dict[str, A
         # 一轮走了多久、调了几次模型（老数据这两列为空，n 只数有值的行）
         "elapsed_ms": _stats(elapsed),
         "llm_calls": _stats(calls),
+        # LLM 失败分类（没失败是 -）
+        "llm_error": _counts(9),
     }

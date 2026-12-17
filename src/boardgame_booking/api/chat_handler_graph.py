@@ -24,7 +24,9 @@ from boardgame_booking.graph import (
     open_sqlite_checkpointer,
 )
 from boardgame_booking.config.speakers import SPEAKER_ASSISTANT, reply_tag
-from boardgame_booking.graph.turn_metrics import LlmCallCounter, track_turn
+from boardgame_booking.domain.common.llm_errors import current_llm_error, track_llm_errors
+from boardgame_booking.graph import diagnostics
+from boardgame_booking.graph.turn_metrics import LlmCallCounter, current, track_turn
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +171,19 @@ def _new_segments(snapshot: Dict[str, Any], seen: Dict[str, Any]) -> list[str]:
     return fresh
 
 
+def _record_failed_turn(user_id: str, user_input: Any) -> None:
+    """这一轮被异常打断了（end_turn 没跑到）—— 补一条诊断，至少把 LLM 失败分类留下。"""
+    elapsed_ms, llm_calls = current()
+    diagnostics.record(
+        user_id=user_id,
+        fragment=user_input or "",
+        stop_reason="error",
+        llm_error=current_llm_error(),
+        elapsed_ms=elapsed_ms,
+        llm_calls=llm_calls,
+    )
+
+
 async def ProcessUserInput_stream(
     user_input,
     user_id: str,
@@ -186,8 +201,9 @@ async def ProcessUserInput_stream(
     seen = {"thoughts": 0, "replies": 0, "ask": ""}
     emitted = False
 
-    # 本轮的耗时与 LLM 调用次数（contextvar，不进 state）：end_turn 写进 turn_diagnostics。
-    with track_turn() as metrics:
+    # 本轮的耗时 / LLM 调用次数 / 失败分类（contextvar，不进 state）：
+    # end_turn 正常收尾时写；异常打断时由 _record_failed_turn 补。
+    with track_turn() as metrics, track_llm_errors():
         config = {
             "configurable": {"thread_id": conv_thread_id(key, conversation_id)},
             "recursion_limit": RECURSION_LIMIT,
@@ -216,6 +232,7 @@ async def ProcessUserInput_stream(
         except Exception:
             # 不能让异常穿过生成器：响应头已经发出去了，客户端只会收到空内容
             logger.exception("对话处理失败 user_id=%s input=%r", key, user_input)
+            _record_failed_turn(key, user_input)
             if not emitted:
                 yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
             return

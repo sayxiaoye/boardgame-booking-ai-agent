@@ -7,6 +7,7 @@
 import logging
 from typing import List, Dict, Any
 
+from boardgame_booking.domain.common.llm_errors import record_llm_error
 from boardgame_booking.services.knowledge_service import MIN_SCORE
 
 logger = logging.getLogger(__name__)
@@ -85,6 +86,7 @@ class KnowledgeRetriever:
             resp = await self.llm.ainvoke(prompt)
             return "不能" not in str(getattr(resp, "content", resp))[:6]
         except Exception as exc:            # 判官自己坏了，不能连累检索
+            record_llm_error(exc)
             logger.warning("知识相关性判定失败，退回纯阈值：%s", exc)
             return False
     

@@ -14,7 +14,7 @@
 > 5. 回复结尾列的待办必须和这里一致，不一致以本文件为准；
 > 6. 拿不准某个东西该放哪个目录 → 查 README 分层表与 `tests/test_architecture.py`。
 
-**状态**：未完成 **3 项** · 已完成 **95 项**（见 `docs/done.md`）· 最后刷新 2026-12-16
+**状态**：未完成 **2 项** · 已完成 **96 项**（见 `docs/done.md`）· 最后刷新 2026-12-16
 
 ---
 
@@ -30,15 +30,10 @@
       · 验收：新对话的推荐/默认值能体现历史偏好（先出设计文档列交互点与验证方式）。
       · 代价/触发：产品行为改动；偏好只作排序/默认建议，不能与事实层「唯一真相源」冲突。
 
-- [ ] `2026/12/16_21:31:23` **LLM 显式 timeout/retries + 失败分类诊断（测评+观测补强 e）**
-      · 现状：`config/model_provider.py` 的 `ChatOpenAI` / `AzureChatOpenAI` 没设 timeout / max_retries（用 SDK 默认）；LLM 异常没有分类落表。
-      · 验收：用 `LLM_TIMEOUT`（初定 30s）/ `LLM_MAX_RETRIES`（初定 1）透传到两个 provider（初定值、非上线设定）；`turn_diagnostics` 新列 `llm_error` 取值 `timeout / rate_limit / auth / other`；单测 mock 异常分类正确且现有兜底文案不变。
-      · 代价/触发：先读 `graph/nlu.py` 与 `domain/consultant/*` 的 except 分支再定捕获点。
-
 ---
 
 ## 已完成 / 决策 / 判断点 去哪看
 
-- 已完成记录（95 条）：`docs/done.md`
+- 已完成记录（96 条）：`docs/done.md`
 - 判断过不做 / 已知取舍：`docs/decisions.md`
 - 语义判断点：`docs/judgment-map.md`
