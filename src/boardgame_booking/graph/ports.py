@@ -10,6 +10,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from boardgame_booking.domain.booking.preference_hints import PREFERENCE_MIN_CONFIDENCE
 from boardgame_booking.domain.common.llm_errors import record_llm_error
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,7 @@ class Deps:
     processor: Optional[Any] = None      # BookingProcessor：槽位校验规则
     weather: Optional[Any] = None        # WeatherMcpClient（或带 fetch 的替身）
     time_parser: Optional[Any] = None    # "周六下午3点" → "2026-11-28 15:00"
+    preferences: Optional[Any] = None    # 每轮调用：() -> {type: value} 偏好快照；None = 无偏好
 
 
 
@@ -58,6 +60,31 @@ def build_live_deps(
     catalog = GameCatalogService()
     database = BookingDatabase(user_id=None if user_id is None else str(user_id), db_path=db_path)
     weather_tool = weather if weather is not None else WeatherMcpClient()
+
+    def _load_preferences() -> dict:
+        """每轮读一次用户偏好（confidence 最高且 ≥ 初定阈值）；失败/无用户 → {}。"""
+        if user_id is None:
+            return {}
+        try:
+            from boardgame_booking.services import provider
+            rows = provider.user_behavior().get_user_preferences(str(user_id)) or []
+        except Exception as exc:
+            logger.debug("读取用户偏好失败，按无偏好处理：%s", exc)
+            return {}
+        prefs: dict = {}
+        for row in rows:
+            ptype = row.get("preference_type")
+            value = row.get("preference_value")
+            if not ptype or value is None:
+                continue
+            try:
+                confidence = int(row.get("confidence_score") or 0)
+            except (TypeError, ValueError):
+                confidence = 0
+            if confidence < PREFERENCE_MIN_CONFIDENCE:
+                continue
+            prefs.setdefault(str(ptype), str(value))
+        return prefs
 
     processor = BookingProcessor(catalog=catalog)
 
@@ -113,4 +140,5 @@ def build_live_deps(
         processor=processor,
         weather=weather_tool,
         time_parser=_time_parser,
+        preferences=_load_preferences,
     )

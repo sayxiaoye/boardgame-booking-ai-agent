@@ -145,6 +145,17 @@ class MessageBuilder:
                 print(f"LLM生成拒绝消息失败: {exc}")
         return "\n好的。您可以换一个时间，或告诉我其他主持类型，我再帮您看档期。\n"
 
+    def create_preferred_host_question(self, host: Dict[str, Any]) -> str:
+        """候选池里有空的偏好主持人 → 先问用户，不静默选中。"""
+        name = (host or {}).get("name") or "上次的主持人"
+        return (
+            f"上次你约的是{name}，这个时段也有空，这次还约{name}吗？"
+            f"回复「好」就约{name}，说「换一位」我另找同类型有空的主持人。"
+        )
+
+    def create_preference_host_declined_message(self) -> str:
+        return "好的，这次换一位主持，我再帮你找同类型有空的主持人。"
+
     def create_booking_failure_message(self, host_name: str) -> str:
         if is_known(host_name):
             from boardgame_booking.services import provider
@@ -174,8 +185,17 @@ class MessageBuilder:
             f"主持：{host}。回复「确认」我就为您锁定。"
         )
 
-    def create_missing_info_questions(self, missing_info: List[str], draft: Dict[str, Any] = None) -> str:
-        questions = [self.missing_info_prompts.get(field, f"请补充{field}") for field in missing_info]
+    def create_missing_info_questions(
+        self,
+        missing_info: List[str],
+        draft: Dict[str, Any] = None,
+        overrides: Dict[str, str] = None,
+    ) -> str:
+        overrides = overrides or {}
+        questions = [
+            overrides.get(field) or self.missing_info_prompts.get(field, f"请补充{field}")
+            for field in missing_info
+        ]
         prefix = ""
         history = draft or {}
         if history.get("duration_defaulted") and "duration" not in missing_info and history.get("game"):

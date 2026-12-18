@@ -18,6 +18,10 @@ from boardgame_booking.graph.pending import new_pending, upsert
 from boardgame_booking.graph.state import State
 from boardgame_booking.config.speakers import SPEAKER_BOOKING
 from boardgame_booking.graph.text import known_slots_note, line, push, push_thought
+from boardgame_booking.domain.booking.preference_hints import (
+    build_question_overrides,
+    preferred_host_id,
+)
 from boardgame_booking.domain.common.values import is_known
 
 REQUIRED = ("game", "player_count", "start_time", "duration")
@@ -77,11 +81,35 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
         draft = state.get("draft") or {}
         missing = missing_slots(draft)
         builder = deps.message_builder
-        text = (
-            builder.create_missing_info_questions(missing, draft)
-            if builder is not None
-            else "请补充：" + "、".join(missing)
-        )
+        text = None
+        if builder is not None:
+            catalog = getattr(deps, "catalog", None)
+            catalog_names = None
+            allowed_host_types = None
+            catalog_default_minutes = None
+            game_row = None
+            if catalog is not None:
+                try:
+                    catalog_names = list(catalog.list_game_names() or [])
+                    if is_known(draft.get("game")):
+                        game_row = catalog.resolve_game(draft.get("game"))
+                except Exception:
+                    game_row = None
+            if game_row:
+                allowed_host_types = game_row.get("allowed_host_types")
+                catalog_default_minutes = game_row.get("duration_min")
+            overrides = build_question_overrides(
+                state.get("prefs") or {},
+                missing,
+                draft,
+                builder.missing_info_prompts,
+                catalog_names=catalog_names,
+                allowed_host_types=allowed_host_types,
+                catalog_default_minutes=catalog_default_minutes,
+            )
+            text = builder.create_missing_info_questions(missing, draft, overrides=overrides)
+        if text is None:
+            text = "请补充：" + "、".join(missing)
         # 先报已收下的，再问缺的 —— 否则追问会像"哑重复"
         text = known_slots_note(draft) + text
         pq = new_pending(
@@ -113,7 +141,57 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
         if finder is None:
             return {"commit_action": "summary", "draft": draft, "booking": booking}
 
-        found = finder.find_host_with_thought(draft, thoughts.append)
+        prefs = state.get("prefs") or {}
+        preferred_id = preferred_host_id(prefs)
+        rejected_id = booking.get("rejected_preference_host_id")
+        if (
+            preferred_id is not None
+            and rejected_id != preferred_id
+            and not is_known(draft.get("host_name"))
+            and hasattr(finder, "find_preferred_host")
+            and hasattr(finder, "parse_time_and_duration")
+        ):
+            start, end, _ = finder.parse_time_and_duration(
+                draft.get("start_time"), draft.get("duration")
+            )
+            if start and end:
+                preferred = finder.find_preferred_host(
+                    preferred_id,
+                    draft.get("host_type"),
+                    draft.get("preference"),
+                    start,
+                    end,
+                )
+                if preferred:
+                    booking.update(
+                        recommended_host=preferred,
+                        recommendation_kind="preference",
+                        awaiting_confirmation=True,
+                        has_show_summary=False,
+                    )
+                    text = (
+                        builder.create_preferred_host_question(preferred)
+                        if builder is not None
+                        else (
+                            f"上次你约的是{preferred.get('name')}，这个时段也有空，"
+                            f"这次还约{preferred.get('name')}吗？"
+                        )
+                    )
+                    return {
+                        "commit_action": "end",
+                        "booking": booking,
+                        "replies": push(state, line(SPEAKER_BOOKING, text)),
+                    }
+
+        exclude_host_id = None
+        if not is_known(draft.get("host_name")):
+            exclude_host_id = booking.get("rejected_preference_host_id")
+        if exclude_host_id is None:
+            found = finder.find_host_with_thought(draft, thoughts.append)
+        else:
+            found = finder.find_host_with_thought(
+                draft, thoughts.append, exclude_host_id=exclude_host_id
+            )
 
         if found is None:
             text = (
@@ -133,6 +211,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             booking.update(
                 recommended_host=recommended,
                 original_host=original,
+                recommendation_kind="named_unavailable",
                 awaiting_confirmation=True,
                 has_show_summary=False,
             )

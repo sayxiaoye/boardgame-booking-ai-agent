@@ -86,17 +86,17 @@
 - `src/boardgame_booking/domain/user_behavior/behavior_recorder.py`
 - `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py`
 - `src/boardgame_booking/domain/user_behavior/preference_manager.py`
+- `src/boardgame_booking/domain/booking/preference_hints.py`
 - `src/boardgame_booking/services/user_behavior_service.py`
 - `src/boardgame_booking/db/models.py`
 
 **技术要点**：
 - 记录咨询/预约行为；沉淀常玩游戏、常约主持人、常用时长。
-- 回访问候用注册称呼与偏好；模块在后台路径，不进入主图每轮调度。
-- 偏好记忆接回对话：设计稿 `docs/preference-memory.md`（**未实现**；落地前别当已实现讲）。
+- 回访问候用注册称呼与偏好；偏好记忆已接回主图每轮（`turn_entry` 召回偏好快照 → 只在追问里给可见建议，不静默改槽）。
 
 **简历话术方向**：
 - "将会话草稿与跨会话用户偏好分层存储，用行为记录支撑个性化回访，减少从零介绍。"
-- （设计稿，未实现；落地后再用）"实现了轻量级用户偏好长期记忆闭环：落单后按规则提取 5 类偏好并累计置信度；新会话每轮召回 top 偏好，作为澄清追问里的可见建议交给用户确认，而不是静默改写槽位。"
+- "实现了轻量级用户偏好长期记忆闭环：落单后按规则提取 5 类偏好并累计置信度；新会话每轮召回 top 偏好，作为澄清追问里的可见建议交给用户确认，而不是静默改写槽位。"
 
 **可量化角度**：偏好字段数、行为记录数、重复询问减少比例、回访触达率。
 
@@ -177,7 +177,6 @@
 - `tests/test_eval_tools.py`、`tests/fixtures/conversations.json`
 - `tests/test_turn_metrics.py`、`tests/test_llm_reliability.py`、`tests/test_langsmith_wiring.py`
 - `tools/eval_conversations.py`、`tools/eval_coverage.py`
-- `docs/observability.md`
 - `.cursor/skills/setup-environment/`
 
 **技术要点**：

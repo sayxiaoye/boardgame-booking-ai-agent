@@ -12,6 +12,10 @@ from boardgame_booking.graph.parse.time import CLOCK, candidate_days
 from boardgame_booking.graph.pending import expire, first, looks_like_cancel, read_answer, resolve, upsert
 from boardgame_booking.graph.state import State
 from boardgame_booking.config.speakers import SPEAKER_ASSISTANT, SPEAKER_BOOKING
+from boardgame_booking.domain.booking.preference_hints import (
+    preferred_duration,
+    resolve_duration_choice,
+)
 from boardgame_booking.graph.text import line
 
 RESET: Dict[str, Any] = {
@@ -33,6 +37,7 @@ RESET: Dict[str, Any] = {
     "clarify_open": False,
     "pending_answer": "",
     "stop_reason": None,
+    "prefs": {},
 }
 
 
@@ -40,9 +45,22 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
     async def turn_entry(state: State) -> Dict[str, Any]:
         turn = state.get("turn_no", 0)
         pending = expire(dict(state.get("pending") or {}), turn)
+        prefs: Dict[str, str] = {}
+        loader = getattr(deps, "preferences", None)
+        if callable(loader):
+            try:
+                raw_prefs = dict(loader() or {})
+                prefs = {str(k): str(v) for k, v in raw_prefs.items() if v is not None}
+            except Exception:
+                prefs = {}
         # 每轮都记一次"用户刚才说话了"。用它和 draft.updated_at 的差，
         # 就能统计"沉默多久之后回来的" —— 30 分钟 / 24 小时这两个阈值要靠它标定。
-        out: Dict[str, Any] = {**RESET, "pending": pending, "last_seen_at": now_iso()}
+        out: Dict[str, Any] = {
+            **RESET,
+            "pending": pending,
+            "last_seen_at": now_iso(),
+            "prefs": prefs,
+        }
 
         head = first(pending)
         if not head:
@@ -142,6 +160,45 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
             out["recheck_text"] = state.get("user_input", "")
             out["recheck_hint"] = head.get("original_question", "")
             return out
+
+        if source == "booking" and dict(state.get("draft") or {}).get("duration_pref_pending"):
+            # duration 两选问句的快捷回答（«按建议»/«按上次»）走确定性词表，不交给模型。
+            draft_now = dict(state.get("draft") or {})
+            catalog_minutes = None
+            catalog = getattr(deps, "catalog", None)
+            if catalog is not None and draft_now.get("game"):
+                try:
+                    game_row = catalog.resolve_game(draft_now.get("game"))
+                    catalog_minutes = (game_row or {}).get("duration_min")
+                except Exception:
+                    catalog_minutes = None
+            minutes = resolve_duration_choice(
+                state.get("user_input", ""),
+                preferred_duration(state.get("prefs") or {}),
+                catalog_minutes,
+            )
+            if minutes is not None:
+                value = f"{minutes}分钟"
+                draft_now.update({
+                    "duration": value,
+                    "duration_defaulted": False,
+                })
+                draft_now.pop("duration_pref_pending", None)
+                out["pending"] = resolve(pending, head["id"])
+                out["draft"] = draft_now
+                out["items"] = [
+                    {
+                        "intent": "slot",
+                        "clear": True,
+                        "source": head.get("source_detail") or "auto",
+                        "understood": head.get("original_question") or "",
+                        "fragment": state.get("user_input", ""),
+                        "slots": {"duration": value},
+                        "is_replay": True,
+                    }
+                ]
+                out["touched_booking"] = True
+                return out
 
         if source == "booking" and head.get("expected") == "free_text":
             # 预约追问的答案常常一句话回答多个槽（"恐龙小镇、6个人、下午5点"）。

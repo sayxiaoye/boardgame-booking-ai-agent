@@ -128,8 +128,26 @@ class HostFinder:
             yield_func(f"{THOUGHT_BOOKING} 没有找到空闲主持人\n")
         return None
 
+    def find_preferred_host(self, preferred_host_id: Optional[int], host_type: Optional[str],
+                            preference: Optional[str], start_time: datetime,
+                            end_time: datetime) -> Optional[Dict]:
+        """偏好主持人在当前候选池（类型 + 本轮专长偏好）里且有空 → 返回他；否则 None。"""
+        if preferred_host_id is None:
+            return None
+        from boardgame_booking.services import provider
+        booking_service = provider.booking()
+        typed_hosts = self.filter_hosts_by_type(booking_service.get_all_hosts(), host_type or "")
+        candidates = self.filter_hosts_by_preference(typed_hosts, preference or "")
+        target = next((host for host in candidates if host.get("id") == preferred_host_id), None)
+        if target is None:
+            return None
+        if booking_service.is_host_available(target["id"], start_time, end_time):
+            return target
+        return None
+
     def find_host_with_thought(self, draft: Dict[str, Any],
-                               yield_func: Optional[Callable] = None) -> Optional[Dict]:
+                               yield_func: Optional[Callable] = None,
+                               exclude_host_id: Optional[int] = None) -> Optional[Dict]:
         from boardgame_booking.services import provider
         booking_service = provider.booking()
 
@@ -173,6 +191,8 @@ class HostFinder:
             return None
 
         typed_hosts = self.filter_hosts_by_type(all_hosts, host_type)
+        if exclude_host_id is not None:
+            typed_hosts = [host for host in typed_hosts if host.get("id") != exclude_host_id]
         if yield_func:
             yield_func(f"{THOUGHT_BOOKING} 该主持类型有 {len(typed_hosts)} 位主持人\n")
         if not typed_hosts:

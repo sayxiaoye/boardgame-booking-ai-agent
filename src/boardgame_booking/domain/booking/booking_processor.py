@@ -30,6 +30,7 @@ class BookingProcessor:
                 draft[key] = data[key]
                 if key == "duration":
                     draft["duration_defaulted"] = False
+                    draft.pop("duration_pref_pending", None)
 
         player_count = parse_player_count(draft.get("player_count"))
         if player_count is not None:
@@ -94,6 +95,9 @@ class BookingProcessor:
         draft["game"] = game["name"]
         draft["game_id"] = game["id"]
         if not is_known(draft.get("duration")) or draft.get("duration_defaulted"):
+            # 正在等用户选「上次时长 vs 目录建议」时不静默补默认
+            if draft.get("duration_pref_pending"):
+                return game
             draft["duration"] = f"{game['duration_min']}分钟"
             draft["duration_defaulted"] = True
         return game

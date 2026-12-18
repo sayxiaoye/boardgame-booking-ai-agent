@@ -74,6 +74,8 @@ class Booking(TypedDict, total=False):
     awaiting_summary_confirmation: bool   # 等用户确认整张预约摘要
     has_show_summary: bool
     recommendation_declined: bool
+    recommendation_kind: Optional[Literal["preference", "named_unavailable"]]  # 主持人建议来源
+    rejected_preference_host_id: Optional[int]  # 用户拒绝过的偏好主持人（换条件才清）
 
 
 class State(TypedDict, total=False):
@@ -82,7 +84,7 @@ class State(TypedDict, total=False):
     conversation_id: str   # 这一次对话的 id（前端生成，一个窗口一个）
     user_id: str
     pending: Dict[str, PendingQuestion]
-    draft: Dict[str, Any]        # 预约槽位 + game_id + duration_defaulted
+    draft: Dict[str, Any]        # 预约槽位 + game_id + duration_defaulted + duration_pref_pending
     booking: Booking
     last_saved: Dict[str, Any]   # 最近一次成功落单，供"查进度"用
     turn_no: int
@@ -91,6 +93,7 @@ class State(TypedDict, total=False):
 
     # ---------------- turn 层：每回合重建 ----------------
     user_input: str
+    prefs: Dict[str, str]          # 本轮召回的用户偏好快照（只进追问建议，不改槽位）
     fragments: List[str]
     items: List[Dict[str, Any]]
     cursor: int

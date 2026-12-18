@@ -17,6 +17,7 @@ from boardgame_booking.graph.pending import first, new_pending, upsert
 from boardgame_booking.graph.state import State
 from boardgame_booking.config.speakers import SPEAKER_BOOKING
 from boardgame_booking.graph.text import known_slots_note, line, push
+from boardgame_booking.domain.booking.preference_hints import apply_duration_preference_rule
 from boardgame_booking.domain.common.values import is_known
 
 
@@ -115,6 +116,8 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                 booking["recommended_host"] = None
                 booking["original_host"] = None
                 booking["awaiting_confirmation"] = False
+                booking["recommendation_kind"] = None
+                booking["rejected_preference_host_id"] = None
                 booking["has_show_summary"] = False
 
             data = {k: v for k, v in (item.get("slots") or {}).items() if is_known(v)}
@@ -131,8 +134,24 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                     deps.processor.update_history_from_data(draft, data)
                 else:
                     draft.update(data)
+                # duration 偏好时长 ≠ 目录建议时，不静默按目录默认，留作缺槽追问
+                catalog = getattr(deps, "catalog", None)
+                catalog_minutes = None
+                if catalog is not None and is_known(draft.get("game")):
+                    try:
+                        game_row = catalog.resolve_game(draft.get("game"))
+                        catalog_minutes = (game_row or {}).get("duration_min")
+                    except Exception:
+                        catalog_minutes = None
+                apply_duration_preference_rule(
+                    draft,
+                    state.get("prefs") or {},
+                    catalog_minutes,
+                    explicit_duration=is_known(data.get("duration")),
+                )
                 if draft != before:
                     out["changed_slots"] = True
+                    booking["rejected_preference_host_id"] = None
                     # 只有真的改了槽才刷新时间戳 —— 否则任何一句闲聊都会延长草稿寿命，
                     # "过期"永远不会发生
                     draft["updated_at"] = now_iso()
@@ -148,6 +167,8 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                     recommended_host=None,
                     original_host=None,
                     awaiting_confirmation=False,
+                    recommendation_kind=None,
+                    rejected_preference_host_id=None,
                     has_show_summary=False,
                 )
                 if is_known(draft.get("host_name")):
@@ -234,19 +255,38 @@ def make_booking_nodes(deps) -> Dict[str, Any]:
                 original_host=None,
                 awaiting_confirmation=False,
                 awaiting_summary_confirmation=False,
+                recommendation_kind=None,
+                rejected_preference_host_id=None,
                 has_show_summary=False,
             )
 
         elif intent == "reject_host":
-            booking.update(
-                recommended_host=None,
-                original_host=None,
-                awaiting_confirmation=False,
-                recommendation_declined=True,
-            )
-            text = "好的。您可以换一个时间，或告诉我其他主持类型，我再帮您看档期。"
-            if deps.message_builder is not None:
-                text = deps.message_builder.create_recommendation_declined_message(deps.llm)
+            recommended = booking.get("recommended_host") or {}
+            if booking.get("recommendation_kind") == "preference" and recommended.get("id") is not None:
+                # 拒绝偏好主持人 → 记下 id（同轮找下一位、排除他），不沿用「换时间」文案
+                booking.update(
+                    recommended_host=None,
+                    original_host=None,
+                    awaiting_confirmation=False,
+                    recommendation_kind=None,
+                    rejected_preference_host_id=recommended.get("id"),
+                )
+                text = (
+                    deps.message_builder.create_preference_host_declined_message()
+                    if deps.message_builder is not None
+                    else "好的，这次换一位主持，我再帮你找同类型有空的主持人。"
+                )
+            else:
+                booking.update(
+                    recommended_host=None,
+                    original_host=None,
+                    awaiting_confirmation=False,
+                    recommendation_kind=None,
+                    recommendation_declined=True,
+                )
+                text = "好的。您可以换一个时间，或告诉我其他主持类型，我再帮您看档期。"
+                if deps.message_builder is not None:
+                    text = deps.message_builder.create_recommendation_declined_message(deps.llm)
             out["replies"] = push(state, line(SPEAKER_BOOKING, text))
 
         elif intent == "agree_summary":

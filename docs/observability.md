@@ -1,6 +1,6 @@
 # 观测落库：每轮对话的"判断依据"留痕
 
-> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 547 passed / 19 deselected（冒烟 19 条）。
+> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 572 passed / 19 deselected（冒烟 19 条）。
 > 范围：只记"这一轮系统凭什么这么答"，不碰业务数据。
 
 ---
@@ -198,6 +198,8 @@ kb_meta = (...) if "kb" in used else {}
 | 集成（`tests/test_graph.py`，2 条） | `end_turn` 只写一条且字段来源正确；分数不跨轮泄漏 |
 | 轮次指标 / 可靠性（`tests/test_turn_metrics.py` 5 条、`tests/test_llm_reliability.py` 9 条、`tests/test_langsmith_wiring.py` 5 条） | contextvar 计数与 LangGraph 传播、老库补列、LLM 异常四分类与兜底文案不变、LangSmith 硬关与 `@traceable` 元数据 |
 | 评估工具（`tests/test_eval_tools.py`，5 条） | `--report` 报告字段、env 指纹不泄密钥、覆盖统计 |
+| 偏好记忆（`tests/test_preference_hints.py` 9 条、`tests/test_preference_memory.py` 14 条） | 偏好只进追问不预填、`duration` 两选追问、`host` 先问再约/拒绝换人、无偏好文案不变 |
+| 文档约定（`tests/test_doc_conventions.py`，2 条） | `.cursor` skill 不引用 `docs/`；现行代码/文档不出现带字母的选项代号 |
 | 隔离（`tests/conftest.py`） | 顶部（任何 app import 之前）把 `DATA_DIR` / `DATABASE_URL` 指到会话临时库，`pytest_configure` 用 `config/seed_*.py` 播种 hosts/games；`_diagnostics_in_tmp` autouse 夹具再把 `diagnostics.DB_PATH` 指到 `tmp_path`；开发库行数守卫兜底 |
 
 那条隔离夹具很重要：观测代码是"每条路径都会执行"的副作用，**测试一旦漏隔离，污染的是别人手里的数据库**。

@@ -11,6 +11,27 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/16_21:13:07 · user_preferences 接回对话（记忆闭环）**（2026-12-16）——
+  设计先行：`docs/preference-memory.md`（规则：全部偏好只进追问、不静默改槽；`duration` 偏好与目录建议不同时两选追问；`host` 偏好先确认再约）。
+  新增 `domain/booking/preference_hints.py`（纯规则/文案：host_type/game/time 提示、duration 两选问句、
+  `apply_duration_preference_rule`、`resolve_duration_choice`、`preferred_host_from_candidates`、
+  `build_question_overrides`）。`Deps.preferences` 每轮读偏好快照（`build_live_deps` 经
+  `provider.user_behavior()`，`confidence≥1` 初定，失败返回 `{}`）→ `turn_entry` 写 turn 层 `state["prefs"]`（进 `RESET`）。
+  `commit_ask` + `MessageBuilder.create_missing_info_questions(overrides=...)` 输出可见建议（不预填 draft）；
+  `book` 节点显式归一后跑 duration 规则：偏好与目录建议不同时不静默补默认、留缺槽追问；`turn_entry`
+  对 `按建议/默认`、`按上次/老样子` 做确定性词表（pending 是 free_text）；`BookingProcessor._resolve_game`
+  在 `duration_pref_pending` 时跳过目录默认。
+  `host` 偏好：`HostFinder.find_preferred_host` 检查候选池（类型+专长）且有空 → `commit_lookup` 先问
+  「上次你约的是X，这个时段也有空，这次还约X吗？」（`recommendation_kind="preference"`）；`agree_host`
+  写槽进摘要；`reject_host` 记 `rejected_preference_host_id`、新拒绝文案、同轮排除该 host 找下一位；
+  `changed_slots` 清拒绝记忆；旧「点名没空→推荐相似」流程仍用 `named_unavailable` 与原文案。
+  **验证**：`pytest -q` **572 passed, 19 deselected**（+23 功能测试 +2 文档约定守卫：`tests/test_preference_hints.py` 9 条、
+  `tests/test_preference_memory.py` 14 条图级（快照读取/建库读取、host_type 提示不预填/无偏好与不允许时不变、
+  duration 两选追问的按建议/按上次/同目录/显式覆盖、host 先问再约的同意/拒绝同轮换人/忙回落/点名跳过/换条件清拒绝、
+  game+time 只提示）、`tests/test_doc_conventions.py` 2 条（`.cursor` skill 不引用 docs、无「方案 A/B」字样））；`tools/eval_conversations.py --runs 1` **35 条 pass**（评估用户无偏好，行为不变）。
+  文档/话术同步：`docs/preference-memory.md`（状态改已实现 + §9 落地验证）、`docs/observability.md` 计数与测试行、
+  `README.md` 计数/树、`.cursor` 的 knowledge_map D6.2、project_knowledge、project_highlights（话术改为已实现）。
+
 - [x] **2026/12/16_21:31:23 · LLM 显式 timeout/retries + 失败分类诊断（测评+观测补强 e）**（2026-12-16）——
   `config/model_provider.py`：`LLM_TIMEOUT`（初定 30s，非上线设定）/ `LLM_MAX_RETRIES`（初定 1）
   经 `get_llm_timeout()` / `get_llm_max_retries()` 透传到 `ChatOpenAI` 与 `AzureChatOpenAI`
