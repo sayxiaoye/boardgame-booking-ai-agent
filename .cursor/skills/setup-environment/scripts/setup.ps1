@@ -95,7 +95,7 @@ function Get-IncompleteModelKeys([string]$content) {
 
   $incomplete = @()
   foreach ($key in $required) {
-    if (-not $values.ContainsKey($key) -or -not $values[$key] -or $values[$key] -match 'your_[a-zA-Z0-9_]*_here') {
+    if (-not $values.ContainsKey($key) -or -not $values[$key] -or $values[$key] -match 'your_[a-zA-Z0-9_]*_here|replace_with_a_long_random_string') {
       $incomplete += $key
     }
   }
@@ -147,7 +147,7 @@ $PythonExe = $pyInfo.Exe
 Write-Ok "Python $($pyInfo.Version) at $PythonExe"
 
 # ---------------------------------------------------------------- 2. .env gate
-Write-Step "Checking model configuration"
+Write-Step "Checking .env configuration"
 $EnvFile     = Join-Path $ProjectRoot '.env'
 $EnvExample  = Join-Path $ProjectRoot '.env.example'
 
@@ -179,6 +179,16 @@ if ($incompleteKeys.Count -gt 0) {
   exit 2
 }
 Write-Ok ".env model configuration looks filled"
+
+$envValues = Get-EnvValues $envContent
+$sessionSecret = if ($envValues.ContainsKey('SESSION_SECRET')) { [string]$envValues['SESSION_SECRET'] } else { '' }
+if (-not $sessionSecret -or $sessionSecret -match 'your_[a-zA-Z0-9_]*_here|replace_with_a_long_random_string') {
+  Write-Warn2 "SESSION_SECRET is missing or still a placeholder in .env."
+  Write-Warn2 "Generate one locally and paste it into .env before continuing:"
+  Write-Host "    python -c `"import secrets; print(secrets.token_urlsafe(32))`""
+  exit 2
+}
+Write-Ok ".env SESSION_SECRET looks filled"
 
 # ---------------------------------------------------------------- 3. .venv
 Write-Step "Preparing virtual environment (.venv)"

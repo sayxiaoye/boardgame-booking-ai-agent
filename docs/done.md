@@ -25,10 +25,10 @@
   「上次你约的是X，这个时段也有空，这次还约X吗？」（`recommendation_kind="preference"`）；`agree_host`
   写槽进摘要；`reject_host` 记 `rejected_preference_host_id`、新拒绝文案、同轮排除该 host 找下一位；
   `changed_slots` 清拒绝记忆；旧「点名没空→推荐相似」流程仍用 `named_unavailable` 与原文案。
-  **验证**：`pytest -q` **572 passed, 19 deselected**（+23 功能测试 +2 文档约定守卫：`tests/test_preference_hints.py` 9 条、
+  **验证**：`pytest -q` **573 passed, 19 deselected**（+23 功能测试 +3 文档约定守卫：`tests/test_preference_hints.py` 9 条、
   `tests/test_preference_memory.py` 14 条图级（快照读取/建库读取、host_type 提示不预填/无偏好与不允许时不变、
   duration 两选追问的按建议/按上次/同目录/显式覆盖、host 先问再约的同意/拒绝同轮换人/忙回落/点名跳过/换条件清拒绝、
-  game+time 只提示）、`tests/test_doc_conventions.py` 2 条（`.cursor` skill 不引用 docs、无「方案 A/B」字样））；`tools/eval_conversations.py --runs 1` **35 条 pass**（评估用户无偏好，行为不变）。
+  game+time 只提示）、`tests/test_doc_conventions.py` 3 条（`.cursor` skill 不引用 docs、无「方案 A/B」字样、skill 引用的仓库路径必须存在））；`tools/eval_conversations.py --runs 1` **35 条 pass**（评估用户无偏好，行为不变）。
   文档/话术同步：`docs/preference-memory.md`（状态改已实现 + §9 落地验证）、`docs/observability.md` 计数与测试行、
   `README.md` 计数/树、`.cursor` 的 knowledge_map D6.2、project_knowledge、project_highlights（话术改为已实现）。
 

@@ -484,7 +484,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **572 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、文档约定等守卫 |
+| `pytest` | **573 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **35 条**（`--runs 1` 全过，基线 `data/eval_reports/20261216_220723.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 

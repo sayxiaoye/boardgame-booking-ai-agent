@@ -9,7 +9,7 @@
 
 关键入口：
 - `src/boardgame_booking/main.py`: FastAPI 应用、lifespan、`ChatRuntime` 预热/关闭 checkpointer。
-- `src/boardgame_booking/api/chat_handler_graph.py`: 按登录用户隔离的流式聊天；`ainvoke` 整轮后按块吐字。
+- `src/boardgame_booking/api/chat_handler_graph.py`: 按登录用户隔离的流式聊天；`app.astream(..., stream_mode="values")` 每跑完一个节点吐一段增量（`_new_segments` 去重；带 `reply_text` 的收尾快照跳过），是**节点级流式**，不是 token 级。
 - `src/boardgame_booking/web/routes.py`: 页面与聊天接口（聊天需登录）。
 
 ## 编排：一张 LangGraph，不是多套 Agent 进程
@@ -27,7 +27,7 @@
 - `src/boardgame_booking/domain/factual/`: 事实问答（档期、档案、游戏字段）。
 - `src/boardgame_booking/domain/consultant/`: RAG 咨询。
 - `src/boardgame_booking/domain/booking/`: 预约规则、主持人匹配、落单文案。
-- `src/boardgame_booking/domain/user_behavior/facade.py`: 用户行为门面（记录 / 分析 / 回访文案，偏后台，不在主图热路径）。
+- `src/boardgame_booking/domain/user_behavior/facade.py`: 用户行为门面（记录 / 分析 / 回访文案，本身偏后台）；偏好读取已接回主图每轮（`turn_entry` 经 `Deps.preferences` 召回快照，只进追问建议，不静默改槽）。
 
 面试答题要点：
 - **对外口径**：单图编排 + 领域模块。不要答成「多个 Agent 各自跑、互相 RPC」。
@@ -84,7 +84,7 @@
 - `src/boardgame_booking/services/host_service.py`: 主持人数据与缓存。
 - `src/boardgame_booking/domain/booking/host_finder.py`: 推荐入口。
 
-## 用户行为学习与推荐
+## 用户行为学习与偏好记忆（推荐未实现）
 
 关键代码：
 - `src/boardgame_booking/domain/user_behavior/behavior_recorder.py`

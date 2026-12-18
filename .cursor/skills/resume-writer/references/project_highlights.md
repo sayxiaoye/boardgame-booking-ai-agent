@@ -91,8 +91,8 @@
 - `src/boardgame_booking/db/models.py`
 
 **技术要点**：
-- 记录咨询/预约行为；沉淀常玩游戏、常约主持人、常用时长。
-- 回访问候用注册称呼与偏好；偏好记忆已接回主图每轮（`turn_entry` 召回偏好快照 → 只在追问里给可见建议，不静默改槽）。
+- 记录咨询/预约行为；落单后按规则提取 5 类偏好（时间段 / 时长 / 游戏 / 主持类型 / 偏好主持人）并累计置信度。
+- 回访问候用注册称呼与偏好；偏好记忆已接回主图每轮（`turn_entry` 召回偏好快照 → 只在追问里给可见建议，用户确认后才入槽，不静默改槽）。
 
 **简历话术方向**：
 - "将会话草稿与跨会话用户偏好分层存储，用行为记录支撑个性化回访，减少从零介绍。"
@@ -114,7 +114,7 @@
 **简历话术方向**：
 - "把预约与咨询沉淀成用户偏好信号，用于回访判定与个性化问候；推荐生成列为后续方向。"
 
-**可量化角度**：回访提醒触发数、推荐采纳率、坏 case 复盘数。
+**可量化角度**：回访提醒触发数、偏好建议采纳率、坏 case 复盘数。
 
 ## 亮点 7：可配置模型 Provider 与 Embedding 匹配
 
@@ -137,13 +137,13 @@
 **源码锚点**：
 - `src/boardgame_booking/main.py`
 - `src/boardgame_booking/api/chat_handler_graph.py`
+- `src/boardgame_booking/web/routes.py`
 - `src/boardgame_booking/config/speakers.py`
 - `src/boardgame_booking/graph/text.py`
-- `src/boardgame_booking/domain/consultant/response_generator.py`
 
 **技术要点**：
-- FastAPI + AsyncGenerator；整轮图跑完后按块吐字（打字机效果）。
-- `[REPLY][谁]` / `[THOUGHT][谁]` 统一协议，前端区分正式回复与过程说明。
+- FastAPI + AsyncGenerator；`app.astream(stream_mode="values")` 每完成一个节点推送一次增量（节点级流式，非 token 级），预约成功先于天气作为第二条气泡到达。
+- `[REPLY][谁]` / `[THOUGHT][谁]` 统一协议，前端按标签切段渲染正式回复与过程说明。
 
 **简历话术方向**：
 - "基于 FastAPI 流式接口输出编排结果，用发言人协议区分回复与思考片段，改善复杂预约等待体验。"
@@ -176,6 +176,7 @@
 - `tests/test_user_behavior.py`
 - `tests/test_eval_tools.py`、`tests/fixtures/conversations.json`
 - `tests/test_turn_metrics.py`、`tests/test_llm_reliability.py`、`tests/test_langsmith_wiring.py`
+- `tests/test_preference_memory.py`、`tests/test_preference_hints.py`、`tests/test_doc_conventions.py`
 - `tools/eval_conversations.py`、`tools/eval_coverage.py`
 - `.cursor/skills/setup-environment/`
 

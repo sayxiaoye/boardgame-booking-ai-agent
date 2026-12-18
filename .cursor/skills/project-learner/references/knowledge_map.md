@@ -1,6 +1,6 @@
 # 项目知识点地图 — Boardgame Booking AI Agent
 
-总计 40 个知识点。真实面试题 ID 来自 `../interview-prep/references/real_interview_questions.md`。
+总计 40 个知识点。真实面试题 ID 来自 `../interview-prep/references/real_interview_questions.md`（与 `interview-prep` 共用同一份题库，不要复制）。
 
 ## D1 项目定位与整体架构
 
@@ -50,7 +50,7 @@
 | D5.3 | 主持人档案与档期推荐 | `src/boardgame_booking/services/host_service.py`, `src/boardgame_booking/domain/booking/host_finder.py` | RQ04 |
 | D5.4 | embedding 缓存与性能成本 | `src/boardgame_booking/services/text_embedding.py`, `src/boardgame_booking/services/host_service.py` | RQ10 |
 
-## D6 用户行为学习与主动推荐
+## D6 用户行为学习与推荐
 
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
@@ -64,7 +64,7 @@
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
 | D7.1 | ProcessUserInput_stream 入口 | `src/boardgame_booking/api/chat_handler_graph.py` | RQ10 |
-| D7.2 | `astream(stream_mode="values")` 节点级流式（非 token 级） | `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/graph/nodes/finish.py` | RQ10 |
+| D7.2 | `astream(stream_mode="values")` 节点级流式 | `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/graph/nodes/finish.py` | RQ10 |
 | D7.3 | Web routes 与前端协议 `[REPLY]`/`[THOUGHT]` | `src/boardgame_booking/web/routes.py`, `src/boardgame_booking/config/speakers.py`, `src/boardgame_booking/web/templates/` | RQ10 |
 | D7.4 | 超时兜底（TURN_TIMEOUT / LLM_TIMEOUT）与首段可见延迟 | `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/config/model_provider.py`, `src/boardgame_booking/graph/turn_metrics.py` | RQ10, RQ11 |
 
@@ -85,4 +85,4 @@
 | D9.2 | Qwen/OpenAI-compatible/Azure 配置 | `src/boardgame_booking/config/model_provider.py`, `.env.example` | RQ05 |
 | D9.3 | LangChain + LangGraph 选型 | `pyproject.toml`, `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/` | RQ07 |
 | D9.4 | 评估与观测体系（单测 / 冒烟 / 对话评估+留档+覆盖统计 / 诊断表 / LangSmith trace） | `tests/`, `tools/eval_conversations.py`, `tools/eval_coverage.py`, `tests/fixtures/conversations.json` | RQ11 |
-| D9.5 | 分层守卫与环境配置 | `tests/test_architecture.py`, `.cursor/skills/setup-environment/` | RQ11 |
+| D9.5 | 分层守卫、文档约定与环境配置 | `tests/test_architecture.py`, `tests/test_doc_conventions.py`, `.cursor/skills/setup-environment/` | RQ11 |

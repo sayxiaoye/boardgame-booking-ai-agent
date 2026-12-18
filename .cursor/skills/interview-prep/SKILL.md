@@ -17,7 +17,7 @@ Strictly separate projects:
 ## Preparation
 
 Before asking the first interview question, read:
-1. `references/real_interview_questions.md` — authoritative static local real interview question pool for this project.
+1. `references/real_interview_questions.md` — authoritative static local real interview question pool for this project (single shared question bank also used by `project-learner`; do not duplicate it).
 2. `references/project_knowledge.md` — code-area map and expected answer anchors.
 
 Read `references/report_template.md` only when generating the final report.
@@ -68,6 +68,9 @@ Convert real questions into code-level probes:
 - "RAG 怎么存?" → ask about `KnowledgeService`, SQLite, FAISS index, embedding model, and index refresh.
 - "端到端延迟是多少?" → ask where to measure first visible chunk latency given node-level `astream(stream_mode="values")` streaming, and where `elapsed_ms` / `llm_calls` come from (`turn_metrics` → `turn_diagnostics`, p50/p95 via `turn_stats.py`).
 - "Agent 好坏怎么评价?" → ask for `pytest` / smoke / `eval_conversations`, trajectory checks, booking success, extraction accuracy, RAG quality; probe `--report` archived baselines, `eval_coverage.py` coverage stats, and per-turn diagnostics (`elapsed_ms`, `llm_error`).
+- "偏好记忆怎么接回对话?" → ask for the closed loop: after booking, rules extract 5 preference types with confidence; `turn_entry` recalls the snapshot each turn into turn state; `commit_ask` / `commit_lookup` only show preferences as visible suggestions in clarifications (host_type/game/time hints, duration two-choice question, preferred host asked first). User must confirm before any slot is filled — never silently rewrite `draft`. Probe `preference_hints.py`, `entry.py`, `commit.py`, `ports.py`.
+- "LLM 超时 / 失败怎么处理?" → `LLM_TIMEOUT` (initial 30s) and `LLM_MAX_RETRIES` (initial 1) are passed to both chat providers; `llm_errors.py` classifies `timeout / rate_limit / auth / other` and records before fallback; a turn interrupted by exception records `stop_reason="error"`; check `turn_diagnostics.llm_error`.
+- "LangSmith trace 为什么只有一处 import traceable?" → env vars (`LANGSMITH_TRACING` + key + project) turn on automatic LangChain/LangGraph tracing with no code changes; only the non-Runnable boundary (weather MCP) uses `@traceable`; tests force tracing off at the top of `conftest.py`.
 
 ## Real-Question Integration Rules
 

@@ -3,6 +3,8 @@
 Last updated: 2026-12-10
 Total: 0/40 mastered
 
+> 初始基线（2026-12-10）：全部 0/40，尚未开始打卡；每完成一次知识点打卡由 `project-learner` 更新下方汇总与详细历史。
+
 ## Domain Summary
 
 | 知识域 | 子知识点 | 已掌握 | 已学习 | 平均分 | 状态 |

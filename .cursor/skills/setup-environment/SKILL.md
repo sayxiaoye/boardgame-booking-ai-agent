@@ -25,7 +25,7 @@ Activate venv  (idempotent)
         ↓
 pip install -e ".[dev]"
         ↓
-Ensure .env (copy from .env.example if missing, then prompt for model keys)
+Ensure .env (copy from .env.example if missing, then gate model keys and SESSION_SECRET)
         ↓
 Ensure data/ directory exists
         ↓
@@ -93,7 +93,7 @@ If `--force` was passed, delete `.venv` first.
 source .venv/bin/activate
 ```
 
-### 4. Fill model configuration before continuing
+### 4. Fill model configuration and `SESSION_SECRET` before continuing
 
 Before installing dependencies or launching the app, ensure `.env` has real model settings. If `.env` is missing, copy `.env.example` to `.env`, then pause and ask the user to fill these fields.
 
@@ -156,7 +156,7 @@ EMBEDDING_BASE_URL=your_qwen_openai_compatible_embedding_base_url
 EMBEDDING_MODEL=your_qwen_embedding_model
 ```
 
-Stop here if any value still looks like `your_..._here`. Tell the user: “Please fill `.env`, then tell me it is ready, and I will continue setup.”
+Stop here if any value still looks like `your_..._here`. The setup scripts also refuse to continue when `SESSION_SECRET` is missing or still `replace_with_a_long_random_string`; generate a local value with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and put it in `.env` before continuing. Tell the user: “Please fill `.env`, then tell me it is ready, and I will continue setup.”
 
 ### 5. Install dependencies
 
@@ -223,6 +223,7 @@ Open <http://127.0.0.1:8001/docs> to confirm.
 | `ModuleNotFoundError` after install | The shell is using system Python. Re-activate `.venv` and re-run |
 | Port 8001 already in use | Stop the previous server or pass `--port 8002` to uvicorn |
 | Model auth errors at startup | Re-check `MODEL_PROVIDER`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, and embedding settings in `.env` |
+| Setup stops with `SESSION_SECRET is missing or still a placeholder` | Generate a local secret with `python -c "import secrets; print(secrets.token_urlsafe(32))"`, paste it into `.env`, and re-run the script |
 
 ---
 

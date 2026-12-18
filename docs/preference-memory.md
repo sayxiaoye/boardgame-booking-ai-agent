@@ -228,7 +228,7 @@
 
 ### 6.3 回归与守卫
 
-18. `pytest -q`：**572 passed, 19 deselected**；`tests/test_architecture.py` 分层守卫不破（新模块在 `domain/booking/`，graph 只通过 `Deps.preferences` 读，不直接查 `user_preferences` 表）。
+18. `pytest -q`：**573 passed, 19 deselected**；`tests/test_architecture.py` 分层守卫不破（新模块在 `domain/booking/`，graph 只通过 `Deps.preferences` 读，不直接查 `user_preferences` 表）。
 19. `tools/eval_conversations.py --runs 1`：**35 条全过**（评估用全新临时库用户，无偏好 → 全部走 `prefs=None` 分支，回复不变）。
 20. 守卫测试：偏好读取异常不产生 500 / 不落 `llm_error`；**用户确认前偏好不改 `draft`**（提示轮结束后 `draft` 无偏好值）；`bookings` 落单数据不受影响。
 21. 手工验证：落单一次 → 新开 `conversation_id` 按 §5 走一遍（host_type 提示、duration 两选、host 确认/换人）→ `clear_all_preferences` 后再发一句，回到今天的行为。
@@ -271,7 +271,7 @@ host 拒绝后同轮继续 lookup 并排除被拒 host、host 忙/不在池内�
 ## 9. 落地验证（2026-12-16）
 
 - **新增测试**：`tests/test_preference_hints.py` 9 条（纯规则/文案）+ `tests/test_preference_memory.py` 14 条（图级：快照读取、建库读取、`host_type` 提示不预填/无偏好不变/不允许时不提示、`duration` 按建议/按上次/同目录/显式覆盖、`host` 问→同意/拒绝同轮换人/忙回落/点名跳过/换条件清拒绝、`game`+`time` 只提示）。
-- **全量**：`pytest -q` → **572 passed, 19 deselected**（含 `tests/test_doc_conventions.py` 2 条守卫：`.cursor` skill 不引用 `docs/`、现行代码/文档不出现带字母的选项代号）。
+- **全量**：`pytest -q` → **573 passed, 19 deselected**（含 `tests/test_doc_conventions.py` 3 条守卫：`.cursor` skill 不引用 `docs/`、现行代码/文档不出现带字母的选项代号、skill 里引用的仓库路径必须存在）。
 - **对话评估**：`tools/eval_conversations.py --runs 1` → **35 条 pass**（评估用户无偏好，全部走原路径，回复不变）。
 - **实现偏差**：`duration` 快捷词表挂在 `turn_entry`（`pending` 为 `free_text`，见 §4.4），不是 `pending.read_answer(slot_value)`；`host` 拒绝后同轮继续 lookup 并排除被拒绝的 host id（`HostFinder.find_host_with_thought(..., exclude_host_id=...)`）；其余按设计。
 - **文档/话术同步**：本文件状态改已实现；`docs/observability.md` / `README.md` 计数与测试行；`.cursor` 的 `knowledge_map`（D6.2）、`project_knowledge`、`project_highlights`（话术改为已实现）。

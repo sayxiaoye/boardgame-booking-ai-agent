@@ -50,7 +50,7 @@ get_env_value() {
 
 is_incomplete_value() {
     local value="$1"
-    [ -z "$value" ] || printf '%s' "$value" | grep -q 'your_[A-Za-z0-9_]*_here'
+    [ -z "$value" ] || printf '%s' "$value" | grep -Eq 'your_[A-Za-z0-9_]*_here|replace_with_a_long_random_string'
 }
 
 collect_incomplete_model_keys() {
@@ -116,7 +116,7 @@ PY_VER="${PY_PICK##*|}"
 ok "Python $PY_VER ($PYTHON_BIN)"
 
 # ----------------------------------------------------------- 2. .env gate
-step "Checking model configuration"
+step "Checking .env configuration"
 ENV_FILE="$PROJECT_ROOT/.env"
 ENV_EXAMPLE="$PROJECT_ROOT/.env.example"
 if [ ! -f "$ENV_EXAMPLE" ]; then
@@ -144,6 +144,15 @@ if [ -n "$INCOMPLETE_KEYS" ]; then
     exit 2
 fi
 ok ".env model configuration looks filled"
+
+SESSION_SECRET_VALUE="$(get_env_value SESSION_SECRET)"
+if is_incomplete_value "$SESSION_SECRET_VALUE"; then
+    warn "SESSION_SECRET is missing or still a placeholder in .env."
+    warn "Generate one locally and paste it into .env before continuing:"
+    printf '    python -c "import secrets; print(secrets.token_urlsafe(32))"\n'
+    exit 2
+fi
+ok ".env SESSION_SECRET looks filled"
 
 # ----------------------------------------------------------- 3. .venv
 step "Preparing virtual environment (.venv)"

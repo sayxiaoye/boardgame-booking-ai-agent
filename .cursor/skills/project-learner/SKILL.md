@@ -16,7 +16,7 @@ Strict rule: real interview questions come only from the local file `../intervie
 Before choosing a topic, read:
 1. `references/knowledge_map.md` — domain/sub-topic map and source files.
 2. `references/LEARNING_PROGRESS.md` — current progress.
-3. `../interview-prep/references/real_interview_questions.md` — static real question IDs and topic mapping.
+3. `../interview-prep/references/real_interview_questions.md` — static real question IDs and topic mapping. This is the single shared question bank also used by `interview-prep`; do not duplicate it inside this skill.
 
 When a selected topic needs code grounding, read the actual source files listed in `knowledge_map.md` before asking.
 
