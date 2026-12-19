@@ -1,6 +1,6 @@
 ---
 name: resume-writer
-description: "基于 Boardgame Booking AI Agent（桌游智能预约系统）生成定制化简历项目经历。沿用 Modular RAG MCP Server 简历生成风格，结合项目源码、Agent/RAG/用户记忆/反思包装方向，按四段式结构输出高质量中文或英文项目描述。Use when user says '写简历', '简历项目', '项目经历', 'resume', 'write resume', '包装项目', '优化简历', '桌游项目简历', '预约系统简历', or asks to generate resume content based on this project."
+description: "基于 Boardgame Booking AI Agent（桌游智能预约系统）生成定制化简历项目经历。沿用 Modular RAG MCP Server 简历生成风格，结合项目源码、Agent/RAG/用户记忆/偏好沉淀包装方向，按四段式结构输出高质量中文或英文项目描述。Use when user says '写简历', '简历项目', '项目经历', 'resume', 'write resume', '包装项目', '优化简历', '桌游项目简历', '预约系统简历', or asks to generate resume content based on this project."
 ---
 
 # Resume Writer
@@ -15,14 +15,14 @@ description: "基于 Boardgame Booking AI Agent（桌游智能预约系统）生
 
 1. [references/resume_principles.md](references/resume_principles.md) - 四段式结构、技术标签、亮点挖掘策略、常见误区
 2. [references/project_highlights.md](references/project_highlights.md) - 智能预约系统技术亮点、源码锚点、量化角度
-3. [references/packaging_reference.md](references/packaging_reference.md) - Agent 记忆、反思、单图编排口径、RAG/MCP 包装方向与边界
+3. [references/packaging_reference.md](references/packaging_reference.md) - Agent 记忆、偏好沉淀、单图编排口径、RAG/MCP 包装方向与边界
 4. 按需读取 `README.md`、`.env.example` 或对应源码文件补充实现细节（仓库里没有单独的 packaging 报告文件）
 
 如果用户明确要求突出"接入自研 Modular RAG MCP Server"，且该仓库在当前工作区可访问，再读取它的 `README.md`、`DEV_SPEC.md` 作补充；读不到就按本项目现有材料如实描述，不要把另一项目的实现写成本项目已落地。
 
 ### Phase 2: 用户画像采集
 
-用 `vscode_askQuestions` 一次性收集，最多 4 个问题：
+一次性向用户收集下面 4 个问题（如果当前环境提供结构化提问/多选工具，就用它；否则直接在对话里列出问题，等用户回答后继续）：
 
 **问题 1 - 目标岗位**（单选）：
 - Agent Engineer / LLM Application Engineer / RAG Engineer / Backend Engineer / MLE / 全栈 AI / 产品型 AI 工程
@@ -34,8 +34,8 @@ description: "基于 Boardgame Booking AI Agent（桌游智能预约系统）生
 - 默认场景：桌游门店前台需要同时处理游戏咨询、主持人排班、人数与时长确认、偏好记录、预约确认和回访，人工处理容易漏信息、排错人或排重档、偏好难以延续。
 
 **问题 3 - 技术侧重**（多选）：
-- LangGraph 单图编排 / 预约状态机与主持人匹配 / 用户记忆与偏好学习 / 自我沉淀与反思 / RAG 咨询与知识库 / MCP 能力接入（stdio，天气查询） / FastAPI 流式响应 / 分层架构与数据库 / 测试与工程化
-- 如果用户选择 Agent Engineer，建议默认勾选：LangGraph 单图编排、用户记忆与偏好学习、自我沉淀与反思；MCP 可写（已落地：天气），但只能写这一个能力，不要扩写成多服务编排。
+- LangGraph 单图编排 / 预约状态机与主持人匹配 / 用户记忆与偏好学习 / 偏好沉淀与回访判定 / RAG 咨询与知识库 / MCP 能力接入（stdio，天气查询） / FastAPI 流式响应 / 分层架构与数据库 / 测试与工程化
+- 如果用户选择 Agent Engineer，建议默认勾选：LangGraph 单图编排、用户记忆与偏好学习、偏好沉淀与回访判定；MCP 可写（已落地：天气），但只能写这一个能力，不要扩写成多服务编排。
 
 **问题 4 - 特殊要求**（自由文本）：
 - 示例："往 Agent 方向靠"、"别写太虚"、"中英双版本"、"控制 5 条 bullet"、"帮我给量化指标建议"、"包装大胆一点但面试要能圆回来"。
@@ -152,7 +152,7 @@ description: "基于 Boardgame Booking AI Agent（桌游智能预约系统）生
 | 业务场景 | 包装为真实桌游门店智能预约落地 | 编造公司名、真实营收或不存在客户 |
 | Agent 架构 | 强调 LangGraph 单图编排、领域模块拆分、统一入口 | 声称多 Agent 进程互调或 P2P 子 Agent 通信；把分类/路由写成独立主控制器进程 |
 | 记忆功能 | 说已有会话状态和用户偏好数据基础，并按分层记忆方向设计 | 声称完整实现成熟商用级长期记忆系统 |
-| 自我沉淀 | 说基于用户行为分析做偏好沉淀与回访判定，推荐是后续方向 | 空泛写"Agent 会自主学习"或声称推荐已实现 |
+| 偏好沉淀与回访 | 说基于用户行为分析做偏好沉淀与回访判定，推荐是后续方向 | 空泛写"Agent 会自主学习"或声称推荐已实现 |
 | RAG/MCP | 说当前有 FAISS 知识库基础，可接入自研 Modular RAG MCP Server 作为知识层 | 把 RAG 说成 Agent 框架本身，或声称已完整生产集成 |
 | 量化指标 | 给合理建议值并要求用户确认 | 编造无法压测或无法解释的生产级规模 |
 
@@ -163,7 +163,7 @@ description: "基于 Boardgame Booking AI Agent（桌游智能预约系统）生
 - 泛化描述："负责 AI 系统开发"、"参与 Agent 项目"。
 - 工具堆砌：只列 LangChain、FAISS、FastAPI，不解释作用。
 - 缺失业务场景：看不出为什么桌游预约需要 Agent。
-- 过度包装：成熟框架、反思、记忆、MCP 全部说成已经完整上线。
+- 过度包装：成熟框架、偏好沉淀、记忆、MCP 全部说成已经完整上线。
 - 缺失量化结果或建议指标。
 - 被动语态过多："参与"、"协助"、"了解"。
 - 面试中无法用源码锚点解释的声称。

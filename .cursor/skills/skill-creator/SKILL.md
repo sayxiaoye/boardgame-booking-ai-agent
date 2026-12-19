@@ -25,7 +25,7 @@ When creating or updating skills under `.cursor/skills/`, follow these repo-spec
 - **Self-contained**: a skill must not point to project documentation outside the skill (for example "see the docs folder for details"). Put the facts and workflows the agent needs inside the skill or its `references/`.
 - **One source of truth**: if two skills genuinely share a data file (such as the interview question bank), keep one copy and reference it explicitly instead of duplicating content.
 - **Plain engineering wording**: describe behavior in code terms; do not use option-letter labels or discussion shorthand unrelated to the code.
-- **Anchor facts in the repo**: source, test, tool, and skill paths written in backticks must exist; verify current code before writing (for example streaming is node-level, recommendation generation is not implemented).
+- **Ground facts in the repo**: source, test, tool, and skill paths written in backticks must exist; verify current code before writing (for example streaming is node-level, recommendation generation is not implemented).
 - **Verify**: after editing skills, run `pytest tests/test_doc_conventions.py -q` (plus relevant tests if scripts changed).
 
 ## Core Principles

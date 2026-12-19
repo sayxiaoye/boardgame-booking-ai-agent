@@ -1,6 +1,6 @@
 # 项目知识点地图 — Boardgame Booking AI Agent
 
-总计 40 个知识点。真实面试题 ID 来自 `../interview-prep/references/real_interview_questions.md`（与 `interview-prep` 共用同一份题库，不要复制）。
+总计 45 个知识点。真实面试题 ID 来自 `../interview-prep/references/real_interview_questions.md`（RQ01–RQ19，与 `interview-prep` 共用同一份题库，不要复制）。
 
 ## D1 项目定位与整体架构
 
@@ -38,7 +38,7 @@
 | D4.1 | 强结构数据不分块 / 走事实层 | `src/boardgame_booking/domain/factual/`, `src/boardgame_booking/services/host_service.py` | RQ04 |
 | D4.2 | 长文本分块与知识写入 | `src/boardgame_booking/services/knowledge_service.py` | RQ04 |
 | D4.3 | 知识加载、embedding 与 FAISS 索引 | `src/boardgame_booking/services/knowledge_service.py` | RQ05 |
-| D4.4 | RAG 质量观测（best_score / turn_diagnostics / turn_stats） | `src/boardgame_booking/graph/diagnostics.py`, `src/boardgame_booking/graph/turn_metrics.py`, `src/boardgame_booking/domain/common/llm_errors.py`, `tools/turn_stats.py` | RQ06 |
+| D4.4 | RAG 质量观测（best_score / top_score） | `src/boardgame_booking/services/knowledge_service.py`, `src/boardgame_booking/graph/diagnostics.py`, `tools/turn_stats.py` | RQ06 |
 | D4.5 | 咨询节点：事实库 + 知识库 | `src/boardgame_booking/graph/nodes/consult.py`, `src/boardgame_booking/domain/consultant/` | RQ13 |
 
 ## D5 主持人推荐与 Embedding/FAISS
@@ -55,7 +55,7 @@
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
 | D6.1 | 行为记录 | `src/boardgame_booking/domain/user_behavior/behavior_recorder.py` | RQ12 |
-| D6.2 | 偏好管理与对话召回（偏好只进追问建议） | `src/boardgame_booking/domain/user_behavior/preference_manager.py`, `src/boardgame_booking/domain/booking/preference_hints.py`, `src/boardgame_booking/graph/nodes/entry.py` | RQ12 |
+| D6.2 | 偏好管理与对话召回（偏好只进追问建议） | `src/boardgame_booking/domain/user_behavior/preference_manager.py`, `src/boardgame_booking/domain/booking/preference_hints.py`, `src/boardgame_booking/graph/nodes/entry.py` | RQ12, RQ16 |
 | D6.3 | 模式分析 | `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py` | RQ12 |
 | D6.4 | 推荐能力（**未实现**，原调度骨架已删） | `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py` | RQ12 |
 
@@ -84,5 +84,20 @@
 | D9.1 | Chat LLM 与 Embedding provider 分离 | `src/boardgame_booking/config/model_provider.py`, `.env.example` | RQ05 |
 | D9.2 | Qwen/OpenAI-compatible/Azure 配置 | `src/boardgame_booking/config/model_provider.py`, `.env.example` | RQ05 |
 | D9.3 | LangChain + LangGraph 选型 | `pyproject.toml`, `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/` | RQ07 |
-| D9.4 | 评估与观测体系（单测 / 冒烟 / 对话评估+留档+覆盖统计 / 诊断表 / LangSmith trace） | `tests/`, `tools/eval_conversations.py`, `tools/eval_coverage.py`, `tests/fixtures/conversations.json` | RQ11 |
+| D9.4 | 评估体系（单测 / 冒烟 / 对话评估+留档+覆盖统计） | `tests/`, `tools/eval_conversations.py`, `tools/eval_coverage.py`, `tests/fixtures/conversations.json` | RQ11 |
 | D9.5 | 分层守卫、文档约定与环境配置 | `tests/test_architecture.py`, `tests/test_doc_conventions.py`, `.cursor/skills/setup-environment/` | RQ11 |
+
+## D10 MCP 接入（天气）
+
+| ID | 知识点 | 关键文件 | 关联真题 |
+|----|--------|----------|----------|
+| D10.1 | stdio MCP 客户端/服务端、owner task 与注册表 | `src/boardgame_booking/adapters/mcp/weather_client.py`, `mcp_servers/weather/server.py`, `src/boardgame_booking/config/mcp_servers.py`, `src/boardgame_booking/config/store.py` | RQ17 |
+| D10.2 | weather_reminder 独立节点与失败降级 | `src/boardgame_booking/graph/nodes/weather.py`, `src/boardgame_booking/graph/graph.py`, `tests/test_adapters_mcp.py` | RQ17 |
+
+## D11 观测与可靠性
+
+| ID | 知识点 | 关键文件 | 关联真题 |
+|----|--------|----------|----------|
+| D11.1 | 每轮诊断表与耗时/调用指标（turn_diagnostics / turn_metrics / turn_stats） | `src/boardgame_booking/graph/diagnostics.py`, `src/boardgame_booking/graph/turn_metrics.py`, `tools/turn_stats.py`, `tests/test_diagnostics.py`, `tests/test_turn_metrics.py` | RQ11, RQ18 |
+| D11.2 | LLM 超时/重试与 llm_error 分类 | `src/boardgame_booking/config/model_provider.py`, `src/boardgame_booking/domain/common/llm_errors.py`, `src/boardgame_booking/api/chat_handler_graph.py`, `tests/test_llm_reliability.py` | RQ18 |
+| D11.3 | LangSmith 零代码追踪与 @traceable 天气边界 | `src/boardgame_booking/adapters/mcp/weather_client.py`, `tests/test_langsmith_wiring.py`, `tests/conftest.py` | RQ19 |

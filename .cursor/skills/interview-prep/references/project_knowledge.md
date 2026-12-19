@@ -84,7 +84,7 @@
 - `src/boardgame_booking/services/host_service.py`: 主持人数据与缓存。
 - `src/boardgame_booking/domain/booking/host_finder.py`: 推荐入口。
 
-## 用户行为学习与偏好记忆（推荐未实现）
+## 用户行为学习与推荐
 
 关键代码：
 - `src/boardgame_booking/domain/user_behavior/behavior_recorder.py`

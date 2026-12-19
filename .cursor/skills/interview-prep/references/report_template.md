@@ -1,6 +1,6 @@
 # 模拟面试报告模板
 
-生成文件名：`interview_report_YYYYMMDD_HHMMSS.md`
+生成路径：`data/interview_reports/interview_report_YYYYMMDD_HHMMSS.md`（目录不存在时先创建；`data/` 已在 .gitignore 中）
 
 ```markdown
 # Boardgame Booking AI Agent 模拟面试报告

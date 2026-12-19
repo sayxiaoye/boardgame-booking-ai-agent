@@ -34,6 +34,15 @@ Ask the user to choose one mode:
 
 If the user gives a topic directly, skip mode selection and use that topic.
 
+## Cold Start Path
+
+When progress is empty (0/45) or the user asks where to start, recommend this order instead of picking randomly:
+
+1. D1 项目定位与整体架构 → D2 单图编排与意图路由 → D3 预约流程与状态管理 → D4 RAG 知识库与分块策略 → D7 API/Web/流式响应与延迟 → D9 模型配置、框架选型与工程化
+2. Second pass: D6 用户行为学习与推荐 → D10 MCP 接入（天气） → D11 观测与可靠性 → D5 主持人推荐与 Embedding/FAISS → D8 数据库与持久化
+
+Treat this as the default "Agent 推荐" path until the user has covered those domains; adjust if the user asks for a specific topic.
+
 ## Real-Question Integration
 
 For every study session:
@@ -47,7 +56,7 @@ High-priority real topics:
 - LangChain vs Semantic Kernel.
 - Why the project uses a single LangGraph (and how to answer multi-Agent interview questions honestly).
 - End-to-end / first-token latency.
-- Agent quality evaluation, reflection, and learning.
+- Agent quality evaluation, preference memory, and learning.
 
 ## Study Flow
 
