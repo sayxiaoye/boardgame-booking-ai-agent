@@ -33,7 +33,7 @@ def make_weather_nodes(deps) -> Dict[str, Any]:
         try:
             fetch = getattr(deps.weather, "fetch", None) or deps.weather._arun
             text = await fetch(CITY, when) or ""
-            # 具体原因由客户端记（no_city / upstream / timeout / error）
+            # 具体原因由客户端记（no_city / out_of_range / upstream / timeout / error）
             status = getattr(deps.weather, "last_status", None) or ("ok" if text else "fail")
         except Exception:
             text, status = "", "error"

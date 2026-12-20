@@ -56,7 +56,9 @@ High-priority real topics:
 - LangChain vs Semantic Kernel.
 - Why the project uses a single LangGraph (and how to answer multi-Agent interview questions honestly).
 - End-to-end / first-token latency.
-- Agent quality evaluation, preference memory, and learning.
+- Agent quality evaluation, preference memory, and learning (RQ16).
+- MCP weather integration and its boundaries (RQ17).
+- Per-turn diagnostics, LLM timeout/error classification, and LangSmith tracing (RQ18, RQ19).
 
 ## Study Flow
 

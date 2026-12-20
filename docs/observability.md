@@ -55,7 +55,7 @@ create table if not exists turn_diagnostics (
     best_score  real,               -- 没命中时最接近阈值的那次分数（后加列）
     missing     text,               -- 缺哪类信息：intent / entity / when / []
     reply_len   integer,
-    weather     text,               -- 约成后天气：ok / no_city / upstream / timeout / error / skip
+    weather     text,               -- 约成后天气：ok / no_city / out_of_range / upstream / timeout / error / skip
     elapsed_ms  integer,            -- 本轮耗时（毫秒）：chat 入口开始 → end_turn 前
     llm_calls   integer,            -- 本轮聊天模型调用次数（on_chat_model_start 计数，不含 embedding）
     llm_error   text                -- 本轮第一次被捕获的 LLM 异常：timeout / rate_limit / auth / other

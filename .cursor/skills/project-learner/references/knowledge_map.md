@@ -7,9 +7,9 @@
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
 | D1.1 | 项目解决的业务问题与用户流程 | `README.md`, `src/boardgame_booking/main.py` | RQ01, RQ02, RQ03 |
-| D1.2 | 分层职责与依赖方向（含编排层） | `README.md`, `src/boardgame_booking/api/`, `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/`, `src/boardgame_booking/services/`, `src/boardgame_booking/db/` | RQ01 |
+| D1.2 | 分层职责与依赖方向（Web & Application → API → Orchestration → Domain → Services / Adapters → DB / MCP Servers；叶子层 `config/`、`domain/common/`） | `README.md`, `src/boardgame_booking/main.py`, `src/boardgame_booking/web/`, `src/boardgame_booking/api/`, `src/boardgame_booking/graph/`, `src/boardgame_booking/domain/`, `src/boardgame_booking/services/`, `src/boardgame_booking/adapters/`, `src/boardgame_booking/db/`, `mcp_servers/`, `tests/test_architecture.py` | RQ01 |
 | D1.3 | FastAPI 启动与 ChatRuntime lifespan | `src/boardgame_booking/main.py`, `src/boardgame_booking/api/chat_handler_graph.py` | RQ01 |
-| D1.4 | Web/API/图/领域/Service/DB 端到端链路 | `src/boardgame_booking/main.py`, `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/web/routes.py`, `src/boardgame_booking/graph/graph.py` | RQ01, RQ10 |
+| D1.4 | Web & Application / API / Orchestration / Domain / Services / Adapters / DB / MCP Servers 端到端链路 | `src/boardgame_booking/main.py`, `src/boardgame_booking/api/chat_handler_graph.py`, `src/boardgame_booking/web/routes.py`, `src/boardgame_booking/graph/graph.py`, `src/boardgame_booking/domain/`, `src/boardgame_booking/services/`, `src/boardgame_booking/adapters/`, `src/boardgame_booking/db/` | RQ01, RQ10 |
 
 ## D2 单图编排与意图路由
 
@@ -55,7 +55,7 @@
 | ID | 知识点 | 关键文件 | 关联真题 |
 |----|--------|----------|----------|
 | D6.1 | 行为记录 | `src/boardgame_booking/domain/user_behavior/behavior_recorder.py` | RQ12 |
-| D6.2 | 偏好管理与对话召回（偏好只进追问建议） | `src/boardgame_booking/domain/user_behavior/preference_manager.py`, `src/boardgame_booking/domain/booking/preference_hints.py`, `src/boardgame_booking/graph/nodes/entry.py` | RQ12, RQ16 |
+| D6.2 | 偏好管理与对话召回（偏好只进追问建议；`turn_entry` 召回 → `commit_ask` 提示/两选 → `commit_lookup` 偏好主持人先问再约；门槛初定 1，一次落单即算偏好，无衰减/多次确认，防误用靠追问+确认） | `src/boardgame_booking/domain/user_behavior/preference_manager.py`, `src/boardgame_booking/domain/booking/preference_hints.py`, `src/boardgame_booking/graph/ports.py`, `src/boardgame_booking/graph/nodes/entry.py`, `src/boardgame_booking/graph/nodes/commit.py`, `src/boardgame_booking/graph/nodes/booking.py`, `src/boardgame_booking/domain/booking/host_finder.py` | RQ12, RQ16 |
 | D6.3 | 模式分析 | `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py` | RQ12 |
 | D6.4 | 推荐能力（**未实现**，原调度骨架已删） | `src/boardgame_booking/domain/user_behavior/pattern_analyzer.py` | RQ12 |
 

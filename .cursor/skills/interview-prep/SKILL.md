@@ -48,7 +48,7 @@ Start from real questions RQ01-RQ03 when possible:
 - Defend why this project is now positioned as an smart booking/AI service project rather than an odd domain demo.
 
 Expected follow-up angles:
-- Layered architecture: Web/API/Agents/Services/DB.
+- Layered architecture: Web & Application / API / Orchestration (`graph/`) / Domain (`domain/<sub>/`) / Services / Adapters (`services/` + `adapters/`) / DB / MCP Servers; leaf layers are `config/` and `domain/common/`, and `adapters/` is I/O side, not a leaf layer.
 - Startup flow in `src/boardgame_booking/main.py`.
 - What happens from user input to streaming response.
 
@@ -58,6 +58,8 @@ Use at least two questions from `real_interview_questions.md`. Prioritize repeat
 - RQ04-RQ06: RAG chunking, storage, and quality evaluation.
 - RQ07-RQ10: LangChain vs Semantic Kernel, orchestration design (single graph vs multi-Agent framing), dependency edges, and latency.
 - RQ11-RQ13: Agent quality standard, learning / preference memory, and knowledge QA.
+- RQ14-RQ15: cross-project comparison and multi-Agent vs single-Agent theory (keep project boundaries honest).
+- RQ16-RQ19: preference memory closed loop (RQ16), MCP weather integration (RQ17), per-turn diagnostics / LLM reliability (RQ18), and LangSmith tracing (RQ19).
 
 When the user mentions a claim from the resume, base the question on the claim. Example: if they say "multi-Agent orchestration", ask them to map it to `graph` nodes, `pending`/checkpointer, and domain modules — and challenge overclaims.
 
@@ -75,7 +77,7 @@ Convert real questions into code-level probes:
 
 ## Real-Question Integration Rules
 
-- A complete interview must include at least 40% real questions from `real_interview_questions.md` (RQ01–RQ19).
+- A complete interview must include at least 40% real questions from `real_interview_questions.md` (RQ01–RQ19) and must cover the recent-capability groups: RQ16 (preference memory), RQ17 (MCP weather), and RQ18–RQ19 (diagnostics / LLM reliability / LangSmith). If a session stops early, list the missing coverage in the report.
 - If the user says "真题模式", use only RQ questions plus follow-ups derived from their answers.
 - If the user says "源码模式", start from an RQ question but require file/function-level grounding.
 - If a question sounds related but belongs to the calendar/email project, exclude it unless the user explicitly asks for cross-project comparison.

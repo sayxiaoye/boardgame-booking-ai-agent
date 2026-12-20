@@ -418,7 +418,7 @@ async def _forecast(client: httpx.AsyncClient, lat, lon, name: str) -> tuple[str
 
 
 async def fetch_weather_detail(city: str = "", when: str = "") -> tuple[str, str]:
-    """查天气，返回 (status, 句子)。status ∈ ok / no_city / upstream / timeout。
+    """查天气，返回 (status, 句子)。status ∈ ok / no_city / out_of_range / upstream / timeout。
 
     为什么要分：以前所有失败都是空串，日志里"城市不存在"和"超时"长得一样，
     没法判断该改文案还是该查网络。

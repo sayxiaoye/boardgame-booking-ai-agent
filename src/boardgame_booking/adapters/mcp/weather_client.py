@@ -1,7 +1,7 @@
 """天气 MCP 客户端（stdio 传输）。
 
 对外：`await client.fetch(city)`，取不到就返回空串，并把原因写进 `last_status`
-（`ok` / `no_city` / `upstream` / `timeout` / `error`）—— 上层判断"该改文案还是该查网络"时用它。
+（`ok` / `no_city` / `out_of_range` / `upstream` / `timeout` / `error`）—— 上层判断"该改文案还是该查网络"时用它。
 
 **为什么有一个 owner task**：anyio 的 cancel scope 要求 enter 与 exit 在同一个 task。
 以前 session 在 lifespan 任务里 enter，`fetch` 超时后在调用的任务里 `stop()`，

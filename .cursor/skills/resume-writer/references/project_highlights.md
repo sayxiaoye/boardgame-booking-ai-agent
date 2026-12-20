@@ -52,10 +52,13 @@
 - `src/boardgame_booking/domain/`
 - `src/boardgame_booking/services/`
 - `src/boardgame_booking/db/`
+- `src/boardgame_booking/adapters/`
+- `src/boardgame_booking/config/`
+- `mcp_servers/`
 - `tests/test_architecture.py`
 
 **技术要点**：
-- Web → API → Orchestration → Domain → Services → DB；叶子层 `src/boardgame_booking/config/`、`src/boardgame_booking/domain/common/`。
+- Web & Application → API → Orchestration → Domain → Services / Adapters → DB / MCP Servers；叶子层只有 `src/boardgame_booking/config/`、`src/boardgame_booking/domain/common/`；`adapters/` 属于 I/O 侧（只做协议连接，无业务判断）。
 - 架构测试钉住：平级领域不互相顶层 import、services 不 import domain、图文档与代码一致。
 
 **简历话术方向**：
@@ -157,7 +160,7 @@
 - RAG：`src/boardgame_booking/services/knowledge_service.py`、`src/boardgame_booking/domain/consultant/`、`src/boardgame_booking/graph/nodes/consult.py`
 
 **技术要点**：
-- 天气走本机 stdio MCP：客户端用 owner task 管 session，失败返回空串并区分 `no_city` / `upstream` / `timeout`，落单文案照常输出。
+- 天气走本机 stdio MCP：客户端用 owner task 管 session，状态区分 `ok / no_city / out_of_range / upstream / timeout / error`（`out_of_range` = 超出约 15 天预报窗口），失败返回空串、落单文案照常输出。
 - 服务端与客户端分离，启动方式集中在 `src/boardgame_booking/config/mcp_servers.py`；门店城市在 `src/boardgame_booking/config/store.py`，天气服务不猜默认城市。
 - 知识检索仍是应用内 FAISS，未拆成独立 MCP 服务 —— 两者别混成"RAG over MCP"。
 

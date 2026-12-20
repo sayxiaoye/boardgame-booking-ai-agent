@@ -4,8 +4,8 @@
 
 ## 总体架构
 
-六层（方向朝下，不得反向）：Web/Application → API → Orchestration（`src/boardgame_booking/graph/`）→ Domain（`src/boardgame_booking/domain/`）→ Services → DB。  
-`src/boardgame_booking/config/`、`src/boardgame_booking/domain/common/`、`src/boardgame_booking/adapters/` 是叶子层：`src/boardgame_booking/adapters/` 只讲传输、超时与错误翻译，不许 import 业务层（守卫在 `tests/test_adapters_mcp.py`）。
+六层（方向朝下，不得反向）：Web & Application（`main.py`、`web/`）→ API（`api/`）→ Orchestration（`graph/`）→ Domain（`domain/<子模块>/`）→ Services / Adapters（`services/`、`adapters/`）→ DB / MCP Servers（`db/`、`mcp_servers/`）。  
+叶子层只有 `src/boardgame_booking/config/` 与 `src/boardgame_booking/domain/common/`（谁都能依赖它们，它们不依赖任何人）；`src/boardgame_booking/adapters/` 与 `services/` 同属 I/O 侧，只做 I/O、没有业务判断：`adapters/` 只讲协议怎么连（MCP stdio、超时、错误翻译、拍平返回），不许 import 业务层（分层守卫 `tests/test_architecture.py`、适配器守卫 `tests/test_adapters_mcp.py`）。
 
 关键入口：
 - `src/boardgame_booking/main.py`: FastAPI 应用、lifespan、`ChatRuntime` 预热/关闭 checkpointer。
@@ -41,13 +41,13 @@
 - `src/boardgame_booking/adapters/mcp/weather_client.py`: stdio MCP 客户端；**owner task**（`weather-mcp-owner`）独占 session 的 enter/call/exit，`stop()` 只 cancel 该 task，避免跨任务关闭。
 - `mcp_servers/weather/server.py`: 独立 MCP server，stdio 暴露 `get_weather`；Open-Meteo，返回 `{"status","text"}` JSON。
 - `src/boardgame_booking/config/mcp_servers.py`: 服务器注册表（脚本路径 / 调用超时 / env 白名单）；路径只有一份。客户端 5s > 服务端冷启动预算 4s。
-- `src/boardgame_booking/config/store.py`: 门店城市唯一来源；`commit` 显式 `fetch(CITY)`，天气服务本身没有默认城市。
+- `src/boardgame_booking/config/store.py`: 门店城市唯一来源；独立节点 `weather_reminder`（`src/boardgame_booking/graph/nodes/weather.py`）显式调用 `fetch(CITY, when)`（`when` 取 `state["last_saved"]["start_time"]`），`commit_write` 只写库；天气服务本身没有默认城市。
 - `src/boardgame_booking/graph/nodes/weather.py`（`weather_reminder`，独立节点）：落单成功后追加天气行；失败不影响预约结果，原因记进 `diag.weather`。`commit_write` 只写库。
 
 面试答题要点：
 - 只有一个 server、一个 tool，接入点是"落单成功后的附加文案"，不是模型的自主工具调用（没有 ToolNode 循环）。
 - 不要说成"多 MCP 服务编排"；也不要说"RAG 已走 MCP"——知识检索仍是应用内 FAISS。
-- 失败语义：`ok / no_city / upstream / timeout / error`；查不到就不追加天气，不再吐假晴天。
+- 状态语义：`ok / no_city / out_of_range / upstream / timeout / error`（`out_of_range` = 预约日期超出约 15 天预报窗口）；查不到就不追加天气，不再吐假晴天。
 
 ## 预约流程
 
