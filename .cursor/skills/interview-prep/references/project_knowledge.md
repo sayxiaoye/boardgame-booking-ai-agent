@@ -109,7 +109,7 @@
 ## 性能与评估
 
 真实问题答题要点：
-- 流式是**节点级**：`ProcessUserInput_stream` 用 `app.astream(stream_mode="values")`，每个节点跑完吐一段；token 级逐字是待办。
+- 流式是**节点级**：`ProcessUserInput_stream` 用 `app.astream(stream_mode="values")`，每个节点跑完吐一段；token 级逐字当前未实现。
 - 路径：用户请求 → `src/boardgame_booking/web/routes.py` → `ProcessUserInput_stream` → `astream(stream_mode="values")` → `_new_segments` 按增量发。
 - 评估三层：`pytest`（单测+架构守卫；conftest 顶部把 `DATA_DIR`/`DATABASE_URL` 指会话临时库、按 `config/seed_*.py` 播种、并硬关 LangSmith tracing）→ `pytest -m smoke`（真模型）→ `tools/eval_conversations.py`（35 条多轮用例，四态 pass/flaky/fail/known，`--report` 留档 `data/eval_reports/<时间戳>.json`）；改语料后跑 `tools/eval_coverage.py` 看断言/场景覆盖。
 - 每轮观测：`turn_diagnostics` 记 `elapsed_ms`（`turn_stats.py` 看 p50/p95）、`llm_calls`（聊天模型调用数，不含 embedding）、`llm_error ∈ timeout/rate_limit/auth/other`；失败分类由各处 `except` 兜底前记录，整轮异常打断时 chat 入口补一条 `stop_reason=error`。

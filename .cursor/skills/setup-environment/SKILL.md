@@ -208,7 +208,7 @@ After verification passes, run the test suite once to confirm the checkout is he
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-Note: chat streaming is currently node-level (`astream(stream_mode="values")` in `src/boardgame_booking/api/chat_handler_graph.py`), not token-by-token; token-level streaming is a pending experiment.
+Note: chat streaming is currently node-level (`astream(stream_mode="values")` in `src/boardgame_booking/api/chat_handler_graph.py`), not token-by-token.
 
 ### 9. (Optional) Launch
 
