@@ -194,10 +194,15 @@
             font-weight: 500;
         }
         
-        /* 机器人回复中的特殊文本样式 */
+        /* 机器人回复中的普通文本：和 info/success/error/weather 一样是可见的面板 */
         .bot-reply {
             color: #2c3e50;
             font-weight: 600;
+            background: linear-gradient(135deg, #f4f8fc 0%, #fbfdff 100%);
+            padding: 10px 15px;
+            border-radius: 10px;
+            margin: 5px 0;
+            border-left: 4px solid #4facfe;
         }
 
         /* 回复里的极简 markdown（渲染见 /static/markdown.js） */
@@ -627,11 +632,8 @@
                     } else if (rawReply.includes('抱歉') || rawReply.includes('失败') || rawReply.includes('不空闲')) {
                         // 错误消息
                         styledReply = `<div class="bot-error">❌ ${replyText}</div>`;
-                    } else if (rawReply.includes('请问') || rawReply.includes('需要')) {
-                        // 询问消息
-                        styledReply = `<div class="bot-info">💬 ${replyText}</div>`;
                     } else {
-                        // 普通回复，使用突出的颜色
+                        // 普通回复（咨询列表、确认摘要、一般追问等）：统一使用带样式的基础气泡
                         styledReply = `<div class="bot-reply">${replyText}</div>`;
                     }
 

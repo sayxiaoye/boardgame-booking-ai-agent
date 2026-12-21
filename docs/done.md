@@ -11,6 +11,14 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/21_15:18:38 · 修复回复气泡默认样式与分类**（2026-12-21）——
+  `web/templates/index.html`：`.bot-reply` 补内层气泡样式（浅色背景、padding、圆角、左边框）；
+  `updateLastBotMessage` 去掉“请问/需要”宽泛子串分类，普通回复（咨询列表、预约追问、确认摘要）
+  统一走带样式的 `bot-reply`；保留天气独立气泡与 success / error / 无资料特殊样式。
+  **验证**：浏览器冒烟（临时数据副本，非开发库）历史恢复四类消息：`.bot-reply` 3（咨询列表/追问/确认摘要，
+  计算样式含背景、padding 10px 15px、圆角 10px、左框 4px）、`.bot-success` 1、`.bot-weather` 1、
+  `.bot-info` 0、`.bot-error` 0；JS `node --check` 通过；`pytest -q` **592 passed, 19 deselected**。
+
 - [x] **2026/12/21_13:57:41 · 会话历史恢复验收加固**（2026-12-21）——
   ① 真图 + `memory_checkpointer` 用例：追问 → `GET latest` → 同 id 回答，断言旧 `pending` 被消费；
   ② 路由层并发用例：同 `conversation_id` 两个请求事件成对串行，两轮消息完整保存；
