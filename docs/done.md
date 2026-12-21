@@ -11,6 +11,14 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/21_15:29:10 · 天气建议阈值调整 + 兜底提示**（2026-12-21）——
+  `mcp_servers/weather/server.py`：`_COLD_FEELS` 从 -10°C 改为 **0°C**（体感 < 0°C →「很冷，注意防寒~」）；
+  新增 `_FALLBACK_ADVICE = "天气不错，适合出门~"`，所有阈值未命中时返回兜底，不再输出空串；
+  阈值仍为初定值、非上线设定。`tests/test_weather_server.py` 同步边界：体感 -4/-0.1 触发防寒、
+  正好 0 走兜底；49% 降水 / 普通晴天 / 29.9°C / 5 级风 / 雾等断言更新。
+  **验证**：`pytest tests/test_weather_server.py tests/test_weather_mcp_client.py` 46 passed；
+  `pytest -q` **592 passed, 19 deselected**。
+
 - [x] **2026/12/21_15:18:38 · 修复回复气泡默认样式与分类**（2026-12-21）——
   `web/templates/index.html`：`.bot-reply` 补内层气泡样式（浅色背景、padding、圆角、左边框）；
   `updateLastBotMessage` 去掉“请问/需要”宽泛子串分类，普通回复（咨询列表、预约追问、确认摘要）

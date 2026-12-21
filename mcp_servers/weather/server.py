@@ -126,10 +126,11 @@ def _round_half_up(value: object) -> int | None:
 
 # ── 出门建议 ──────────────────────────────────────────────────────────────
 # **阈值是初定值，非上线设定**：按本地气候再调（大连冬天体感常年为负）。
-_COLD_FEELS = -10.0     # 体感 < -10°C → 注意防寒
+_COLD_FEELS = 0.0       # 体感 < 0°C → 注意防寒
 _HOT_FEELS = 30.0       # 体感 ≥ 30°C  → 注意补水
 _WINDY_LEVEL = 6        # 风级 ≥ 6    → 注意防风
 _RAIN_PROB = 50         # 降水概率 ≥ 50% → 带伞（没有雨字码时也认）
+_FALLBACK_ADVICE = "天气不错，适合出门~"
 _SNOW_CODES = frozenset({71, 73, 75, 77, 85, 86})
 _RAIN_CODES = frozenset({51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99})
 _FOG_CODES = frozenset({45, 48})
@@ -145,7 +146,7 @@ def _as_float(value: object) -> float | None:
 def advice_for(code: object, feels: object, precip: object = None, level: object = None) -> str:
     """按"会发生什么"给**一句**建议；命中多个只取最相关的那条（从高到低优先级）。
 
-    没有"天气不错适合出门"这种兜底句 —— 天气平常就不说话（已决定不加）。
+    所有阈值都没命中时给一句通用兜底，不再返回空串。
     """
     try:
         c = int(code)  # type: ignore[arg-type]
@@ -167,7 +168,7 @@ def advice_for(code: object, feels: object, precip: object = None, level: object
         return "风大，注意防风~"
     if c in _FOG_CODES:
         return "有雾，路上慢点~"
-    return ""
+    return _FALLBACK_ADVICE
 
 
 def format_weather(

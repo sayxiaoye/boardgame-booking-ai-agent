@@ -21,7 +21,7 @@ from mcp_servers.weather.server import (
     wind_level,
 )
 
-_SENTENCE = "北京当前天气：晴天，气温12°C（体感10°C），湿度45%，北风3级，今日8~15°C"
+_SENTENCE = "北京当前天气：晴天，气温12°C（体感10°C），湿度45%，北风3级，今日8~15°C。天气不错，适合出门~"
 
 
 class _Response:
@@ -163,7 +163,7 @@ def test_missing_wind_only_drops_that_clause(monkeypatch):
 
 def test_missing_daily_range_only_drops_today(monkeypatch):
     _install(monkeypatch, _Client([_geo(), _forecast(daily={"temperature_2m_max": []})]))
-    assert asyncio.run(fetch_weather("北京")) == "北京当前天气：晴天，气温12°C（体感10°C），湿度45%，北风3级"
+    assert asyncio.run(fetch_weather("北京")) == "北京当前天气：晴天，气温12°C（体感10°C），湿度45%，北风3级。天气不错，适合出门~"
 
 
 def test_missing_temperature_means_no_sentence():
@@ -331,27 +331,28 @@ def test_snow_outranks_everything_else():
 def test_rain_from_code_or_from_probability():
     assert advice_for(61, 10, None, 2) == "有雨，记得带伞~"
     assert advice_for(3, 10, 50, 2) == "有雨，记得带伞~", "晴天码但降水概率到了也算"
-    assert advice_for(3, 10, 49, 2) == "", "49% 不说"
+    assert advice_for(3, 10, 49, 2) == "天气不错，适合出门~", "49% 不触发带伞，走兜底"
 
 
-def test_cold_threshold_is_strictly_below_minus_ten():
+def test_cold_threshold_is_strictly_below_zero():
     assert advice_for(0, -10.1, 0, 1) == "很冷，注意防寒~"
-    assert advice_for(0, -10, 0, 1) == "", "正好 -10 不说（阈值是<）"
-    assert advice_for(0, -6, 0, 1) == "", "体感 -6 不算「很冷」—— 大连冬天这是常态"
+    assert advice_for(0, -0.1, 0, 1) == "很冷，注意防寒~"
+    assert advice_for(0, -4, 0, 3) == "很冷，注意防寒~"
+    assert advice_for(0, 0, 0, 1) == "天气不错，适合出门~", "正好 0 不触发防寒（阈值是 <）"
 
 
 def test_hot_and_windy_and_fog():
     assert advice_for(0, 30, 0, 1) == "天热，注意补水~"
-    assert advice_for(0, 29.9, 0, 1) == ""
+    assert advice_for(0, 29.9, 0, 1) == "天气不错，适合出门~"
     assert advice_for(0, 10, 0, 6) == "风大，注意防风~"
-    assert advice_for(0, 10, 0, 5) == ""
+    assert advice_for(0, 10, 0, 5) == "天气不错，适合出门~"
     assert advice_for(45, 10, 0, 1) == "有雾，路上慢点~"
 
 
-def test_ordinary_weather_gets_no_advice_at_all():
-    """放弃了"好天气兜底"：晴天 15°C 什么都不加。"""
-    assert advice_for(0, 15, 0, 2) == ""
-    assert advice_for(2, 15, 10, 2) == ""
+def test_ordinary_weather_gets_fallback_advice():
+    """所有阈值都没命中时给通用兜底，不再返回空串。"""
+    assert advice_for(0, 15, 0, 2) == "天气不错，适合出门~"
+    assert advice_for(2, 15, 10, 2) == "天气不错，适合出门~"
 
 
 def test_forecast_sentence_carries_the_advice(monkeypatch):
