@@ -10,6 +10,7 @@ Repositories Module
 
 from .host_repository import HostRepository
 from .booking_repository import BookingRepository
+from .conversation_repository import ConversationRepository
 from .game_repository import GameRepository
 from .knowledge_repository import KnowledgeRepository
 from .user_behavior_repository import UserBehaviorRepository
@@ -18,6 +19,7 @@ from .user_repository import UserRepository
 __all__ = [
     "HostRepository",
     "BookingRepository",
+    "ConversationRepository",
     "GameRepository",
     "KnowledgeRepository",
     "UserBehaviorRepository",

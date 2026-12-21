@@ -1,6 +1,6 @@
 # 观测落库：每轮对话的"判断依据"留痕
 
-> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 573 passed / 19 deselected（冒烟 19 条）。
+> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 592 passed / 19 deselected（冒烟 19 条）。
 > 范围：只记"这一轮系统凭什么这么答"，不碰业务数据。
 
 ---

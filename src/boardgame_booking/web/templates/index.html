@@ -503,19 +503,27 @@
         </div>
     </div>
     <script>
-        // 一次对话一个 id：存在 sessionStorage 里（刷新不丢），"清空对话"时换新的。
-        // 服务端用它拼 thread_id（conv-<user>-<conversation>），
-        // 所以同一用户开两个标签页 = 两条互不干扰的对话。
+        // 服务端为每用户维护一条活跃会话；前端只缓存它的 id（同标签页刷新不丢）。
         const CONV_KEY = 'boardgame.conversationId';
-        function newConversationId() {
-            const id = (window.crypto && crypto.randomUUID)
-                ? crypto.randomUUID()
-                : 'c-' + Date.now() + '-' + Math.random().toString(16).slice(2);
-            sessionStorage.setItem(CONV_KEY, id);
-            return id;
+        function storedConversationId() {
+            return sessionStorage.getItem(CONV_KEY);
         }
-        function conversationId() {
-            return sessionStorage.getItem(CONV_KEY) || newConversationId();
+        function setConversationId(id) {
+            if (id) sessionStorage.setItem(CONV_KEY, id);
+            else sessionStorage.removeItem(CONV_KEY);
+        }
+        async function ensureConversationId() {
+            const existing = storedConversationId();
+            if (existing) return existing;
+            const res = await fetch('/api/chat/conversations', { method: 'POST' });
+            if (!res.ok) {
+                const err = new Error('HTTP ' + res.status);
+                err.status = res.status;
+                throw err;
+            }
+            const data = await res.json();
+            setConversationId(data.conversation_id);
+            return data.conversation_id;
         }
 
     const chatBox = document.getElementById('chat-box');
@@ -528,6 +536,13 @@
     // 所以要有自己的句柄（一次回复里只建一只，后续增量都写它）。
     let lastWeatherBubble = null;
     const WEATHER_SPEAKER = '天气助手';
+    const welcomeHtml = chatBox.innerHTML;
+
+    function showWelcome() {
+        chatBox.innerHTML = welcomeHtml;
+        lastBotBubble = null;
+        lastWeatherBubble = null;
+    }
 
     function addMessage(text, sender) {
         const msgDiv = document.createElement('div');
@@ -663,6 +678,63 @@
         }
     }
 
+    function renderHistory(messages) {
+        chatBox.innerHTML = '';
+        lastBotBubble = null;
+        lastWeatherBubble = null;
+        if (!messages || !messages.length) {
+            chatBox.innerHTML = welcomeHtml;
+            return;
+        }
+        for (const item of messages) {
+            if (!item || !item.content) continue;
+            if (item.role === 'user') {
+                addMessage(item.content, 'user');
+            } else if (item.role === 'assistant') {
+                lastWeatherBubble = null;
+                addMessage('', 'bot');
+                updateLastBotMessage(item.content);
+            }
+        }
+        requestAnimationFrame(() => {
+            chatBox.scrollTo({ top: chatBox.scrollHeight, behavior: 'auto' });
+        });
+    }
+
+    async function restoreConversation() {
+        const stored = storedConversationId();
+        if (stored) {
+            try {
+                const res = await fetch(
+                    '/api/chat/conversations/' + encodeURIComponent(stored) + '/messages'
+                );
+                if (res.ok) {
+                    const data = await res.json();
+                    renderHistory(data.messages || []);
+                    return;
+                }
+                if (res.status === 404) {
+                    setConversationId(null);
+                } else {
+                    return;
+                }
+            } catch (err) {
+                console.error('恢复会话失败:', err);
+                return;
+            }
+        }
+        try {
+            const res = await fetch('/api/chat/conversations/latest');
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.conversation_id) return;
+            setConversationId(data.conversation_id);
+            renderHistory(data.messages || []);
+        } catch (err) {
+            console.error('加载最近会话失败:', err);
+        }
+    }
+
     chatForm.onsubmit = async function(e) {
         e.preventDefault();
         const text = userInput.value.trim();
@@ -685,15 +757,34 @@
         lastBotBubble = chatBox.querySelector('.message.bot:last-child .bubble');
         
         try {
+            let cid;
+            try {
+                cid = await ensureConversationId();
+            } catch (err) {
+                hideTypingIndicator();
+                if (err.status === 401) {
+                    lastBotBubble.innerHTML = '请先登录后再预约或咨询。';
+                } else {
+                    lastBotBubble.innerHTML = '<div class="bot-error">❌ 服务暂时出错了，请稍后重试。</div>';
+                }
+                return;
+            }
             const res = await fetch('/chat/stream', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({message: text, conversation_id: conversationId()})
+                body: JSON.stringify({message: text, conversation_id: cid})
             });
 
             if (res.status === 401) {
                 hideTypingIndicator();
                 lastBotBubble.innerHTML = '请先登录后再预约或咨询。';
+                return;
+            }
+
+            if (res.status === 404) {
+                hideTypingIndicator();
+                setConversationId(null);
+                lastBotBubble.innerHTML = '<div class="bot-error">❌ 会话已失效，请刷新页面。</div>';
                 return;
             }
 
@@ -751,34 +842,34 @@
         }
 
         // 先重置服务端，再清屏幕。反过来的话用户会以为重开了，其实草稿还在。
-        try {
-            const res = await fetch(
-                '/chat/reset?conversation_id=' + encodeURIComponent(conversationId()),
-                { method: 'POST' }
-            );
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-        } catch (err) {
-            console.error('重置会话失败:', err);
-            uiAlert('重置失败，服务可能暂时不可用。聊天记录先保留着，稍后再试一次。', {
-                title: '重置失败',
-                danger: true
-            });
-            return;
+        const cid = storedConversationId();
+        if (cid) {
+            try {
+                const res = await fetch(
+                    '/chat/reset?conversation_id=' + encodeURIComponent(cid),
+                    { method: 'POST' }
+                );
+                if (res.status === 404) {
+                    // 会话已被清空或失效：本地清掉即可
+                    setConversationId(null);
+                    showWelcome();
+                    userInput.focus();
+                    return;
+                }
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+            } catch (err) {
+                console.error('重置会话失败:', err);
+                uiAlert('重置失败，服务可能暂时不可用。聊天记录先保留着，稍后再试一次。', {
+                    title: '重置失败',
+                    danger: true
+                });
+                return;
+            }
         }
 
-        // 换一条新的会话 id：旧 thread 已经删了，但换 id 能保证
-        // 即使删除失败也不会接着写回旧对话（下一条消息就是干净的 thread）
-        newConversationId();
+        setConversationId(null);
+        showWelcome();
 
-        // 保留欢迎消息，只清除其他对话
-        const welcomeMessage = chatBox.querySelector('.message.bot').cloneNode(true);
-        chatBox.innerHTML = '';
-        chatBox.appendChild(welcomeMessage);
-        
-        // 重新设置lastBotBubble为null
-        lastBotBubble = null;
-        lastWeatherBubble = null;
-        
         // 聚焦输入框
         userInput.focus();
     }
@@ -791,10 +882,13 @@
         }
     });
     
-    // 页面加载完成后聚焦输入框
-    window.addEventListener('load', function() {
+    // 页面加载完成后聚焦输入框；未登录只显示欢迎语，不请求历史接口
+    window.addEventListener('load', async function() {
         userInput.focus();
-        refreshAccount();
+        const me = await refreshAccount();
+        if (me && me.authenticated) {
+            await restoreConversation();
+        }
     });
 
     async function refreshAccount() {
@@ -802,23 +896,30 @@
         const loginLink = document.getElementById('login-link');
         const registerLink = document.getElementById('register-link');
         const logoutBtn = document.getElementById('logout-btn');
-        const response = await fetch('/api/auth/me');
-        const data = await response.json();
-        if (data.authenticated && data.display_name) {
-            nameEl.textContent = data.display_name;
-            loginLink.style.display = 'none';
-            registerLink.style.display = 'none';
-            logoutBtn.style.display = 'inline-flex';
-        } else {
-            nameEl.textContent = '';
-            loginLink.style.display = 'inline-flex';
-            registerLink.style.display = 'inline-flex';
-            logoutBtn.style.display = 'none';
+        try {
+            const response = await fetch('/api/auth/me');
+            const data = await response.json();
+            if (data.authenticated && data.display_name) {
+                nameEl.textContent = data.display_name;
+                loginLink.style.display = 'none';
+                registerLink.style.display = 'none';
+                logoutBtn.style.display = 'inline-flex';
+            } else {
+                nameEl.textContent = '';
+                loginLink.style.display = 'inline-flex';
+                registerLink.style.display = 'inline-flex';
+                logoutBtn.style.display = 'none';
+            }
+            return data;
+        } catch (err) {
+            console.error('获取账号信息失败:', err);
+            return { authenticated: false };
         }
     }
 
     document.getElementById('logout-btn').onclick = async function() {
         await fetch('/api/auth/logout', { method: 'POST' });
+        sessionStorage.removeItem(CONV_KEY);
         window.location.reload();
     };
     </script>

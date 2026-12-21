@@ -290,6 +290,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │       │   ├── text_embedding.py                                  # Embedding 与向量索引存取
 │       │   ├── auth_service.py                                    # 注册 / 登录
 │       │   ├── passwords.py                                       # 密码哈希
+│       │   ├── conversation_service.py                            # 活跃会话目录 + 界面消息读写
 │       │   └── user_behavior_service.py                           # 行为表读写
 │       ├── adapters/                                              # 协议适配（不懂业务）
 │       │   └── mcp/weather_client.py                              # 天气 MCP 客户端（stdio）
@@ -336,7 +337,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── intent-shape.md                                            # 结构化意图设计与取舍记录
 │   ├── knowledge-gaps.md                                          # 游戏介绍写作规范
 │   ├── observability.md                                           # 每轮诊断落库
-│   ├── conversation-history.md                                    # 会话历史恢复设计稿（未实现）：跨窗口/设备续接 + 历史气泡
+│   ├── conversation-history.md                                    # 会话历史恢复（已实现）：跨窗口/设备续接 + 历史气泡
 │   ├── preference-memory.md                                       # 记忆闭环：user_preferences 接回对话（偏好只进追问建议）
 │   ├── reply-style.md                                             # 文案规范
 │   ├── todo.md                                                    # 待办（唯一来源；只放未完成）
@@ -485,7 +486,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **573 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、文档约定等守卫 |
+| `pytest` | **592 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **35 条**（`--runs 1` 全过，基线 `data/eval_reports/20261216_220723.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 

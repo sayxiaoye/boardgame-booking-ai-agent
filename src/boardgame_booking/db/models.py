@@ -79,6 +79,40 @@ class UserPreference(Base):
     last_updated = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
 
+class Conversation(Base):
+    """每用户唯一的活跃会话目录（与 checkpointer 的执行状态分开）。
+
+    `user_id` 唯一：产品模型强制每用户一条活跃会话；清空时删掉这一行，
+    下次创建再生成新的 `conversation_id`。真正的 `pending` / `draft` /
+    `booking` 仍在 `checkpoints.db`，这里只记目录和界面消息。
+    """
+
+    __tablename__ = "conversations"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String, nullable=False, unique=True)
+    conversation_id = Column(String, nullable=False, unique=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    updated_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class ConversationMessage(Base):
+    """会话界面上曾显示过的消息（user 原文 / assistant 带标签文本）。"""
+
+    __tablename__ = "conversation_messages"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(String, nullable=False)
+    conversation_id = Column(String, nullable=False)
+    role = Column(String, nullable=False)  # user / assistant
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+    __table_args__ = (
+        Index("ix_conversation_messages_lookup", "user_id", "conversation_id", "id"),
+    )
+
+
 class Booking(Base):
     """一次预约的**事实**（`host_schedules` 只是它占用的时间块）。
 

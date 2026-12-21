@@ -81,7 +81,7 @@ class Booking(TypedDict, total=False):
 class State(TypedDict, total=False):
     # ---------------- 会话层：跨回合 ----------------
     user_key: str          # 用户键（users.id 的字符串形式）—— 不是会话 id
-    conversation_id: str   # 这一次对话的 id（前端生成，一个窗口一个）
+    conversation_id: str   # 服务端创建的活跃会话 id（每用户一条）
     user_id: str
     pending: Dict[str, PendingQuestion]
     draft: Dict[str, Any]        # 预约槽位 + game_id + duration_defaulted + duration_pref_pending

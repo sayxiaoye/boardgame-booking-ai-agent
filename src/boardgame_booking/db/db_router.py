@@ -1,7 +1,7 @@
 from .base import SessionManager
 from boardgame_booking.config.paths import DEFAULT_DSN
 from .repositories import (
-    BookingRepository, GameRepository, HostRepository, KnowledgeRepository,
+    BookingRepository, ConversationRepository, GameRepository, HostRepository, KnowledgeRepository,
     UserBehaviorRepository, UserRepository,
 )
 from typing import Optional
@@ -32,6 +32,7 @@ class DatabaseRouter:
         self.user_behavior_repo = UserBehaviorRepository(self.session_manager)
         self.user_repo = UserRepository(self.session_manager)
         self.booking_repo = BookingRepository(self.session_manager)
+        self.conversation_repo = ConversationRepository(self.session_manager)
 
     @property
     def bookings(self) -> BookingRepository:
@@ -62,6 +63,11 @@ class DatabaseRouter:
     def user_behavior(self) -> UserBehaviorRepository:
         """获取用户行为数据仓库"""
         return self.user_behavior_repo
+
+    @property
+    def conversations(self) -> ConversationRepository:
+        """获取会话目录/消息仓库"""
+        return self.conversation_repo
 
     def close(self):
         """关闭数据库连接"""

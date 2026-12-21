@@ -26,34 +26,57 @@ def logged_in(app_client):
     return app_client
 
 
+def _create_conversation(client) -> str:
+    res = client.post("/api/chat/conversations")
+    assert res.status_code == 200
+    return res.json()["conversation_id"]
+
+
 def test_chat_stream_forwards_conversation_id(logged_in, monkeypatch):
     from boardgame_booking.web import routes
 
     seen = {}
 
-    async def fake_stream(message, user_id, runtime, conversation_id="default"):
+    async def fake_stream(message, user_id, runtime, conversation_id="default", on_outcome=None):
         seen["conversation_id"] = conversation_id
         seen["user_id"] = user_id
         yield "ok"
+        if on_outcome:
+            on_outcome("complete")
 
     monkeypatch.setattr(routes, "ProcessUserInput_stream", fake_stream)
-    res = logged_in.post("/chat/stream", json={"message": "你好", "conversation_id": "conv-abc"})
+    conversation_id = _create_conversation(logged_in)
+    res = logged_in.post(
+        "/chat/stream",
+        json={"message": "你好", "conversation_id": conversation_id},
+    )
     assert res.status_code == 200
-    assert seen["conversation_id"] == "conv-abc"
+    assert seen["conversation_id"] == conversation_id
 
 
-def test_chat_stream_defaults_to_default_when_front_end_does_not_send(logged_in, monkeypatch):
+def test_chat_stream_requires_an_existing_conversation_id(logged_in, monkeypatch):
     from boardgame_booking.web import routes
 
-    seen = {}
+    called = []
 
-    async def fake_stream(message, user_id, runtime, conversation_id="default"):
-        seen["conversation_id"] = conversation_id
+    async def fake_stream(message, user_id, runtime, conversation_id="default", on_outcome=None):
+        called.append(conversation_id)
         yield "ok"
 
     monkeypatch.setattr(routes, "ProcessUserInput_stream", fake_stream)
-    logged_in.post("/chat/stream", json={"message": "你好"})
-    assert seen["conversation_id"] == "default"
+    missing = logged_in.post("/chat/stream", json={"message": "你好"})
+    assert missing.status_code == 400
+    unknown = logged_in.post(
+        "/chat/stream",
+        json={"message": "你好", "conversation_id": "a" * 32},
+    )
+    assert unknown.status_code == 404
+    legacy = logged_in.post(
+        "/chat/stream",
+        json={"message": "你好", "conversation_id": "conv-abc"},
+    )
+    assert legacy.status_code == 404
+    assert called == []
 
 
 def test_reset_only_clears_the_conversation_it_is_given(logged_in):
@@ -67,10 +90,11 @@ def test_reset_only_clears_the_conversation_it_is_given(logged_in):
 
     runtime = FakeRuntime()
     logged_in.app.state.chat_runtime = runtime
+    conversation_id = _create_conversation(logged_in)
 
-    res = logged_in.post("/chat/reset", params={"conversation_id": "conv-xyz"})
+    res = logged_in.post("/chat/reset", params={"conversation_id": conversation_id})
     assert res.status_code == 200
-    assert runtime.seen == ["conv-xyz"], "重置必须只清当前这条会话"
+    assert runtime.seen == [conversation_id], "重置必须只清当前这条会话"
 
 
 def test_two_conversations_get_two_threads():

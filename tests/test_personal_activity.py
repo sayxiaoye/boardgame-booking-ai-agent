@@ -170,8 +170,10 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
             "/api/auth/register",
             json={"username": names[1], "password": "long-enough", "display_name": "乙用户"},
         )
-        client.post("/chat/stream", json={"message": "未完成预约甲"})
-        other.post("/chat/stream", json={"message": "未完成预约乙"})
+        conv_a = client.post("/api/chat/conversations").json()["conversation_id"]
+        conv_b = other.post("/api/chat/conversations").json()["conversation_id"]
+        client.post("/chat/stream", json={"message": "未完成预约甲", "conversation_id": conv_a})
+        other.post("/chat/stream", json={"message": "未完成预约乙", "conversation_id": conv_b})
 
         manager = SessionManager()
         with manager.session_scope() as session:
@@ -188,9 +190,9 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
             action_data={"game": "旧的默认记录", "duration": 60},
         )
         assert legacy is True
-        client.post("/chat/stream", json={"message": "完成预约:只属于甲"})
-        other.post("/chat/stream", json={"message": "完成预约:只属于乙"})
-        other.post("/chat/stream", json={"message": "完成预约:只属于乙"})
+        client.post("/chat/stream", json={"message": "完成预约:只属于甲", "conversation_id": conv_a})
+        other.post("/chat/stream", json={"message": "完成预约:只属于乙", "conversation_id": conv_b})
+        other.post("/chat/stream", json={"message": "完成预约:只属于乙", "conversation_id": conv_b})
 
         analysis_a = client.get("/api/user-behavior/analysis")
         analysis_b = other.get("/api/user-behavior/analysis")

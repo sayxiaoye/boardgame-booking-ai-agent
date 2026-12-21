@@ -11,6 +11,40 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/21_13:57:41 · 会话历史恢复验收加固**（2026-12-21）——
+  ① 真图 + `memory_checkpointer` 用例：追问 → `GET latest` → 同 id 回答，断言旧 `pending` 被消费；
+  ② 路由层并发用例：同 `conversation_id` 两个请求事件成对串行，两轮消息完整保存；
+  ③ thread 锁上提到路由层：`/chat/stream`、`/chat` 锁内「校验 → touch → 流式 → 落库」，
+  `/chat/reset` 同锁在锁内重校验 → 业务删除 → checkpoint 删除；等待锁的请求拿到锁后重校验目录，
+  已清空直接 404，避免清空与进行中回复交叉或旧 id 写回 checkpoint；
+  ④ 设计稿 §4.2 与实现对齐：流式 404 保留提示气泡写「会话已失效，请刷新页面」并清本地 id；
+  ⑤ 补手工冒烟：未登录首页无历史请求、换账号旧 id 404 回退、并发创建同 id、天气气泡历史恢复；
+  旧历史时间边界补单测（`latest` 不按 24h 裁剪）；
+  ⑥ 卫生项：设计稿 §1 改为落地后现状，`graph/state.py` 注释改为服务端活跃会话 id，
+  `tests/conftest.py` 开发库守卫加入 `conversations` / `conversation_messages` 且缺失表按 0 记录。
+  **验证**：`pytest -q` **592 passed, 19 deselected**（`tests/test_conversation_history.py` 19 条）；
+  `tests/test_doc_conventions.py` 3 passed；`tools/eval_conversations.py --runs 1` 35 条 pass；
+  浏览器冒烟（临时数据副本）：未登录首页/换账号/并发创建/天气气泡恢复均通过。
+
+- [x] **2026/12/21_10:05:51 · 会话历史恢复：新窗口/新设备自动接上最近会话并恢复历史气泡**（2026-12-21）——
+  设计先行：`docs/conversation-history.md`（每用户强制单活跃会话；历史气泡 + 会话状态一起恢复；清空重删不保留、旧会话消失；
+  目录校验/落库在路由层、`ProcessUserInput_stream` 只管图流式；跨业务库与 checkpoints.db 先删业务再删 thread）。
+  新增 `Conversation` / `ConversationMessage` 模型（`conversations.user_id` 唯一 + `conversation_id` 唯一）、
+  `db/repositories/conversation_repository.py`、`services/conversation_service.py`、`provider.conversation()`；
+  路由新增 `POST /api/chat/conversations`（服务端生成 32 位 hex，get-or-create）、`GET /api/chat/conversations/latest`、
+  `GET /api/chat/conversations/{id}/messages`；`/chat/stream` 与 `/chat` 共用 helper（缺参 400，格式非法/未知/已删/他人 404，
+  成功后 touch，流结束仅在 `complete`/`fallback` 写 user+assistant 两条消息；`ProcessUserInput_stream` 通过可选 `on_outcome`
+  回报 `complete/fallback/partial_error/cancelled`，不直接碰目录表）；`/chat/reset` 先删业务库消息+目录并提交，再删 checkpointer
+  thread（失败只 warning），缺参 400 / 未知或跨用户 404；`ChatRuntime` 按 `thread_id` 加进程级 `asyncio.Lock`。
+  前端：启动先查 `/api/auth/me`，未登录只显示欢迎语；已登录按 `sessionStorage` id 查 messages（404 丢弃回退 latest）或查 latest
+  自动恢复并渲染历史气泡（复用 `addMessage` + `updateLastBotMessage`，不新增渲染函数）；发送前无 id 先 POST 创建；
+  404 提示刷新并清本地 id；清空成功后清 id 回欢迎语；退出登录清 `sessionStorage`。
+  **验证**：`pytest -q` **587 passed, 19 deselected**（新增 `tests/test_conversation_history.py` 14 条，含单活跃/竞态重读、
+  鉴权与双入口统一校验、完整/兜底轮次落库、partial_error/cancelled 不写、落库失败只 warning、reset 顺序与失败边界、直调传输函数
+  回调状态与超时、thread 锁；更新 `tests/conftest.py`、`tests/test_conversation_id.py`、`tests/test_personal_activity.py`）；
+  `tools/eval_conversations.py --runs 1` **35 条 pass / flaky 0 / fail 0**；浏览器冒烟（临时数据副本，不写开发库）：
+  登录→发「你好」→新标签页自动恢复同 id + 历史气泡→清空后旧消息 404、`/latest` 空、页面回欢迎语。
+
 - [x] **2026/12/16_21:13:07 · user_preferences 接回对话（记忆闭环）**（2026-12-16）——
   设计先行：`docs/preference-memory.md`（规则：全部偏好只进追问、不静默改槽；`duration` 偏好与目录建议不同时两选追问；`host` 偏好先确认再约）。
   新增 `domain/booking/preference_hints.py`（纯规则/文案：host_type/game/time 提示、duration 两选问句、

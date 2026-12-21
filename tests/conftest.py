@@ -70,11 +70,14 @@ def app_client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
     from boardgame_booking.db.db_router import DatabaseRouter
-    from boardgame_booking.services import auth_service
+    from boardgame_booking.services import auth_service, provider
+    from boardgame_booking.services.conversation_service import ConversationService
 
     dsn = f"sqlite:///{(tmp_path / 'app-test.db').as_posix()}"
     router = DatabaseRouter(dsn)
     monkeypatch.setattr(auth_service, "shared_router", lambda *args, **kwargs: router)
+    conversation_service = ConversationService(router=router)
+    monkeypatch.setattr(provider, "conversation", lambda *args, **kwargs: conversation_service)
     from boardgame_booking import main as app_module
 
     with TestClient(app_module.app) as client:
@@ -88,7 +91,10 @@ def app_client(tmp_path, monkeypatch):
 # 主隔离已经是文件顶部的 DATA_DIR / DATABASE_URL（指到会话临时目录）；
 # 这里保留一道兜底：整轮测试前后，开发库这几张表的行数必须一致。
 DEV_DB = Path(__file__).resolve().parents[1] / "data" / "boardgame_booking.db"
-WATCHED_TABLES = ("users", "bookings", "user_behaviors", "turn_diagnostics", "user_preferences")
+WATCHED_TABLES = (
+    "users", "bookings", "user_behaviors", "turn_diagnostics", "user_preferences",
+    "conversations", "conversation_messages",
+)
 _DEV_SNAPSHOT: Dict[str, int] = {}
 
 
@@ -97,7 +103,7 @@ def _count_dev_tables() -> Dict[str, int]:
         return {}
     import sqlite3
 
-    counts: Dict[str, int] = {}
+    counts: Dict[str, int] = {table: 0 for table in WATCHED_TABLES}
     with sqlite3.connect(DEV_DB) as conn:
         existing = {
             row[0]

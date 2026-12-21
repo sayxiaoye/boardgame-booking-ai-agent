@@ -14,7 +14,7 @@ import asyncio
 import logging
 from collections import OrderedDict
 from dataclasses import dataclass, field
-from typing import Any, AsyncGenerator, Dict
+from typing import Any, AsyncGenerator, Callable, Dict, Optional
 
 from boardgame_booking.graph import (
     build_app,
@@ -50,6 +50,16 @@ class ChatRuntime:
     apps: "OrderedDict[str, Any]" = field(default_factory=OrderedDict)
     weather: Any = None
     _deps: Dict[str, Any] = field(default_factory=dict)   # 只是为了调试/统计方便保留引用
+    _thread_locks: Dict[str, asyncio.Lock] = field(default_factory=dict)
+
+    def thread_lock(self, thread_id: str) -> asyncio.Lock:
+        """同一 thread 的请求串行（单 worker 前提；不同 thread 不互相阻塞）。"""
+        key = str(thread_id)
+        lock = self._thread_locks.get(key)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._thread_locks[key] = lock
+        return lock
 
     async def start(self) -> None:
         """建立持久 checkpointer，并拉起进程级天气 MCP 客户端。"""
@@ -110,6 +120,7 @@ class ChatRuntime:
     def _clear(self) -> None:
         self._deps.clear()
         self.apps.clear()
+        self._thread_locks.clear()
 
     def reset(self) -> None:
         """清掉缓存的依赖（登出 / 测试用）。"""
@@ -189,53 +200,73 @@ async def ProcessUserInput_stream(
     user_id: str,
     runtime: ChatRuntime,
     conversation_id: str = "default",
+    on_outcome: Optional[Callable[[str], None]] = None,
 ) -> AsyncGenerator[str, None]:
     """按登录用户处理聊天。未登录的请求不得进入这里。
 
     **按节点流式**：`astream(..., stream_mode="values")` 每跑完一个节点给一份
     完整状态，这里只发"比上次多的部分"。于是落单成功会先出现在屏幕上，
     天气作为第二个节点、几秒后才追上来（前端见到 `[REPLY][天气助手]` 另起一只气泡）。
+
+    `on_outcome` 由路由层注入：生成器结束时回报 `complete` / `fallback` /
+    `partial_error` / `cancelled`，供路由层决定这一轮要不要写会话消息表。
+    本函数本身不读写 `conversations` / `conversation_messages`。
     """
     key = str(user_id)
     app = await runtime.get_app(key)
     seen = {"thoughts": 0, "replies": 0, "ask": ""}
     emitted = False
+    outcome = "cancelled"
 
-    # 本轮的耗时 / LLM 调用次数 / 失败分类（contextvar，不进 state）：
-    # end_turn 正常收尾时写；异常打断时由 _record_failed_turn 补。
-    with track_turn() as metrics, track_llm_errors():
-        config = {
-            "configurable": {"thread_id": conv_thread_id(key, conversation_id)},
-            "recursion_limit": RECURSION_LIMIT,
-            "callbacks": [LlmCallCounter(metrics)],
-        }
-        inputs = {
-            "user_input": user_input or "",
-            "user_key": key,
-            "conversation_id": conversation_id,
-            "user_id": key,
-        }
+    try:
+        # 本轮的耗时 / LLM 调用次数 / 失败分类（contextvar，不进 state）：
+        # end_turn 正常收尾时写；异常打断时由 _record_failed_turn 补。
+        with track_turn() as metrics, track_llm_errors():
+            config = {
+                "configurable": {"thread_id": conv_thread_id(key, conversation_id)},
+                "recursion_limit": RECURSION_LIMIT,
+                "callbacks": [LlmCallCounter(metrics)],
+            }
+            inputs = {
+                "user_input": user_input or "",
+                "user_key": key,
+                "conversation_id": conversation_id,
+                "user_id": key,
+            }
 
-        # 一轮最多等 TURN_TIMEOUT 秒。卡住时也要把话说出来 ——
-        # 之前 worker 卡死时，客户端只能看到"200 + 空 body"，页面就一直白着。
-        try:
-            async with asyncio.timeout(TURN_TIMEOUT):
-                async for snapshot in app.astream(inputs, config, stream_mode="values"):
-                    for piece in _new_segments(snapshot, seen):
-                        emitted = True
-                        # 每段单独一块：前端会按 [REPLY] / [THOUGHT] 切段渲染
-                        yield piece if piece.endswith("\n") else piece + "\n"
-        except (asyncio.TimeoutError, TimeoutError):
-            logger.warning("对话超时 user_id=%s input=%r", key, user_input)
-            yield f"{reply_tag(SPEAKER_ASSISTANT)}这轮处理时间太长了，请再试一次。"
-            return
-        except Exception:
-            # 不能让异常穿过生成器：响应头已经发出去了，客户端只会收到空内容
-            logger.exception("对话处理失败 user_id=%s input=%r", key, user_input)
-            _record_failed_turn(key, user_input)
-            if not emitted:
-                yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
-            return
+            # 一轮最多等 TURN_TIMEOUT 秒。卡住时也要把话说出来 ——
+            # 之前 worker 卡死时，客户端只能看到"200 + 空 body"，页面就一直白着。
+            try:
+                async with asyncio.timeout(TURN_TIMEOUT):
+                    async for snapshot in app.astream(inputs, config, stream_mode="values"):
+                        for piece in _new_segments(snapshot, seen):
+                            emitted = True
+                            # 每段单独一块：前端会按 [REPLY] / [THOUGHT] 切段渲染
+                            yield piece if piece.endswith("\n") else piece + "\n"
+            except (asyncio.TimeoutError, TimeoutError):
+                logger.warning("对话超时 user_id=%s input=%r", key, user_input)
+                yield f"{reply_tag(SPEAKER_ASSISTANT)}这轮处理时间太长了，请再试一次。"
+                outcome = "fallback"
+                return
+            except Exception:
+                # 不能让异常穿过生成器：响应头已经发出去了，客户端只会收到空内容
+                logger.exception("对话处理失败 user_id=%s input=%r", key, user_input)
+                _record_failed_turn(key, user_input)
+                if not emitted:
+                    yield f"{reply_tag(SPEAKER_ASSISTANT)}处理时出了点问题，请再试一次。"
+                    outcome = "fallback"
+                else:
+                    outcome = "partial_error"
+                return
 
-    if not emitted:
-        yield f"{reply_tag(SPEAKER_ASSISTANT)}没有生成回复，请再试一次。"
+        if not emitted:
+            yield f"{reply_tag(SPEAKER_ASSISTANT)}没有生成回复，请再试一次。"
+            outcome = "fallback"
+        else:
+            outcome = "complete"
+    finally:
+        if on_outcome is not None:
+            try:
+                on_outcome(outcome)
+            except Exception:
+                logger.warning("回报本轮结束状态失败", exc_info=True)
