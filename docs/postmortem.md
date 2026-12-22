@@ -7,6 +7,8 @@
 >
 > **第 8 节**是后续"结构整理"阶段（2026-12-03）的复盘：那一轮不加功能，
 > 只把判断、文案、配置分层，并把前 7 节的"下次注意"变成测试。
+> **第 9 节**是 2026-12-15 ~ 2026-12-21 的阶段总结：打包/路径、测试隔离、可观测与评估、
+> 偏好记忆、会话历史恢复、气泡与天气收口，以及上线部署设计稿。
 
 ---
 
@@ -457,12 +459,106 @@ LLM 拿不准 / 调用失败    → 安全分支：不猜、不重复，改问�
 
 ---
 
+---
+
+## 9. 阶段 3（2026-12-15 ~ 2026-12-21）：可安装、可观测、可恢复、可部署前夜
+
+> 范围：`docs/done.md` 中 2026-12-15 ~ 2026-12-21 的 14 条实现，加上 `docs/deployment.md` 部署设计稿与
+> `docs/todo.md` 里 1 条待实现的部署待办。前 8 节记录的是功能正确性；这一阶段主要是把工程边界补起来。
+
+### 9.1 这一阶段做了哪几件事
+
+| 方向 | 起点问题 | 做了什么 | 阶段末状态 |
+|---|---|---|---|
+| 可安装 / 路径唯一来源 | 依赖在 `requirements.txt`，路径和数据库依赖 cwd，换目录启动会找不到模板或另开一个库 | `pyproject.toml` 成为依赖与 pytest 配置唯一来源 → `config/paths.py` 收口 `DATA_DIR` / `DATABASE_URL` / 模板静态目录 / checkpoint 路径 → src 布局收成单包 `boardgame_booking` | `pip install -e ".[dev]"` 可装；任意 cwd 可启动；wheel 带模板/静态资源；无 `requirements.txt`、无 `pytest.ini` |
+| 测试与开发库隔离 | `test_personal_activity.py` 曾直接写开发库；测试/评估结果不可信 | `tests/conftest.py` 在任何 app import 前把 `DATA_DIR` / `DATABASE_URL` 指向会话临时目录，播种也落在临时库；开发库行数守卫保留；评估失败写 `data/eval_failures.jsonl`，报告写 `data/eval_reports/` | 全量测试不再改动 `data/boardgame_booking.db`；`tools/eval_coverage.py` 可看语料/断言覆盖 |
+| 可观测与评估 | 偶发失败靠终端输出滚走就没了；耗时、LLM 调用数、错误类型看不见 | 评估报告 JSON 留档 + 覆盖统计；`graph/turn_metrics.py` 记 `elapsed_ms` / `llm_calls` 进诊断；LangSmith 手动 span（测试硬关、生产默认关）；LLM 显式 timeout/retries 与 `timeout / rate_limit / auth / other` 失败分类；预约成功时间改走 `time_config.format_display` | 诊断表能看耗时/调用数/错误分类；本地 trace 可选；真实模型评估基线 35 条 pass |
+| 记忆闭环 | 偏好只落库，不回流到追问 | `user_preferences` 经 provider 读快照 → `preference_hints.py` 只生成可见建议或二次确认，不静默改槽；duration 冲突保留缺槽追问，host 偏好先问再约 | `tests/test_preference_memory.py` + `test_preference_hints.py` 钉住同意/拒绝/换条件行为；573 passed 里程碑 |
+| 会话历史恢复 | 刷新/换窗口丢历史气泡；旧 conversation_id 可被隐式复活；清空只清前端 | 设计先行 `docs/conversation-history.md` → `conversations` / `conversation_messages` 两表、`conversation_repository` + service + provider；服务端生成 32 位 hex 会话 id；`POST /api/chat/conversations` get-or-create；`/chat/stream` 与 `/chat` 共用路由层校验/落库 helper（缺参 400、未知/他人/已删 404、不隐式 upsert）；`/chat/reset` 先删业务目录再删 checkpoint；`ChatRuntime.thread_lock` 同 thread 串行；前端按 `/api/auth/me` 决定是否恢复，清空/404 清本地 id | 每用户单活跃会话；新窗口/设备自动恢复历史气泡与 pending；`tests/test_conversation_history.py` 19 条；验证加固后 592 passed；浏览器冒烟通过 |
+| 体验收口 | `.bot-reply` 没有内层背景导致“没有气泡”；`请问/需要` 宽泛子串把普通回复误染成 info；天气只给事实不说提醒 | `.bot-reply` 补统一内层气泡样式；去掉 `请问/需要` 子串分类，普通回复统一走基础气泡，保留 success/error/无资料/天气特殊气泡；天气低温阈值 -10°C → 0°C，未命中任何阈值时给「天气不错，适合出门~」兜底 | 四类消息浏览器冒烟通过；`tests/test_weather_server.py` 边界覆盖；592 passed |
+| 部署前夜 | 系统只在本地跑过，上线方式未定 | 对比本机隧道、VPS systemd、VPS + Docker Compose、托管容器、K8s、Serverless；拍板 **单机低配 VPS + Docker Compose 单 worker + Caddy HTTPS + 持久化数据卷**；写 `docs/deployment.md`（现状事实、拓扑、文件清单、公网安全检查表、验收、待标定项）并在 `docs/todo.md` 登记 `2026/12/21_17:54:07` | **设计稿状态，未写部署文件**；1 条未完成待办 |
+
+### 9.2 这一阶段的新教训
+
+**① 路径和配置先收成“一个真相源”，部署方式才有得选。**
+以前模板、数据库、checkpoint 各自拼 cwd 相对路径；`pyproject.toml`、`config/paths.py`、单包 src 布局把
+“仓库内资源 / 运行期数据 / 外部覆盖”分开之后，Docker 卷挂 `/app/data`、`REPO_ROOT` 找 `pyproject.toml`
+这些部署规则才有确定落点。**部署问题常常不是服务器问题，而是路径归属没定义清楚。**
+
+**② 测试隔离不是测试洁癖，是数据可信度的前提。**
+测试写开发库时，用例和数据互相污染，失败也不可复现；把 `DATA_DIR` 在 conftest 顶部指到临时目录、把评估
+失败落盘之后，才能信任“全量 592 passed”这个数字。**先保证测试不碰真实数据，再谈测试覆盖。**
+
+**③ 失败要响、观测要先行、评估要留档。**
+这一阶段先后补了评估报告/覆盖统计、耗时与 LLM 调用数、错误分类、LangSmith 可选 trace。它们解决的是同一类
+老问题：**没有观测时，“偶发”“看起来还行”会一直被当成噪声**。生产默认关闭 LangSmith 也提醒：观测能力本身
+带隐私和成本，默认值要按环境分开。
+
+**④ 状态要分家：界面消息、执行状态、会话目录各有归属。**
+- `conversation_messages` 只回答“界面曾经显示过什么”；
+- `pending` / `draft` / `booking` 仍由 checkpointer 负责，不复制到业务表；
+- 目录校验与消息落库在路由层，`ProcessUserInput_stream` 只负责图流式。
+
+清空跨两个 SQLite 库无法单事务，所以固定顺序“先业务库提交、再删 checkpoint”，reset 与流式共用 thread 锁。
+**状态不复制，就不需要双写一致性；边界写清楚，才能定义失败后的可见结果。**
+
+**⑤ 用宽泛子串做分类，迟早误伤；阈值的“静默空结果”会被当成故障。**
+气泡问题里 `请问/需要` 让普通回复被误染成 info 面板；天气提醒里 `advice_for` 在体感 -4°C 时返回空串，
+用户看到的是“事实有了、提醒没了”，第一反应是功能坏了。现在：普通回复走统一基础气泡，特殊语义才用
+success/error/无资料；天气阈值显式调整并给兜底，同时仍标注**初定值、非上线设定**。
+**要么在阈值命中时给明确反馈，要么显式兜底；不要让“没有命中”表现成“没有执行”。**
+
+**⑥ 设计稿不是实现，评审缺口要赶在开工前补齐。**
+会话历史设计稿在评审时被抓出 6 个缺口（跨库清空顺序、校验放哪一层、未登录首页、隐式 upsert 与禁止创建冲突、
+“graph 不直连服务”措辞过宽、流式结束与 checkpoint 不一致），补齐后才实现；实现后又补了 5 条验收加固
+（真图 pending 续接、同会话并发的串行测试、reset 与流式共用锁、前端 404 偏差记录、卫生项）。
+部署设计稿同样先停在纸面，把公网安全项、单 worker 约束、备份恢复和待标定项列出来，**没有确认就不写部署文件**。
+
+**⑦ 上线方式是架构约束的自然结果，不是最后随便挑一个。**
+单进程共享 router/SQLite、checkpointer 文件、stdio MCP 子进程、进程内 FAISS 与 thread 锁，决定了当前只能
+单实例单 worker；因此排除了多副本自动扩缩容、Serverless、K8s，也把“换 Postgres / 外部 checkpointer”划为
+下一阶段非目标。Caddy 的 SSE `flush_interval -1`、挂卷 `/app/data`、镜像保留 `mcp_servers/` 都是从现有
+代码事实推出来的，不是套模板。
+
+### 9.3 数字
+
+| 指标 | 阶段起点（12-15 pyproject） | 阶段末（12-21） |
+|---|---|---|
+| pytest | 512 passed, 19 deselected | **592 passed, 19 deselected**（+80 条守卫/功能/回归） |
+| 对话评估 | 34 条基线（12-16 首份报告） | **35 条 pass**（12-21 会话历史验收时） |
+| 包与配置 | 顶层 9 包 + `requirements.txt` + `pytest.ini` + cwd 相对路径 | `src/boardgame_booking/` 单包 + `pyproject.toml` + `config/paths.py` 唯一路径来源 |
+| 测试数据 | 会写开发库 | 会话临时库隔离 + 开发库行数守卫 |
+| 诊断 | 基础 stop_reason / 分数 | 加 `elapsed_ms`、`llm_calls`、`llm_error` 分类；评估报告与失败落盘 |
+| 会话 | 仅前端 `sessionStorage`，无历史恢复 | `conversations` / `conversation_messages` + checkpointer 双存储；19 条测试 + 浏览器冒烟 |
+| 文档守卫 | 无 | `tests/test_doc_conventions.py` 3 条 |
+| 部署 | 无部署文件、无部署方案 | `docs/deployment.md` 设计稿 + `todo.md` 1 条部署待办 |
+
+### 9.4 遗留与风险（下一阶段入口）
+
+- **部署主线已定、尚未实现**：待办 `2026/12/21_17:54:07`；`docs/deployment.md` 里的待标定项
+  （管理员白名单/注册策略/限流阈值/备份频率/域名与 VPS 规格）确认后才能写 Dockerfile、compose、Caddyfile 与安全改造。
+- **公网安全面仍是缺口**：cookie `https_only=False`、CORS `*`、`/docs` 与知识库/主持人管理面未登录保护、
+  注册无限流 —— 已在部署设计稿逐条列为上线前必做项。
+- **验证边界**：气泡样式只做了浏览器冒烟，没有前端自动化测试；12-21 的天气阈值/兜底改动只跑了单测与全量
+  pytest，未重跑真实模型 35 条对话评估（未触及对话主链）。`conversation_repository.py` 里
+  `datetime.utcnow()` 仍有 DeprecationWarning，未处理，不阻塞当前功能。
+
+### 9.5 下一阶段固定顺序（部署）
+
+1. 先确认 `docs/deployment.md` §6 待标定项，不在未确认前写部署文件；
+2. 补公网最小安全改造并先写单测（cookie Secure / CORS / docs 开关 / 管理面 / 注册 / 限流）；
+3. 再写 Dockerfile / compose / Caddyfile，本地构建镜像 + 临时数据卷做无外部依赖冒烟；
+4. 准备真实 VPS、域名和模型 Key，按 §5 做 HTTPS、SSE、天气 MCP、数据卷持久化与备份恢复演练；
+5. 落地后把结果写回 `docs/deployment.md` §8，更新 `docs/todo.md` / `docs/done.md` / README。
+
+---
+
 ## 附录：问题清单（41 处）
 
 > A 解析 15 / B 状态 6 / C 渲染 5 / D 装配 9 / E 数据 3 / F 运行时 3
 >
 > 这份清单只覆盖第 1–7 节那个阶段（功能 bug）。第 8 节的内容另在 8.2–8.4 的表里，
-> 不并入 —— 那一轮混了两类东西：功能 bug 和"改代码时自己制造的事故"，口径不同。
+> 第 9 节是后续阶段总结，二者都不并入 —— 各阶段口径不同。
 
 ### A. 解析 / 规则（14）
 

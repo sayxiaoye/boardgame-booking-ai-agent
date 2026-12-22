@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>桌游门店智能预约与咨询 Agent · 业务走向（含关键机制细节）</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #f8fafc;
+      color: #111827;
+      font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif;
+      padding: 24px 28px 40px;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; }
+    h1 { font-size: 22px; font-weight: 700; letter-spacing: 0.2px; }
+    .sub { color: #6b7280; font-size: 13px; margin-top: 6px; }
+    .canvas {
+      margin-top: 16px;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 10px;
+      padding: 12px 8px 4px;
+      overflow-x: auto;
+    }
+    svg { display: block; width: 100%; min-width: 1040px; height: auto; }
+    svg text { font-family: 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', sans-serif; }
+    .t-title { fill: #111827; font-size: 18px; font-weight: 700; }
+    .t-sec { fill: #111827; font-size: 13px; font-weight: 700; }
+    .t-step { fill: #1f2937; font-size: 11px; font-weight: 600; }
+    .t-sub { fill: #4b5563; font-size: 8px; }
+    .t-note { fill: #6b7280; font-size: 8px; }
+    .t-edge { fill: #374151; font-size: 9px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>桌游门店智能预约与咨询 Agent · 业务走向</h1>
+    <p class="sub">上半部分是一张总览：一句话进来先归类，再按意图分流到预约 / 咨询；下方三块展开：pending 归位、草稿守卫、commit 提交子图。</p>
+
+    <div class="canvas">
+      <svg viewBox="0 0 1240 2220" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arw" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+            <polygon points="0 0, 9 3.5, 0 7" fill="#374151" />
+          </marker>
+          <style>
+            .step  { fill: #e9d5ff; stroke: #a855f7; stroke-width: 1.4; }
+            .io    { fill: #fde68a; stroke: #ca8a04; stroke-width: 1.4; }
+            .dec   { fill: #fef3c7; stroke: #d97706; stroke-width: 1.4; }
+            .db    { fill: #fde68a; stroke: #ca8a04; stroke-width: 1.4; }
+            .line  { stroke: #374151; stroke-width: 1.3; fill: none; }
+            .loop  { stroke: #374151; stroke-width: 1.2; fill: none; stroke-dasharray: 5,3; }
+            .div   { stroke: #9ca3af; stroke-width: 1; stroke-dasharray: 6,5; }
+            .panel { fill: #f9fafb; stroke: #d1d5db; stroke-width: 1.2; }
+          </style>
+        </defs>
+
+        <!-- =====================================================
+             一、业务走向总览
+             ===================================================== -->
+        <text x="185" y="34" class="t-title" text-anchor="middle">预约</text>
+        <text x="582" y="34" class="t-title" text-anchor="middle">归类</text>
+        <text x="900" y="34" class="t-title" text-anchor="middle">咨询</text>
+        <text x="1120" y="34" class="t-title" text-anchor="middle">用户行为</text>
+
+        <line x1="362" y1="12" x2="362" y2="1040" class="div"/>
+        <line x1="792" y1="12" x2="792" y2="1040" class="div"/>
+        <line x1="1004" y1="12" x2="1004" y2="1040" class="div"/>
+
+        <!-- 归类（中间入口） -->
+        <polygon class="io" points="522,66 690,66 678,108 510,108"/>
+        <text x="600" y="92" class="t-step" text-anchor="middle">已登录用户输入</text>
+        <line x1="600" y1="108" x2="600" y2="130" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="515" y="132" width="170" height="50" rx="9"/>
+        <text x="600" y="153" class="t-step" text-anchor="middle" style="font-size:12px">意图归类</text>
+        <text x="600" y="169" class="t-sub" text-anchor="middle">先接待答问题，再判意图（细节 ①）</text>
+        <line x1="600" y1="182" x2="600" y2="210" class="line" marker-end="url(#arw)"/>
+
+        <!-- 待分类？ -->
+        <polygon class="dec" points="600,214 678,244 600,274 522,244"/>
+        <text x="600" y="248" class="t-step" text-anchor="middle">待分类？</text>
+        <line x1="678" y1="244" x2="690" y2="244" class="line" marker-end="url(#arw)"/>
+        <text x="684" y="237" class="t-note" text-anchor="middle">否</text>
+        <rect class="step" x="692" y="214" width="94" height="58" rx="9"/>
+        <text x="739" y="238" class="t-step" text-anchor="middle" style="font-size:9.5px">继续当前流程</text>
+        <text x="739" y="253" class="t-sub" text-anchor="middle">预约补槽 / 咨询续接</text>
+        <text x="739" y="265" class="t-sub" text-anchor="middle">不重新分类</text>
+
+        <!-- 是：事实查询？ -->
+        <line x1="600" y1="274" x2="600" y2="298" class="line" marker-end="url(#arw)"/>
+        <text x="610" y="290" class="t-edge">是</text>
+        <polygon class="dec" points="600,300 680,332 600,364 520,332"/>
+        <text x="600" y="337" class="t-step" text-anchor="middle">事实查询？</text>
+
+        <!-- 是：直接查库回复 -->
+        <line x1="520" y1="332" x2="496" y2="332" class="line" marker-end="url(#arw)"/>
+        <text x="508" y="324" class="t-note" text-anchor="middle">是</text>
+        <polygon class="io" points="384,304 498,304 486,362 372,362"/>
+        <text x="434" y="326" class="t-step" text-anchor="middle">直接查库回复</text>
+        <text x="434" y="341" class="t-sub" text-anchor="middle">档期 · 主持人 · 游戏</text>
+        <text x="434" y="354" class="t-sub" text-anchor="middle">我的预约进度</text>
+        <text x="434" y="378" class="t-note" text-anchor="middle">回答后回到待分类</text>
+
+        <!-- 否：分类 -->
+        <line x1="600" y1="364" x2="600" y2="388" class="line" marker-end="url(#arw)"/>
+        <text x="610" y="380" class="t-edge">否</text>
+        <polygon class="dec" points="600,390 688,422 600,454 512,422"/>
+        <text x="600" y="427" class="t-step" text-anchor="middle">分类（LLM）</text>
+
+        <!-- 其他 -->
+        <line x1="600" y1="454" x2="600" y2="480" class="line" marker-end="url(#arw)"/>
+        <text x="610" y="472" class="t-edge">其他</text>
+        <polygon class="io" points="522,484 690,484 678,526 510,526"/>
+        <text x="600" y="505" class="t-step" text-anchor="middle">其他：暂不支持</text>
+        <text x="600" y="519" class="t-sub" text-anchor="middle">告知可预约 / 咨询的范围</text>
+        <text x="600" y="544" class="t-note" text-anchor="middle">回答后回到待分类</text>
+
+        <!-- 预约 → 左列 -->
+        <line x1="512" y1="422" x2="324" y2="422" class="line" marker-end="url(#arw)"/>
+        <text x="420" y="413" class="t-edge" text-anchor="middle">预约</text>
+
+        <!-- 咨询 → 右列 -->
+        <line x1="688" y1="422" x2="800" y2="422" class="line" marker-end="url(#arw)"/>
+        <text x="742" y="413" class="t-edge" text-anchor="middle">咨询</text>
+
+        <!-- ===== 预约（左列） ===== -->
+        <rect class="step" x="170" y="396" width="150" height="52" rx="9"/>
+        <text x="245" y="418" class="t-step" text-anchor="middle">解析预约槽位（LLM）</text>
+        <text x="245" y="433" class="t-sub" text-anchor="middle">游戏 / 主持类型 / 人数 / 时间</text>
+        <line x1="245" y1="448" x2="245" y2="472" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="dec" points="245,476 317,506 245,536 173,506"/>
+        <text x="245" y="510" class="t-step" text-anchor="middle">信息齐全？</text>
+        <line x1="173" y1="506" x2="154" y2="506" class="line" marker-end="url(#arw)"/>
+        <text x="163" y="498" class="t-note" text-anchor="middle">否</text>
+        <polygon class="io" points="32,480 150,480 138,534 20,534"/>
+        <text x="85" y="503" class="t-step" text-anchor="middle">追问缺失项</text>
+        <text x="85" y="518" class="t-sub" text-anchor="middle">保留已收集的槽位</text>
+        <path class="loop" d="M 32 480 L 32 386 L 220 386 L 220 392" marker-end="url(#arw)"/>
+        <text x="126" y="380" class="t-note" text-anchor="middle">继续补充</text>
+
+        <line x1="245" y1="536" x2="245" y2="560" class="line" marker-end="url(#arw)"/>
+        <text x="255" y="552" class="t-edge">是</text>
+        <polygon class="dec" points="245,564 317,594 245,624 173,594"/>
+        <text x="245" y="598" class="t-step" text-anchor="middle">需要主持人？</text>
+
+        <line x1="173" y1="594" x2="154" y2="594" class="line" marker-end="url(#arw)"/>
+        <text x="163" y="586" class="t-note" text-anchor="middle">否</text>
+        <polygon class="io" points="32,568 150,568 138,622 20,622"/>
+        <text x="85" y="591" class="t-step" text-anchor="middle">保存自助预约</text>
+        <text x="85" y="606" class="t-sub" text-anchor="middle">不占主持人档期</text>
+        <path class="line" d="M 20 595 L 12 595 L 12 838 L 168 838" marker-end="url(#arw)"/>
+
+        <line x1="245" y1="624" x2="245" y2="648" class="line" marker-end="url(#arw)"/>
+        <text x="255" y="640" class="t-edge">是</text>
+        <rect class="step" x="170" y="652" width="150" height="50" rx="9"/>
+        <text x="245" y="673" class="t-step" text-anchor="middle">匹配主持人档期</text>
+        <text x="245" y="688" class="t-sub" text-anchor="middle">营业时段 12:00–22:00</text>
+        <line x1="245" y1="702" x2="245" y2="724" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="dec" points="245,728 319,758 245,788 171,758"/>
+        <text x="245" y="762" class="t-step" text-anchor="middle">该时段有空？</text>
+        <line x1="171" y1="758" x2="154" y2="758" class="line" marker-end="url(#arw)"/>
+        <text x="162" y="750" class="t-note" text-anchor="middle">否</text>
+        <polygon class="io" points="32,730 150,730 138,784 20,784"/>
+        <text x="85" y="753" class="t-step" text-anchor="middle">推荐相似主持人</text>
+        <text x="85" y="768" class="t-sub" text-anchor="middle">等待确认，留在预约</text>
+
+        <line x1="245" y1="788" x2="245" y2="810" class="line" marker-end="url(#arw)"/>
+        <text x="255" y="802" class="t-edge">是</text>
+        <rect class="step" x="170" y="814" width="150" height="48" rx="9"/>
+        <text x="245" y="835" class="t-step" text-anchor="middle">写入预约</text>
+        <text x="245" y="850" class="t-sub" text-anchor="middle">唯一写库点 · 见细节 ②</text>
+        <line x1="245" y1="862" x2="245" y2="884" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="170" y="888" width="150" height="48" rx="9"/>
+        <text x="245" y="909" class="t-step" text-anchor="middle">查询天气（MCP）</text>
+        <text x="245" y="924" class="t-sub" text-anchor="middle">按预约时刻取预报</text>
+        <line x1="245" y1="936" x2="245" y2="958" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="io" points="182,962 320,962 308,1006 170,1006"/>
+        <text x="245" y="981" class="t-step" text-anchor="middle">预约结果</text>
+        <text x="245" y="996" class="t-sub" text-anchor="middle">预约成功 + 天气说明</text>
+        <text x="245" y="1024" class="t-note" text-anchor="middle">完成后回到待分类</text>
+
+        <!-- ===== 咨询（右列） ===== -->
+        <rect class="step" x="805" y="396" width="190" height="52" rx="9"/>
+        <text x="900" y="418" class="t-step" text-anchor="middle" style="font-size:12px">知识咨询</text>
+        <text x="900" y="434" class="t-sub" text-anchor="middle">规则 / 收费 / 地址等知识</text>
+        <line x1="900" y1="448" x2="900" y2="470" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="805" y="474" width="190" height="46" rx="9"/>
+        <text x="900" y="501" class="t-step" text-anchor="middle">检索知识库（RAG · FAISS）</text>
+        <line x1="900" y1="520" x2="900" y2="540" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="805" y="544" width="190" height="46" rx="9"/>
+        <text x="900" y="571" class="t-step" text-anchor="middle">大模型生成回答（流式）</text>
+        <line x1="900" y1="590" x2="900" y2="610" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="io" points="817,614 995,614 983,654 805,654"/>
+        <text x="900" y="638" class="t-step" text-anchor="middle">咨询结果（气泡输出）</text>
+        <line x1="900" y1="654" x2="900" y2="676" class="line" marker-end="url(#arw)"/>
+
+        <path class="db" d="M 850 688 L 850 734 A 50 8 0 0 0 950 734 L 950 688"/>
+        <ellipse class="db" cx="900" cy="688" rx="50" ry="8"/>
+        <text x="900" y="712" class="t-step" text-anchor="middle" style="font-size:9.5px">数据库</text>
+        <text x="900" y="725" class="t-sub" text-anchor="middle">记咨询行为（当前用户）</text>
+        <text x="900" y="764" class="t-note" text-anchor="middle">结束后回到待分类</text>
+
+        <!-- ===== 用户行为（最右列） ===== -->
+        <polygon class="io" points="1042,66 1222,66 1210,108 1030,108"/>
+        <text x="1120" y="92" class="t-step" text-anchor="middle">定时触发 / 进入页面</text>
+        <line x1="1120" y1="108" x2="1120" y2="130" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="1020" y="134" width="200" height="50" rx="9"/>
+        <text x="1120" y="155" class="t-step" text-anchor="middle">分析当前用户</text>
+        <text x="1120" y="171" class="t-sub" text-anchor="middle">只看当前登录用户</text>
+        <line x1="1120" y1="184" x2="1120" y2="206" class="line" marker-end="url(#arw)"/>
+
+        <path class="db" d="M 1060 220 L 1060 256 A 60 8 0 0 0 1180 256 L 1180 220"/>
+        <ellipse class="db" cx="1120" cy="220" rx="60" ry="8"/>
+        <text x="1120" y="240" class="t-step" text-anchor="middle" style="font-size:9.5px">读取用户行为</text>
+        <text x="1120" y="253" class="t-sub" text-anchor="middle">预约 / 咨询记录</text>
+        <line x1="1120" y1="266" x2="1120" y2="280" class="line"/>
+        <line x1="1045" y1="282" x2="1189" y2="282" class="line"/>
+        <line x1="1045" y1="282" x2="1045" y2="290" class="line" marker-end="url(#arw)"/>
+        <line x1="1117" y1="282" x2="1117" y2="290" class="line" marker-end="url(#arw)"/>
+        <line x1="1189" y1="282" x2="1189" y2="290" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="1012" y="292" width="66" height="52" rx="8"/>
+        <text x="1045" y="314" class="t-step" text-anchor="middle" style="font-size:9px">常玩游戏</text>
+        <text x="1045" y="329" class="t-sub" text-anchor="middle">偏好</text>
+
+        <rect class="step" x="1084" y="292" width="66" height="52" rx="8"/>
+        <text x="1117" y="314" class="t-step" text-anchor="middle" style="font-size:9px">常约主持人</text>
+        <text x="1117" y="329" class="t-sub" text-anchor="middle">偏好</text>
+
+        <rect class="step" x="1156" y="292" width="66" height="52" rx="8"/>
+        <text x="1189" y="314" class="t-step" text-anchor="middle" style="font-size:9px">空闲档期</text>
+        <text x="1189" y="329" class="t-sub" text-anchor="middle" style="font-size:7px">12:00–22:00</text>
+
+        <line x1="1045" y1="344" x2="1045" y2="358" class="line"/>
+        <line x1="1117" y1="344" x2="1117" y2="358" class="line"/>
+        <line x1="1189" y1="344" x2="1189" y2="358" class="line"/>
+        <line x1="1045" y1="358" x2="1189" y2="358" class="line"/>
+        <line x1="1120" y1="358" x2="1120" y2="374" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="1020" y="376" width="200" height="46" rx="9"/>
+        <text x="1120" y="404" class="t-step" text-anchor="middle">合并偏好与空闲时间</text>
+        <line x1="1120" y1="422" x2="1120" y2="444" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="1020" y="448" width="200" height="54" rx="9"/>
+        <text x="1120" y="470" class="t-step" text-anchor="middle">生成回访问候（LLM）</text>
+        <text x="1120" y="486" class="t-sub" text-anchor="middle">使用注册称呼</text>
+        <line x1="1120" y1="502" x2="1120" y2="524" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="io" points="1042,528 1222,528 1210,570 1030,570"/>
+        <text x="1120" y="554" class="t-step" text-anchor="middle">发给用户</text>
+        <text x="1120" y="594" class="t-note" text-anchor="middle">后台分析，不在主对话热路径</text>
+
+        <!-- =====================================================
+             二、关键机制展开
+             ===================================================== -->
+        <text x="36" y="1082" class="t-sec">关键机制展开</text>
+        <line x1="170" y1="1078" x2="1230" y2="1078" class="div"/>
+
+        <!-- ============ 细节 ①-A：pending 归位 ============ -->
+        <rect x="20" y="1100" width="700" height="490" rx="12" class="panel"/>
+        <text x="36" y="1126" class="t-sec" style="font-size:12px">细节 ①-A　pending 归位（turn_entry：先接答案，再分类）</text>
+
+        <polygon class="io" points="60,1146 250,1146 240,1180 50,1180"/>
+        <text x="150" y="1167" class="t-step" text-anchor="middle" style="font-size:10px">本轮用户输入</text>
+        <line x1="150" y1="1180" x2="150" y2="1198" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="50" y="1200" width="200" height="52" rx="9"/>
+        <text x="150" y="1220" class="t-step" text-anchor="middle" style="font-size:10px">① 清理过期 pending</text>
+        <text x="150" y="1234" class="t-sub" text-anchor="middle" style="font-size:7.5px">轮次：yes_no 2 轮 / 其余 6 轮</text>
+        <text x="150" y="1246" class="t-sub" text-anchor="middle" style="font-size:7.5px">时间：24 小时上限（保险丝）</text>
+        <line x1="150" y1="1252" x2="150" y2="1270" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="dec" points="150,1272 224,1298 150,1324 76,1298"/>
+        <text x="150" y="1303" class="t-step" text-anchor="middle" style="font-size:10px">有 pending？</text>
+        <line x1="224" y1="1298" x2="288" y2="1298" class="line" marker-end="url(#arw)"/>
+        <text x="256" y="1290" class="t-note" text-anchor="middle">否</text>
+        <rect class="step" x="290" y="1272" width="400" height="52" rx="9"/>
+        <text x="490" y="1294" class="t-step" text-anchor="middle" style="font-size:10px">直接走分类（不再归位）</text>
+        <text x="490" y="1311" class="t-sub" text-anchor="middle" style="font-size:7.5px">split → understand（LLM 理解意图）→ dispatch</text>
+
+        <line x1="150" y1="1324" x2="150" y2="1342" class="line" marker-end="url(#arw)"/>
+        <text x="160" y="1336" class="t-edge">是</text>
+        <rect class="step" x="50" y="1344" width="200" height="48" rx="9"/>
+        <text x="150" y="1364" class="t-step" text-anchor="middle" style="font-size:10px">② 词表解析这一句</text>
+        <text x="150" y="1380" class="t-sub" text-anchor="middle" style="font-size:7.5px">按 expected 判是否在回答</text>
+        <line x1="150" y1="1392" x2="150" y2="1410" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="dec" points="150,1412 224,1438 150,1464 76,1438"/>
+        <text x="150" y="1443" class="t-step" text-anchor="middle" style="font-size:10px">解析成功？</text>
+        <line x1="224" y1="1438" x2="288" y2="1438" class="line" marker-end="url(#arw)"/>
+        <text x="256" y="1430" class="t-note" text-anchor="middle">否</text>
+        <rect class="step" x="290" y="1410" width="400" height="58" rx="9"/>
+        <text x="490" y="1430" class="t-step" text-anchor="middle" style="font-size:10px">保留 pending，不硬塞</text>
+        <text x="490" y="1446" class="t-sub" text-anchor="middle" style="font-size:7.5px">像新话题 → 正常分类；resume_or_new 交 NLU</text>
+        <text x="490" y="1459" class="t-sub" text-anchor="middle" style="font-size:7.5px">判是否在回答（answer_to_pending）</text>
+
+        <line x1="150" y1="1464" x2="150" y2="1481" class="line" marker-end="url(#arw)"/>
+        <text x="160" y="1476" class="t-edge">是</text>
+        <rect class="step" x="50" y="1484" width="640" height="84" rx="9"/>
+        <text x="64" y="1503" class="t-step" style="font-size:10px">③ 归位成功 → 直接回到原业务 dispatch（不再过分类）</text>
+        <text x="64" y="1520" class="t-sub" style="font-size:8px">• 预约槽位：回填 draft（时间先归一）</text>
+        <text x="64" y="1534" class="t-sub" style="font-size:8px">• 摘要确认：是 → 同意；取消 → 放弃填写</text>
+        <text x="64" y="1548" class="t-sub" style="font-size:8px">• 取消：有草稿 → 放弃；无草稿 → NLU 判对象</text>
+        <text x="378" y="1520" class="t-sub" style="font-size:8px">• 咨询补充：只用于这一问，不落草稿</text>
+        <text x="378" y="1534" class="t-sub" style="font-size:8px">• 澄清 / 整句预约：带原问题交 NLU 重判</text>
+        <text x="378" y="1548" class="t-sub" style="font-size:8px">• 接上次 / 重开：续用草稿 / 清空重来</text>
+        <text x="36" y="1582" class="t-note" style="font-size:8.5px">要点：先接答案，再分类；接上了就不再让 LLM 猜意图。</text>
+
+        <!-- ============ 细节 ①-B：草稿守卫 ============ -->
+        <rect x="740" y="1100" width="490" height="490" rx="12" class="panel"/>
+        <text x="756" y="1126" class="t-sec" style="font-size:12px">细节 ①-B　草稿守卫（draft_guard）</text>
+
+        <polygon class="io" points="770,1146 950,1146 940,1180 760,1180"/>
+        <text x="850" y="1167" class="t-step" text-anchor="middle" style="font-size:10px">进入业务前 · 有草稿</text>
+        <line x1="850" y1="1180" x2="850" y2="1198" class="line" marker-end="url(#arw)"/>
+
+        <polygon class="dec" points="850,1200 936,1226 850,1252 764,1226"/>
+        <text x="850" y="1231" class="t-step" text-anchor="middle" style="font-size:10px">时间槽已过？</text>
+        <line x1="936" y1="1226" x2="964" y2="1226" class="line" marker-end="url(#arw)"/>
+        <text x="950" y="1218" class="t-note" text-anchor="middle">是</text>
+        <rect class="step" x="968" y="1200" width="254" height="54" rx="9"/>
+        <text x="1095" y="1222" class="t-step" text-anchor="middle" style="font-size:9.5px">清掉时间槽 + 说明一句</text>
+        <text x="1095" y="1238" class="t-sub" text-anchor="middle" style="font-size:7.5px">本轮继续处理</text>
+
+        <line x1="850" y1="1252" x2="850" y2="1270" class="line" marker-end="url(#arw)"/>
+        <text x="860" y="1264" class="t-edge">否</text>
+        <polygon class="dec" points="850,1270 938,1298 850,1326 762,1298"/>
+        <text x="850" y="1303" class="t-step" text-anchor="middle" style="font-size:9.5px">距上次沟通多久？</text>
+
+        <line x1="938" y1="1298" x2="950" y2="1298" class="line"/>
+        <line x1="950" y1="1284" x2="950" y2="1392" class="line"/>
+        <line x1="950" y1="1284" x2="966" y2="1284" class="line" marker-end="url(#arw)"/>
+        <line x1="950" y1="1338" x2="966" y2="1338" class="line" marker-end="url(#arw)"/>
+        <line x1="950" y1="1392" x2="966" y2="1392" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="968" y="1260" width="254" height="48" rx="9"/>
+        <text x="1095" y="1282" class="t-step" text-anchor="middle" style="font-size:9.5px">30 分钟内 → 静默续用</text>
+        <text x="1095" y="1298" class="t-sub" text-anchor="middle" style="font-size:7.5px">不打扰，直接接着填</text>
+
+        <rect class="step" x="968" y="1314" width="254" height="48" rx="9"/>
+        <text x="1095" y="1336" class="t-step" text-anchor="middle" style="font-size:9.5px">30 分钟 ~ 24 小时 → 整单确认</text>
+        <text x="1095" y="1352" class="t-sub" text-anchor="middle" style="font-size:7.5px">问『还接着这单吗』resume_or_new，停本轮</text>
+
+        <rect class="step" x="968" y="1368" width="254" height="48" rx="9"/>
+        <text x="1095" y="1390" class="t-step" text-anchor="middle" style="font-size:9.5px">超过 24 小时 → 静默作废</text>
+        <text x="1095" y="1406" class="t-sub" text-anchor="middle" style="font-size:7.5px">清空草稿，不再追问</text>
+
+        <text x="756" y="1464" class="t-step" style="font-size:9.5px">补充</text>
+        <text x="756" y="1484" class="t-sub" style="font-size:8.5px">• 空草稿、刚答过『接着约』、本次已续用 → 跳过守卫</text>
+        <text x="756" y="1503" class="t-sub" style="font-size:8.5px">• 整单确认只问一次：问过没答不重复追问</text>
+        <text x="756" y="1522" class="t-sub" style="font-size:8.5px">• 只看『距上次沟通多久』，不按日历跨天误杀</text>
+        <text x="756" y="1541" class="t-sub" style="font-size:8.5px">• 阈值是初定值（30 分钟 / 24 小时），上线前重新标定</text>
+        <text x="756" y="1560" class="t-sub" style="font-size:8.5px">• 守卫不写库：只改 state + 出话术</text>
+
+        <!-- ============ 细节 ②：commit 提交子图 ============ -->
+        <rect x="20" y="1610" width="1220" height="500" rx="12" class="panel"/>
+        <text x="36" y="1636" class="t-sec" style="font-size:12px">细节 ②　commit 提交子图：commit_check 怎么分叉（唯一写库点是 commit_write）</text>
+
+        <!-- 左侧：check 分叉 -->
+        <polygon class="io" points="46,1650 196,1650 186,1684 36,1684"/>
+        <text x="116" y="1671" class="t-step" text-anchor="middle" style="font-size:10px">进入 commit 子图</text>
+        <line x1="116" y1="1684" x2="116" y2="1704" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="36" y="1706" width="150" height="66" rx="9"/>
+        <text x="111" y="1727" class="t-step" text-anchor="middle" style="font-size:10.5px">commit_check</text>
+        <text x="111" y="1743" class="t-sub" text-anchor="middle" style="font-size:7.5px">纯判断 · 不写库</text>
+        <text x="111" y="1757" class="t-sub" text-anchor="middle" style="font-size:7.5px">按顺序判第一条命中</text>
+
+        <!-- 总线 -->
+        <line x1="186" y1="1739" x2="210" y2="1739" class="line"/>
+        <line x1="210" y1="1674" x2="210" y2="1890" class="line"/>
+        <line x1="210" y1="1674" x2="230" y2="1674" class="line" marker-end="url(#arw)"/>
+        <line x1="210" y1="1728" x2="230" y2="1728" class="line" marker-end="url(#arw)"/>
+        <line x1="210" y1="1782" x2="230" y2="1782" class="line" marker-end="url(#arw)"/>
+        <line x1="210" y1="1836" x2="230" y2="1836" class="line" marker-end="url(#arw)"/>
+        <line x1="210" y1="1890" x2="230" y2="1890" class="line" marker-end="url(#arw)"/>
+
+        <rect class="step" x="232" y="1651" width="430" height="46" rx="9"/>
+        <text x="247" y="1672" class="t-step" style="font-size:9.5px">① 不推进 → end</text>
+        <text x="247" y="1688" class="t-sub" style="font-size:7.5px">已结束 / 没碰预约 / 等主持人表态 / 已问过澄清</text>
+
+        <rect class="step" x="232" y="1705" width="430" height="46" rx="9"/>
+        <text x="247" y="1726" class="t-step" style="font-size:9.5px">② 组合冲突 → 说明后 end</text>
+        <text x="247" y="1742" class="t-sub" style="font-size:7.5px">游戏 · 人数 · 主持类型凑不到一块</text>
+
+        <rect class="step" x="232" y="1759" width="430" height="46" rx="9"/>
+        <text x="247" y="1780" class="t-step" style="font-size:9.5px">③ 缺槽位 → commit_ask 追问</text>
+        <text x="247" y="1796" class="t-sub" style="font-size:7.5px">写 pending（free_text）替换旧追问 → end</text>
+
+        <rect class="step" x="232" y="1813" width="430" height="46" rx="9"/>
+        <text x="247" y="1834" class="t-step" style="font-size:9.5px">④ 已确认摘要 → commit_write</text>
+        <text x="247" y="1850" class="t-sub" style="font-size:7.5px">has_show_summary + agreed_summary 为真</text>
+
+        <rect class="step" x="232" y="1867" width="430" height="46" rx="9"/>
+        <text x="247" y="1888" class="t-step" style="font-size:9.5px">⑤ 其余 → commit_lookup 查档</text>
+        <text x="247" y="1904" class="t-sub" style="font-size:7.5px">匹配主持人 → 摘要 / 推荐 / 结束</text>
+
+        <text x="36" y="1944" class="t-note" style="font-size:8.5px">顺序即优先级：先判是否该停，再看冲突 / 澄清 / 缺槽，最后才查档。</text>
+        <text x="36" y="1962" class="t-note" style="font-size:8.5px">节点按副作用拆分：check 纯判断 · ask 写 pending · lookup 读库</text>
+        <text x="36" y="1980" class="t-note" style="font-size:8.5px">summary 只改 state · write 写库（唯一）· 查档后仍走 route_commit</text>
+        <text x="36" y="1998" class="t-note" style="font-size:8.5px">查档结果可路由：再查（自环）/ 追问 / 摘要 / 写库 / 结束</text>
+        <text x="36" y="2016" class="t-note" style="font-size:8.5px">子图与主图共用 State 和 checkpointer：待答问题 / 草稿 / 落单结果都在同一份状态里。</text>
+
+        <!-- 右侧：lookup → summary → write -->
+        <text x="700" y="1652" class="t-step" style="font-size:9.5px">commit_lookup 之后：匹配结果与后续</text>
+
+        <rect class="step" x="690" y="1664" width="300" height="56" rx="9"/>
+        <text x="840" y="1686" class="t-step" text-anchor="middle" style="font-size:10px">commit_lookup：查档匹配主持人</text>
+        <text x="840" y="1703" class="t-sub" text-anchor="middle" style="font-size:7.5px">匹配成功 → 填 host 信息，进入摘要</text>
+
+        <line x1="990" y1="1692" x2="1002" y2="1692" class="line"/>
+        <line x1="1002" y1="1690" x2="1002" y2="1826" class="line"/>
+        <line x1="1002" y1="1690" x2="1016" y2="1690" class="line" marker-end="url(#arw)"/>
+        <line x1="1002" y1="1758" x2="1016" y2="1758" class="line" marker-end="url(#arw)"/>
+        <line x1="1002" y1="1826" x2="1016" y2="1826" class="line" marker-end="url(#arw)"/>
+
+        <rect class="io" x="1018" y="1664" width="204" height="52" rx="8"/>
+        <text x="1120" y="1686" class="t-step" text-anchor="middle" style="font-size:9px">指定没空 → 推荐相似</text>
+        <text x="1120" y="1702" class="t-sub" text-anchor="middle" style="font-size:7.5px">等确认，停本轮（留在预约）</text>
+
+        <rect class="io" x="1018" y="1732" width="204" height="52" rx="8"/>
+        <text x="1120" y="1754" class="t-step" text-anchor="middle" style="font-size:9px">偏好可约 → 问『还约吗』</text>
+        <text x="1120" y="1770" class="t-sub" text-anchor="middle" style="font-size:7.5px">等确认，停本轮（留在预约）</text>
+
+        <rect class="io" x="1018" y="1800" width="204" height="52" rx="8"/>
+        <text x="1120" y="1822" class="t-step" text-anchor="middle" style="font-size:9px">都找不到 → 说明失败</text>
+        <text x="1120" y="1838" class="t-sub" text-anchor="middle" style="font-size:7.5px">结束本轮，草稿保留</text>
+
+        <line x1="840" y1="1720" x2="840" y2="1740" class="line" marker-end="url(#arw)"/>
+        <rect class="step" x="690" y="1742" width="300" height="54" rx="9"/>
+        <text x="840" y="1763" class="t-step" text-anchor="middle" style="font-size:10px">commit_summary：整单摘要确认</text>
+        <text x="840" y="1780" class="t-sub" text-anchor="middle" style="font-size:7.5px">写 yes_no pending，停本轮等『确认』</text>
+
+        <line x1="840" y1="1796" x2="840" y2="1816" class="line" marker-end="url(#arw)"/>
+        <rect class="step" x="690" y="1818" width="300" height="54" rx="9"/>
+        <text x="840" y="1839" class="t-step" text-anchor="middle" style="font-size:10px">用户答『确认』→ 回到 commit_check</text>
+        <text x="840" y="1856" class="t-sub" text-anchor="middle" style="font-size:7.5px">命中 ④ → 进入 commit_write</text>
+
+        <line x1="840" y1="1872" x2="840" y2="1892" class="line" marker-end="url(#arw)"/>
+        <rect class="step" x="690" y="1894" width="300" height="54" rx="9"/>
+        <text x="840" y="1915" class="t-step" text-anchor="middle" style="font-size:10px">commit_write：唯一写库点</text>
+        <text x="840" y="1932" class="t-sub" text-anchor="middle" style="font-size:7.5px">写 bookings + 占档期（自助不占）；成功清草稿</text>
+
+        <line x1="840" y1="1948" x2="840" y2="1968" class="line" marker-end="url(#arw)"/>
+        <rect class="step" x="690" y="1970" width="300" height="54" rx="9"/>
+        <text x="840" y="1991" class="t-step" text-anchor="middle" style="font-size:10px">weather_reminder：单独查天气</text>
+        <text x="840" y="2008" class="t-sub" text-anchor="middle" style="font-size:7.5px">按预约时刻预报；失败无害，不回滚预约</text>
+
+        <line x1="840" y1="2024" x2="840" y2="2044" class="line" marker-end="url(#arw)"/>
+        <polygon class="io" points="700,2046 990,2046 980,2086 690,2086"/>
+        <text x="840" y="2071" class="t-step" text-anchor="middle" style="font-size:10px">两条气泡：预约成功 + 天气说明</text>
+
+        <!-- =====================================================
+             图例
+             ===================================================== -->
+        <polygon class="io" points="206,2136 238,2136 232,2156 200,2156"/>
+        <text x="246" y="2150" class="t-note" style="font-size:9px">输入 / 输出</text>
+
+        <rect class="step" x="340" y="2136" width="34" height="20" rx="5"/>
+        <text x="384" y="2150" class="t-note" style="font-size:9px">处理步骤</text>
+
+        <polygon class="dec" points="525,2132 547,2146 525,2160 503,2146"/>
+        <text x="556" y="2150" class="t-note" style="font-size:9px">判断</text>
+
+        <path class="db" d="M 640 2138 L 640 2152 A 16 4 0 0 0 672 2152 L 672 2138"/>
+        <ellipse class="db" cx="656" cy="2138" rx="16" ry="4"/>
+        <text x="682" y="2150" class="t-note" style="font-size:9px">数据存储</text>
+
+        <line x1="780" y1="2146" x2="812" y2="2146" class="line" marker-end="url(#arw)"/>
+        <text x="820" y="2150" class="t-note" style="font-size:9px">流向</text>
+
+        <line x1="880" y1="2146" x2="912" y2="2146" class="loop"/>
+        <text x="920" y="2150" class="t-note" style="font-size:9px">回环 / 补充</text>
+
+        <text x="620" y="2192" class="t-note" text-anchor="middle" style="font-size:9px">数据底座：boardgame_booking.db（预约 / 档期 / 游戏 / 知识 / 行为）+ checkpoints.db（对话状态）· 分层架构见 docs/architecture-zh.html</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

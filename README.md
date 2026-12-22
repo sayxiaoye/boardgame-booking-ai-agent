@@ -227,7 +227,11 @@ commit（子图）: check ─┬─ ask / summary / write → END
 
 ## 架构图
 
-![System Architecture](./architecture%20.jpg)
+分层架构（接入 / 编排 / 领域 / I/O / 数据）见 [`docs/architecture-zh.html`](./docs/architecture-zh.html)。
+
+业务走向：一句话进来先归类，再分流到预约 / 咨询；下方展开 pending 归位、草稿守卫和 commit 提交子图。源文件是 [`docs/architecture-flow-zh.html`](./docs/architecture-flow-zh.html)。
+
+![业务走向总览](./architecture.jpg)
 
 ## 技术栈
 
@@ -308,7 +312,9 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │       │   ├── paths.py                                           # 运行期路径（模板 / 静态 / 数据目录 / DSN），与 cwd 无关
 │       │   ├── mcp_servers.py                                     # MCP 启动清单与超时
 │       │   ├── database.py                                        # DATABASE_URL 等库连接配置
-│       │   ├── seed_games.py / seed_hosts.py / seed_knowledge.py
+│       │   ├── seed_games.py                                      # 游戏目录种子（空表才写）
+│       │   ├── seed_hosts.py                                      # 主持人种子（空表才写）
+│       │   ├── seed_knowledge.py                                  # 知识库种子（空表才写）
 │       │   ├── time_config.py                                     # 北京时间、机器格式 / 展示格式
 │       │   ├── fingerprint.py                                     # 启动指纹（git / 知识篇数 / pid）
 │       │   ├── model_provider.py                                  # 模型与 Embedding 工厂
@@ -332,11 +338,14 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   └── gen_factual_golden.py                                      # 事实问答快照生成
 ├── tests/                                                         # 单测 + 冒烟（tests/fixtures 存语料）
 ├── docs/                                                          # 设计文档
+│   ├── architecture-zh.html                                       # 分层架构图
+│   ├── architecture-flow-zh.html                                  # 业务走向图（含关键机制展开）
 │   ├── graph.mmd / graph_commit.mmd                               # 主图与提交子图（从代码导出，测试钉住）
 │   ├── judgment-map.md                                            # 语义判断点盘点（哪些接模型、哪些永不接）
 │   ├── intent-shape.md                                            # 结构化意图设计与取舍记录
 │   ├── knowledge-gaps.md                                          # 游戏介绍写作规范
 │   ├── observability.md                                           # 每轮诊断落库
+│   ├── deployment.md                                              # 部署设计（单机 VPS + Docker Compose + Caddy）：设计稿，待实现
 │   ├── conversation-history.md                                    # 会话历史恢复（已实现）：跨窗口/设备续接 + 历史气泡
 │   ├── preference-memory.md                                       # 记忆闭环：user_preferences 接回对话（偏好只进追问建议）
 │   ├── reply-style.md                                             # 文案规范
@@ -344,11 +353,10 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │   ├── done.md                                                    # 已完成记录（从 todo.md 迁出，只增不改）
 │   ├── decisions.md                                               # 决策记录：判断过不做 / 已知取舍 + 触发条件
 │   └── postmortem.md                                              # 复盘：问题类型、根因、本轮教训
-├── openspec/                                                      # 规格与变更记录（spec 驱动：proposal / design / tasks / specs）
-├── data/                                                          # 运行期数据（boardgame_booking.db、checkpoints.db）
 ├── pyproject.toml                                                 # 项目元数据 + 依赖 + 测试配置（唯一来源；`pip install -e ".[dev]"`）
 ├── .env.example
 ├── AGENTS.md                                                      # agent 入口卡（去哪看 + 本仓库的坑）
+├── architecture.jpg                                               # 业务走向总览
 └── README.md
 ```
 

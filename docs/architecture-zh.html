@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>桌游门店智能预约与咨询 Agent · 系统架构</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'JetBrains Mono', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+      background: #020617;
+      min-height: 100vh;
+      padding: 2rem;
+      color: white;
+    }
+
+    .container { max-width: 1260px; margin: 0 auto; }
+
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+
+    .pulse-dot {
+      width: 12px; height: 12px; background: #22d3ee; border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+    .subtitle { color: #94a3b8; font-size: 0.85rem; margin-left: 1.75rem; }
+
+    .diagram-container {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 1rem;
+      border: 1px solid #1e293b;
+      padding: 1.5rem;
+      overflow-x: auto;
+    }
+
+    svg { width: 100%; min-width: 980px; display: block; }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-top: 2rem;
+    }
+
+    .card {
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 0.75rem;
+      border: 1px solid #1e293b;
+      padding: 1.25rem;
+    }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.cyan { background: #22d3ee; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; }
+    .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; }
+    .card li { margin-bottom: 0.375rem; line-height: 1.6; }
+
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-row">
+        <div class="pulse-dot"></div>
+        <h1>桌游门店智能预约与咨询 Agent · 系统架构</h1>
+      </div>
+      <p class="subtitle">FastAPI · LangGraph 状态图编排 · 领域模块分工 · FAISS RAG · SQLite · 本机 stdio MCP 天气</p>
+    </div>
+
+    <!-- Main Diagram -->
+    <div class="diagram-container">
+      <svg viewBox="0 0 1180 1520" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8" />
+          </marker>
+          <marker id="arrowhead-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee" />
+          </marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
+        </defs>
+
+        <!-- Background -->
+        <rect width="1180" height="1520" fill="url(#grid)" />
+
+        <!-- ============================================================
+             用户层
+             ============================================================ -->
+        <rect x="410" y="36" width="360" height="60" rx="6" fill="rgba(30, 41, 59, 0.5)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="590" y="60" fill="white" font-size="12" font-weight="600" text-anchor="middle">用户 / 门店前台（浏览器）</text>
+        <text x="590" y="80" fill="#94a3b8" font-size="10" text-anchor="middle">登录会话 · 签名 Cookie 识别当前用户</text>
+
+        <!-- 用户 → 接入层 -->
+        <line x1="590" y1="96" x2="590" y2="122" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead-cyan)"/>
+        <text x="602" y="114" fill="#94a3b8" font-size="9">HTTPS</text>
+
+        <!-- ============================================================
+             接入层
+             ============================================================ -->
+        <rect x="30" y="126" width="1120" height="188" rx="12" fill="rgba(8, 51, 68, 0.12)" stroke="#22d3ee" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="44" y="146" fill="#22d3ee" font-size="10" font-weight="600">接入层 · FastAPI 应用（main.py · SessionMiddleware · 异常处理）</text>
+
+        <!-- Web 页面 -->
+        <rect x="50" y="160" width="340" height="138" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="220" y="184" fill="white" font-size="12" font-weight="600" text-anchor="middle">Web 页面（Jinja2 模板 + 静态资源）</text>
+        <text x="220" y="206" fill="#94a3b8" font-size="10" text-anchor="middle">聊天窗口 · 登录 / 注册</text>
+        <text x="220" y="224" fill="#94a3b8" font-size="10" text-anchor="middle">主持人状态 · 排班 · 知识库管理</text>
+        <text x="220" y="242" fill="#94a3b8" font-size="10" text-anchor="middle">用户行为分析页</text>
+        <text x="220" y="260" fill="#94a3b8" font-size="10" text-anchor="middle">CSS / JS 静态资源</text>
+        <text x="220" y="284" fill="#fb7185" font-size="9" text-anchor="middle">会话安全：当前用户隔离（user_id）</text>
+
+        <!-- REST API -->
+        <rect x="420" y="160" width="330" height="138" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="585" y="184" fill="white" font-size="12" font-weight="600" text-anchor="middle">REST API（按登录用户隔离）</text>
+        <text x="585" y="206" fill="#94a3b8" font-size="10" text-anchor="middle">/api/auth · /api/hosts</text>
+        <text x="585" y="224" fill="#94a3b8" font-size="10" text-anchor="middle">/api/knowledge · /api/user-behavior</text>
+        <text x="585" y="242" fill="#94a3b8" font-size="10" text-anchor="middle">知识 / 主持人 / 行为分析 / 回访提醒</text>
+        <text x="585" y="266" fill="#22d3ee" font-size="9" text-anchor="middle">管理接口直连 services，不经对话图</text>
+
+        <!-- 流式聊天 -->
+        <rect x="780" y="160" width="350" height="138" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="955" y="184" fill="white" font-size="12" font-weight="600" text-anchor="middle">流式聊天入口 /chat/stream（SSE）</text>
+        <text x="955" y="206" fill="#94a3b8" font-size="10" text-anchor="middle">按节点增量推送，预约成功 / 天气分气泡</text>
+        <text x="955" y="224" fill="#94a3b8" font-size="10" text-anchor="middle">/chat/conversations · /chat/reset · /chat</text>
+        <text x="955" y="242" fill="#94a3b8" font-size="10" text-anchor="middle">会话历史恢复 · 当前活跃会话</text>
+        <text x="955" y="266" fill="#22d3ee" font-size="9" text-anchor="middle">ChatRuntime 预热 checkpointer</text>
+
+        <!-- 接入层 → 编排层 -->
+        <line x1="590" y1="314" x2="590" y2="341" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arrowhead-cyan)"/>
+        <text x="602" y="333" fill="#94a3b8" font-size="9">对话请求</text>
+
+        <!-- ============================================================
+             对话编排层
+             ============================================================ -->
+        <rect x="30" y="345" width="1120" height="340" rx="12" fill="rgba(6, 78, 59, 0.10)" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="44" y="366" fill="#34d399" font-size="10" font-weight="600">对话编排层 · LangGraph StateGraph（graph/ · 只编排，不含业务规则）</text>
+
+        <!-- 状态图面板 -->
+        <rect x="50" y="378" width="790" height="292" rx="8" fill="rgba(6, 78, 59, 0.20)" stroke="#34d399" stroke-width="1"/>
+        <text x="62" y="398" fill="#94a3b8" font-size="9">主图 12 个节点（含 commit 子图与 weather_reminder）· 一次调用跑到 END · 跨回合靠 checkpointer</text>
+
+        <!-- Row A -->
+        <rect x="70" y="414" width="100" height="36" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="120" y="436" fill="white" font-size="10" font-weight="600" text-anchor="middle">turn_entry</text>
+
+        <rect x="200" y="414" width="100" height="36" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="250" y="436" fill="white" font-size="10" font-weight="600" text-anchor="middle">draft_guard</text>
+
+        <rect x="390" y="414" width="80" height="36" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="430" y="436" fill="white" font-size="10" font-weight="600" text-anchor="middle">split</text>
+
+        <rect x="495" y="414" width="110" height="36" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="550" y="436" fill="white" font-size="10" font-weight="600" text-anchor="middle">understand</text>
+
+        <rect x="630" y="414" width="100" height="36" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="680" y="436" fill="white" font-size="10" font-weight="600" text-anchor="middle">dispatch</text>
+
+        <!-- Row A arrows -->
+        <line x1="170" y1="432" x2="198" y2="432" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <line x1="300" y1="432" x2="388" y2="432" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <text x="345" y="426" fill="#94a3b8" font-size="8" text-anchor="middle">接答 / 分流</text>
+        <line x1="470" y1="432" x2="493" y2="432" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <line x1="605" y1="432" x2="628" y2="432" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+
+        <!-- dispatch → 分支总线 -->
+        <line x1="680" y1="450" x2="680" y2="474" stroke="#94a3b8" stroke-width="1.2"/>
+        <line x1="110" y1="474" x2="720" y2="474" stroke="#94a3b8" stroke-width="1.2"/>
+        <line x1="110" y1="474" x2="110" y2="494" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <line x1="215" y1="474" x2="215" y2="494" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <line x1="312" y1="474" x2="312" y2="494" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <line x1="417" y1="474" x2="417" y2="494" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <line x1="720" y1="474" x2="720" y2="494" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+
+        <!-- Row B -->
+        <rect x="65" y="496" width="90" height="46" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="110" y="524" fill="white" font-size="10" font-weight="600" text-anchor="middle">book</text>
+
+        <rect x="170" y="496" width="90" height="46" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="215" y="524" fill="white" font-size="10" font-weight="600" text-anchor="middle">consult</text>
+
+        <rect x="275" y="496" width="75" height="46" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="312" y="524" fill="white" font-size="10" font-weight="600" text-anchor="middle">chat</text>
+
+        <rect x="365" y="496" width="105" height="46" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="417" y="524" fill="white" font-size="10" font-weight="600" text-anchor="middle">ask_unclear</text>
+
+        <rect x="675" y="496" width="90" height="46" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="720" y="524" fill="white" font-size="10" font-weight="600" text-anchor="middle">end_turn</text>
+
+        <!-- Row C: commit 子图 + 天气 -->
+        <rect x="65" y="572" width="150" height="56" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="140" y="590" fill="white" font-size="10" font-weight="600" text-anchor="middle">commit（提交子图）</text>
+        <text x="140" y="606" fill="#94a3b8" font-size="8" text-anchor="middle">check / lookup /</text>
+        <text x="140" y="619" fill="#94a3b8" font-size="8" text-anchor="middle">summary / write</text>
+
+        <rect x="255" y="578" width="170" height="44" rx="6" fill="rgba(6, 78, 59, 0.55)" stroke="#34d399" stroke-width="1.2"/>
+        <text x="340" y="605" fill="white" font-size="10" font-weight="600" text-anchor="middle">weather_reminder</text>
+
+        <!-- book → commit -->
+        <line x1="110" y1="542" x2="110" y2="570" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <text x="118" y="561" fill="#94a3b8" font-size="8">落单</text>
+        <!-- commit → weather -->
+        <line x1="215" y1="600" x2="253" y2="600" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <!-- weather → end_turn -->
+        <path d="M 425 600 C 520 600, 640 612, 713 546" fill="none" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+
+        <!-- 面板底部说明 -->
+        <text x="62" y="654" fill="#94a3b8" font-size="9">consult / chat / ask_unclear 处理完回到 dispatch（自环）；book → commit → weather_reminder → end_turn</text>
+
+        <!-- 右侧卡 A：跨回合状态 -->
+        <rect x="865" y="378" width="265" height="128" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="880" y="400" fill="white" font-size="11" font-weight="600">跨回合状态（State 契约）</text>
+        <text x="880" y="420" fill="#94a3b8" font-size="9">• pending 待答问题：先接答案，再分类</text>
+        <text x="880" y="438" fill="#94a3b8" font-size="9">• draft 草稿：静默续用 / 确认 / 作废</text>
+        <text x="880" y="456" fill="#94a3b8" font-size="9">• booking 预约槽位与状态</text>
+        <text x="880" y="474" fill="#94a3b8" font-size="9">• 两层状态：会话层 + turn 层</text>
+        <text x="880" y="494" fill="#34d399" font-size="8">每用户独立 thread_id</text>
+
+        <!-- 右侧卡 B：持久化 / 策略 / 观测 -->
+        <rect x="865" y="520" width="265" height="150" rx="6" fill="rgba(6, 78, 59, 0.40)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="880" y="542" fill="white" font-size="11" font-weight="600">持久化 · 策略 · 观测</text>
+        <text x="880" y="562" fill="#94a3b8" font-size="9">• checkpointer：AsyncSqliteSaver</text>
+        <text x="880" y="578" fill="#94a3b8" font-size="9">  （checkpoints.db，按 thread_id 恢复）</text>
+        <text x="880" y="596" fill="#94a3b8" font-size="9">• draft_policy 草稿过期策略</text>
+        <text x="880" y="614" fill="#94a3b8" font-size="9">• diagnostics：每轮诊断落库</text>
+        <text x="880" y="632" fill="#94a3b8" font-size="9">• turn_metrics：耗时 / LLM 调用</text>
+        <text x="880" y="652" fill="#34d399" font-size="8">跨回合不依赖 interrupt</text>
+
+        <!-- 编排层 → 领域层 -->
+        <line x1="590" y1="685" x2="590" y2="701" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="602" y="699" fill="#94a3b8" font-size="9">按 dispatch 调度领域模块</text>
+
+        <!-- ============================================================
+             领域能力层
+             ============================================================ -->
+        <rect x="30" y="705" width="1120" height="185" rx="12" fill="rgba(6, 78, 59, 0.10)" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="44" y="724" fill="#34d399" font-size="10" font-weight="600">领域能力层 · domain/（业务判断、规则、生成；不依赖编排层与 services）</text>
+
+        <!-- factual -->
+        <rect x="50" y="736" width="255" height="100" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="177" y="758" fill="white" font-size="11" font-weight="600" text-anchor="middle">事实问答 factual</text>
+        <text x="177" y="778" fill="#94a3b8" font-size="9" text-anchor="middle">规则先判能否直接查库</text>
+        <text x="177" y="795" fill="#94a3b8" font-size="9" text-anchor="middle">档期计算 · 营业时间 · 相对时间</text>
+        <text x="177" y="812" fill="#94a3b8" font-size="9" text-anchor="middle">主持人 / 游戏目录字段 / 我的预约</text>
+        <text x="177" y="829" fill="#34d399" font-size="8" text-anchor="middle">能查表的不走知识库</text>
+
+        <!-- consultant -->
+        <rect x="322" y="736" width="255" height="100" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="449" y="758" fill="white" font-size="11" font-weight="600" text-anchor="middle">知识咨询 consultant（RAG）</text>
+        <text x="449" y="778" fill="#94a3b8" font-size="9" text-anchor="middle">知识检索 → 提示词构建 → 回答生成</text>
+        <text x="449" y="795" fill="#94a3b8" font-size="9" text-anchor="middle">FAISS 相似度检索与阈值过滤</text>
+        <text x="449" y="812" fill="#94a3b8" font-size="9" text-anchor="middle">流式生成 · 规则 / 收费 / 地址类问题</text>
+        <text x="449" y="829" fill="#34d399" font-size="8" text-anchor="middle">回答后写入咨询行为</text>
+
+        <!-- booking -->
+        <rect x="592" y="736" width="255" height="100" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="719" y="758" fill="white" font-size="11" font-weight="600" text-anchor="middle">预约管理 booking</text>
+        <text x="719" y="778" fill="#94a3b8" font-size="9" text-anchor="middle">槽位：游戏 / 主持类型 / 人数 / 时长</text>
+        <text x="719" y="795" fill="#94a3b8" font-size="9" text-anchor="middle">主持人档期匹配 · 相似主持人推荐</text>
+        <text x="719" y="812" fill="#94a3b8" font-size="9" text-anchor="middle">草稿落单 / 取消 · 自助场次不占档</text>
+        <text x="719" y="829" fill="#34d399" font-size="8" text-anchor="middle">档期 12:00–22:00，无忙碌记录视有空</text>
+
+        <!-- user_behavior -->
+        <rect x="865" y="736" width="265" height="100" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="997" y="758" fill="white" font-size="11" font-weight="600" text-anchor="middle">用户行为 user_behavior</text>
+        <text x="997" y="778" fill="#94a3b8" font-size="9" text-anchor="middle">行为流水：咨询全文 / 预约指针</text>
+        <text x="997" y="795" fill="#94a3b8" font-size="9" text-anchor="middle">偏好管理 · 模式分析</text>
+        <text x="997" y="812" fill="#94a3b8" font-size="9" text-anchor="middle">常玩游戏 / 常约主持人 → 回访问候</text>
+        <text x="997" y="829" fill="#34d399" font-size="8" text-anchor="middle">只看当前登录用户 · 已取消不计</text>
+
+        <!-- common bar -->
+        <rect x="50" y="850" width="1080" height="26" rx="6" fill="rgba(6, 78, 59, 0.25)" stroke="#34d399" stroke-width="1"/>
+        <text x="590" y="867" fill="#94a3b8" font-size="9" text-anchor="middle">domain/common 共用叶子模块：判断规则 text_rules · 文案 wording · 值/枚举 values · LLM 错误分类</text>
+
+        <!-- 领域 → 服务 -->
+        <line x1="590" y1="890" x2="590" y2="906" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="602" y="904" fill="#94a3b8" font-size="9">读写经 services</text>
+
+        <!-- ============================================================
+             服务与适配层
+             ============================================================ -->
+        <rect x="30" y="910" width="1120" height="170" rx="12" fill="rgba(120, 53, 15, 0.10)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="44" y="930" fill="#fbbf24" font-size="10" font-weight="600">服务与外部适配层 · services/ · adapters/（只做 I/O、持久化与协议适配，不放业务判断）</text>
+
+        <rect x="50" y="942" width="250" height="118" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="175" y="966" fill="white" font-size="11" font-weight="600" text-anchor="middle">知识检索 KnowledgeService</text>
+        <text x="175" y="986" fill="#94a3b8" font-size="9" text-anchor="middle">进程内 FAISS 向量索引</text>
+        <text x="175" y="1003" fill="#94a3b8" font-size="9" text-anchor="middle">Embedding 计算 + 库/文件缓存</text>
+        <text x="175" y="1020" fill="#94a3b8" font-size="9" text-anchor="middle">知识增删改后维护索引</text>
+        <text x="175" y="1044" fill="#fbbf24" font-size="8" text-anchor="middle">相似度阈值初定 MIN_SCORE=0.6</text>
+
+        <rect x="315" y="942" width="290" height="118" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="460" y="966" fill="white" font-size="11" font-weight="600" text-anchor="middle">数据服务（按表封装读写）</text>
+        <text x="460" y="986" fill="#94a3b8" font-size="9" text-anchor="middle">BookingService · HostService（唯一缓存）</text>
+        <text x="460" y="1003" fill="#94a3b8" font-size="9" text-anchor="middle">GameCatalogService · ConversationService</text>
+        <text x="460" y="1020" fill="#94a3b8" font-size="9" text-anchor="middle">UserBehaviorService · AuthService</text>
+        <text x="460" y="1044" fill="#fbbf24" font-size="8" text-anchor="middle">密码哈希 passwords.py · 只读/写库</text>
+
+        <rect x="620" y="942" width="200" height="118" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="720" y="966" fill="white" font-size="11" font-weight="600" text-anchor="middle">运行时与配置</text>
+        <text x="720" y="986" fill="#94a3b8" font-size="9" text-anchor="middle">provider：进程级服务单例</text>
+        <text x="720" y="1003" fill="#94a3b8" font-size="9" text-anchor="middle">config/ 叶子层：路径 / 模型 / 门店常量</text>
+        <text x="720" y="1020" fill="#94a3b8" font-size="9" text-anchor="middle">bootstrap/seed.py 空表播种</text>
+        <text x="720" y="1044" fill="#fbbf24" font-size="8" text-anchor="middle">db_router 进程内共享连接</text>
+
+        <rect x="835" y="942" width="295" height="118" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="982" y="966" fill="white" font-size="11" font-weight="600" text-anchor="middle">MCP 天气客户端（stdio）</text>
+        <text x="982" y="986" fill="#94a3b8" font-size="9" text-anchor="middle">adapters/mcp/weather_client.py</text>
+        <text x="982" y="1003" fill="#94a3b8" font-size="9" text-anchor="middle">config/mcp_servers.py 启动清单与超时</text>
+        <text x="982" y="1020" fill="#94a3b8" font-size="9" text-anchor="middle">只懂协议：超时 / 拍平返回 / last_status</text>
+        <text x="982" y="1044" fill="#fbbf24" font-size="8" text-anchor="middle">失败只记录并跳过，不影响落单</text>
+
+        <!-- 服务 → 基础设施 -->
+        <line x1="590" y1="1080" x2="590" y2="1096" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="602" y="1094" fill="#94a3b8" font-size="9">持久化 / 外部调用</text>
+
+        <!-- ============================================================
+             数据与外部依赖层
+             ============================================================ -->
+        <rect x="30" y="1100" width="1120" height="290" rx="12" fill="rgba(76, 29, 149, 0.10)" stroke="#a78bfa" stroke-width="1" stroke-dasharray="8,4"/>
+        <text x="44" y="1120" fill="#a78bfa" font-size="10" font-weight="600">数据与外部依赖</text>
+
+        <!-- 业务库 -->
+        <rect x="50" y="1136" width="350" height="232" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="225" y="1160" fill="white" font-size="11" font-weight="600" text-anchor="middle">SQLite · boardgame_booking.db</text>
+        <text x="225" y="1184" fill="#94a3b8" font-size="9" text-anchor="middle">users（账号 · 称呼 · 密码哈希）</text>
+        <text x="225" y="1202" fill="#94a3b8" font-size="9" text-anchor="middle">bookings（预约事实：booked / cancelled）</text>
+        <text x="225" y="1220" fill="#94a3b8" font-size="9" text-anchor="middle">hosts / host_schedules（档期占用块）</text>
+        <text x="225" y="1238" fill="#94a3b8" font-size="9" text-anchor="middle">games（人数 / 时长 / 允许主持类型）</text>
+        <text x="225" y="1256" fill="#94a3b8" font-size="9" text-anchor="middle">knowledge_documents（知识 + 向量）</text>
+        <text x="225" y="1274" fill="#94a3b8" font-size="9" text-anchor="middle">user_behaviors / user_preferences</text>
+        <text x="225" y="1292" fill="#94a3b8" font-size="9" text-anchor="middle">conversations / conversation_messages</text>
+        <text x="225" y="1310" fill="#94a3b8" font-size="9" text-anchor="middle">turn_diagnostics（每轮诊断）</text>
+        <text x="225" y="1340" fill="#a78bfa" font-size="8" text-anchor="middle">SQLAlchemy 模型 · Repository · 单一真相源</text>
+
+        <!-- checkpoints -->
+        <rect x="415" y="1136" width="180" height="232" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="505" y="1160" fill="white" font-size="11" font-weight="600" text-anchor="middle">checkpoints.db</text>
+        <text x="505" y="1184" fill="#94a3b8" font-size="9" text-anchor="middle">AsyncSqliteSaver</text>
+        <text x="505" y="1202" fill="#94a3b8" font-size="9" text-anchor="middle">待答问题 / 草稿 /</text>
+        <text x="505" y="1220" fill="#94a3b8" font-size="9" text-anchor="middle">预约槽位 / 会话状态</text>
+        <text x="505" y="1238" fill="#94a3b8" font-size="9" text-anchor="middle">按 thread_id 恢复</text>
+        <text x="505" y="1268" fill="#a78bfa" font-size="8" text-anchor="middle">checkpoints / writes 表</text>
+
+        <!-- 大模型 -->
+        <rect x="610" y="1136" width="265" height="232" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="742" y="1160" fill="white" font-size="11" font-weight="600" text-anchor="middle">大模型与 Embedding（外部）</text>
+        <text x="742" y="1184" fill="#94a3b8" font-size="9" text-anchor="middle">OpenAI 兼容接口</text>
+        <text x="742" y="1202" fill="#94a3b8" font-size="9" text-anchor="middle">Qwen / DeepSeek / Zhipu / OpenAI</text>
+        <text x="742" y="1220" fill="#94a3b8" font-size="9" text-anchor="middle">对话生成 · 意图理解 · 向量化</text>
+        <text x="742" y="1238" fill="#94a3b8" font-size="9" text-anchor="middle">超时 / 重试 / 错误分类兜底</text>
+        <text x="742" y="1268" fill="#fbbf24" font-size="8" text-anchor="middle">供 understand · consultant 调用</text>
+
+        <!-- 天气服务 -->
+        <rect x="890" y="1136" width="240" height="232" rx="6" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="1010" y="1160" fill="white" font-size="11" font-weight="600" text-anchor="middle">天气服务（外部）</text>
+        <text x="1010" y="1184" fill="#94a3b8" font-size="9" text-anchor="middle">mcp_servers/weather（本机进程）</text>
+        <text x="1010" y="1202" fill="#94a3b8" font-size="9" text-anchor="middle">Open-Meteo · 无需 API Key</text>
+        <text x="1010" y="1220" fill="#94a3b8" font-size="9" text-anchor="middle">按预约时刻取天气预报</text>
+        <text x="1010" y="1238" fill="#94a3b8" font-size="9" text-anchor="middle">门店城市读 config/store.py</text>
+        <text x="1010" y="1268" fill="#fbbf24" font-size="8" text-anchor="middle">查不到不追加，不回滚预约</text>
+
+        <!-- ============================================================
+             图例（在所有边界之外）
+             ============================================================ -->
+        <text x="60" y="1424" fill="white" font-size="11" font-weight="600">图例</text>
+
+        <rect x="60" y="1438" width="16" height="10" rx="2" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1"/>
+        <text x="84" y="1447" fill="#94a3b8" font-size="9">接入 / 前端</text>
+
+        <rect x="180" y="1438" width="16" height="10" rx="2" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1"/>
+        <text x="204" y="1447" fill="#94a3b8" font-size="9">编排 / 领域</text>
+
+        <rect x="300" y="1438" width="16" height="10" rx="2" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1"/>
+        <text x="324" y="1447" fill="#94a3b8" font-size="9">服务 / 适配 / 外部</text>
+
+        <rect x="460" y="1438" width="16" height="10" rx="2" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1"/>
+        <text x="484" y="1447" fill="#94a3b8" font-size="9">数据存储</text>
+
+        <rect x="580" y="1438" width="16" height="10" rx="2" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1"/>
+        <text x="604" y="1447" fill="#94a3b8" font-size="9">会话安全</text>
+
+        <line x1="690" y1="1443" x2="728" y2="1443" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arrowhead)"/>
+        <text x="736" y="1447" fill="#94a3b8" font-size="9">调用 / 数据流</text>
+
+        <rect x="840" y="1438" width="16" height="10" rx="2" fill="transparent" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3,3"/>
+        <text x="864" y="1447" fill="#94a3b8" font-size="9">分层边界（上层可调下层）</text>
+
+        <text x="60" y="1480" fill="#64748b" font-size="9">说明：依赖方向只有一条 —— 上层只能调用下层；config/ 与 domain/common/ 是叶子层（谁都能依赖它们，它们不依赖别人）。</text>
+        <text x="60" y="1498" fill="#64748b" font-size="9">完整口径以 README「系统架构」与 tests/test_architecture.py 守卫为准。</text>
+      </svg>
+    </div>
+
+    <!-- Info Cards -->
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot cyan"></div>
+          <h3>一次对话怎么走</h3>
+        </div>
+        <ul>
+          <li>• 先由 draft_guard 判断是否接上一条待答问题（pending），接上就回到原业务节点，不再分类</li>
+          <li>• 否则 split → understand → dispatch 分类到 book / consult / chat / ask_unclear</li>
+          <li>• 提交走 commit 子图（check / lookup / summary / write），全图只有 commit_write 一个写库点</li>
+          <li>• 落单成功后 weather_reminder 单独查天气，SSE 分两条气泡推送；天气失败不回滚预约</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot violet"></div>
+          <h3>预约数据的单一真相源</h3>
+        </div>
+        <ul>
+          <li>• bookings 是预约事实（谁、约了什么、booked / cancelled）；host_schedules 只是占用的时间块</li>
+          <li>• 自助场次不占主持人档期，但同样写入 bookings 表</li>
+          <li>• user_behaviors 的预约流水只存 booking_id 指针，偏好与回访分析直接读 bookings</li>
+          <li>• 档期忙碌判断取 12:00–22:00，没有忙碌记录视为有空</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot emerald"></div>
+          <h3>分层边界由守卫钉住</h3>
+        </div>
+        <ul>
+          <li>• 每层只依赖下一层：编排层只编排，领域模块放判断与规则</li>
+          <li>• services/ 与 adapters/ 只做 I/O（库、FAISS、Embedding、MCP 协议），不放默认值 / 兜底 / 阈值</li>
+          <li>• 事实问题先于分类模型查库直答；叙述性问题才走 FAISS + 大模型 RAG</li>
+          <li>• tests/test_architecture.py 守住依赖方向、叶子层与文案单一出处</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="footer">Boardgame Booking AI Agent · 根据当前仓库代码、README 与 docs/ 生成 · 中文架构图</p>
+  </div>
+</body>
+</html>
