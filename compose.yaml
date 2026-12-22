@@ -1,0 +1,38 @@
+name: boardgame-booking-local
+
+services:
+  app:
+    build:
+      context: .
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+    image: boardgame-booking-ai-agent:local
+    env_file:
+      - .env
+    environment:
+      # 容器内固定数据目录；实际数据落命名卷 boardgame_data，不用 Windows bind mount。
+      DATA_DIR: /app/data
+      EXPOSE_FINGERPRINT: "0"
+      LANGSMITH_TRACING: "false"
+      LANGCHAIN_TRACING_V2: "false"
+    ports:
+      # 只绑定宿主机回环地址；不使用 --reload，单 worker。
+      - "127.0.0.1:${APP_PORT:-8001}:8001"
+    volumes:
+      - boardgame_data:/app/data
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  boardgame_data:
