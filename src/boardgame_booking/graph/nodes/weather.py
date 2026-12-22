@@ -8,7 +8,8 @@
 - 失败必须无害：拿不到天气就什么都不写，绝不影响已经落单的事实。
 
 读的是 `state["last_saved"]`（commit 落单后留在 state 里的那单），
-不是 `draft` —— 那时草稿已经清空了。
+以及**本轮**的 `state["saved_now"]` —— `last_saved` 会跨回合保留，不能单独用它
+判断这一轮是否落单，否则上一单会让只追问缺槽的回合也冒出天气。
 """
 
 from __future__ import annotations
@@ -24,7 +25,8 @@ from boardgame_booking.graph.text import line, push
 def make_weather_nodes(deps) -> Dict[str, Any]:
     async def weather_reminder(state: State) -> Dict[str, Any]:
         saved = state.get("last_saved") or {}
-        if not saved or deps.weather is None:
+        # 只给“本轮真的写库成功”的预约查天气；last_saved 是会话级最近一单，会过时。
+        if not state.get("saved_now") or not saved or deps.weather is None:
             return {}
 
         # 用户预约的是哪一刻，就问哪一刻的预报 —— 不是"当前天气"。

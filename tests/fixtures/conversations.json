@@ -558,6 +558,25 @@
           "预约保存失败"
         ]
       }
+    },
+
+    {
+      "name": "末尾补充自助要当槽位",
+      "given": {},
+      "said": [
+        "约《璀璨宝石》，4人，明天 13:00，时长60分钟。这场是自助"
+      ],
+      "expect": {
+        "draft_has": {
+          "game": "璀璨宝石",
+          "player_count": 4,
+          "duration": "60分钟",
+          "host_type": "self_play"
+        },
+        "replies_none": [
+          "哪种主持"
+        ]
+      }
     }
   ]
 }

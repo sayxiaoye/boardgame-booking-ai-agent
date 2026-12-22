@@ -494,9 +494,9 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **592 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、文档约定等守卫 |
+| `pytest` | **594 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
-| 对话级评估 | **35 条**（`--runs 1` 全过，基线 `data/eval_reports/20261216_220723.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
+| 对话级评估 | **36 条**（`--runs 1` 全过，基线 `data/eval_reports/20261222_110841.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 
 评估的判定分四态：`pass` / `flaky` / `fail` / `known`（已记录缺陷，通过反而要报喜）。
 没全过的用例会连同**实际回复**追加到 `data/eval_failures.jsonl` —— 终端里的细节滚过去就没了，

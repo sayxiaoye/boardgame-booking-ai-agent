@@ -316,6 +316,7 @@ def make_commit_nodes(deps) -> Dict[str, Any]:
             "commit_action": "end",
             "replies": push(state, *parts),
             "last_saved": draft,
+            "saved_now": True,
             "draft": {},
             "booking": {},
         }

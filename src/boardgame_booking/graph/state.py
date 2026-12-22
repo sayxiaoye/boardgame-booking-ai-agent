@@ -5,7 +5,7 @@
 
 为什么**不用** `Annotated[..., reducer]`（曾经打算加，读完代码后否掉）：
 
-1. **turn 层每个回合要清空**（`entry.RESET` 一次重置 16 个字段）。
+1. **turn 层每个回合要清空**（`entry.RESET` 一次重置 turn 层字段）。
    加了 `operator.add` 之后，返回 `[]` 等于"没变化"，清不掉 —— 见 `text.push()` 的注释。
 2. **`pending` 要能删、能按来源删**：`resolve()` 移除一条、`upsert(drop_sources=...)` 一次
    丢掉同类问题。merge reducer 表达不了删除，只能再发明 `None 表示删除` 这种哨兵 ——
@@ -87,6 +87,7 @@ class State(TypedDict, total=False):
     draft: Dict[str, Any]        # 预约槽位 + game_id + duration_defaulted + duration_pref_pending
     booking: Booking
     last_saved: Dict[str, Any]   # 最近一次成功落单，供"查进度"用
+    saved_now: bool              # 本轮是否真的成功落单（只给 weather_reminder / 诊断判断，避免复用旧 last_saved）
     turn_no: int
     last_seen_at: str            # 用户最近一次说话的时刻（北京时间 ISO），用于统计会话间隔
     history: List[Dict[str, str]]  # 最近几轮 (user, reply)，只做指代消解的辅助线索

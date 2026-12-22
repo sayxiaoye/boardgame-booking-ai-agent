@@ -60,6 +60,8 @@ def test_prompt_tells_the_model_the_allowed_values():
 
     for code in ("pro_host", "staff_guide", "self_play", "kids_host"):
         assert code in SYSTEM_PROMPT, code
+    assert "这场是自助" in SYSTEM_PROMPT
+    assert "只陈述主持方式" in SYSTEM_PROMPT
 
 
 def test_choices_are_built_from_one_place():

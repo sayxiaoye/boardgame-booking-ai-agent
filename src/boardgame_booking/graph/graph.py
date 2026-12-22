@@ -119,7 +119,9 @@ def build_app(deps, checkpointer: Optional[Any] = None):
     for name in ("consult", "chat", "ask_unclear"):
         g.add_edge(name, "dispatch")
 
-    g.add_edge("book", "commit")
+    # 片段循环：预约片段处理完后回到 dispatch，继续本句后面的片段（例如「…。这场是自助」）；
+    # 所有片段走完再由 route_next 进 commit（未碰过预约时 end_turn）。
+    g.add_edge("book", "dispatch")
     # 落单之后先说话（成功文案），再去取天气 —— 拆成两个节点是为了"按节点流式输出"
     g.add_edge("commit", "weather_reminder")
     g.add_edge("weather_reminder", "end_turn")

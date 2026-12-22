@@ -38,6 +38,7 @@ RESET: Dict[str, Any] = {
     "pending_answer": "",
     "stop_reason": None,
     "prefs": {},
+    "saved_now": False,
 }
 
 

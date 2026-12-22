@@ -497,6 +497,45 @@ def test_no_weather_means_no_second_reply():
     asyncio.run(case())
 
 
+def test_weather_not_emitted_when_next_turn_only_asks_missing_slot():
+    """落单后的下一轮只追问缺槽时，不能拿上一轮的 last_saved 再冒天气。
+
+    回归场景：成功落单一单 → 新开一单但没说主持类型 → 本轮只追问「哪种主持」，
+    天气节点必须因为 saved_now=False 而不调用天气接口、不输出天气气泡。
+    """
+
+    async def case():
+        db = FakeDB()
+        weather = _StubWeather()
+        full_slots = {"game": "卡卡颂", "player_count": 4, "host_type": "self_play",
+                      "duration": "90分钟", "start_time": "2026-11-28 15:00"}
+        next_slots = {"game": "卡卡颂", "player_count": 4,
+                      "duration": "90分钟", "start_time": "2026-11-28 15:00"}
+        llm = ScriptedChatModel(script={
+            "确认": J(intent="agree_summary"),
+            "新单": J(intent="slot", slots=next_slots),
+            "*": J(intent="slot", slots=full_slots),
+        })
+        app = build_app(deps(llm, db=db, weather=weather))
+        c = cfg("weather-only-on-save")
+
+        await say(app, c, "帮我预约周六3点，卡卡颂，4个人，自助，90分钟")
+        done = await say(app, c, "确认")
+        assert "预约成功" in done["replies"][0]
+        assert done.get("saved_now") is True
+        assert len(weather.whens) == 1
+
+        third = await say(app, c, "新单卡卡颂，4个人，明天3点，90分钟")
+        text = third["replies"][0]
+        assert "哪种主持" in text
+        assert "[REPLY][天气助手]" not in text
+        assert "预约成功" not in text
+        assert len(weather.whens) == 1, "缺槽追问轮不该再查天气"
+        assert third.get("saved_now") is False
+
+    asyncio.run(case())
+
+
 def test_cancel_after_a_booking_cancels_the_real_one():
     """落单之后取消：走 BookingDatabase 真取消，回复说的是这一单，不是"已经取消了"。"""
 
@@ -586,6 +625,35 @@ def test_two_fragments_both_answered():
 
 
 # ------------------------------------------------------------------ 7
+def test_booking_fragment_does_not_drop_following_fragment():
+    """预约片段后面还有句子时，必须继续处理后续片段。
+
+    回归：用户说「约《璀璨宝石》，4人，明天13:00，时长60分钟。这场是自助」，
+    拆句后第二句是单独的 host_type 槽；graph 以前 book→commit 直接跳走，
+    第二句被丢掉，于是一直追问「哪种主持」。
+    """
+
+    async def case():
+        llm = ScriptedChatModel(replies=[
+            J(intent="slot", slots={
+                "game": "璀璨宝石", "player_count": 4,
+                "start_time": "2026-12-23 13:00", "duration": "60分钟",
+            }, source_pref="db"),
+            J(intent="slot", slots={"host_type": "self_play"}, source_pref="db"),
+        ])
+        app = build_app(deps(llm))
+        c = cfg("booking-fragments")
+
+        out = await say(app, c, "约《璀璨宝石》，4人，明天 13:00，时长60分钟。这场是自助")
+        draft = out.get("draft") or {}
+        assert draft.get("host_type") == "self_play"
+        assert draft.get("game") == "璀璨宝石"
+        assert "请确认预约" in out["replies"][0]
+        assert "哪种主持" not in out["replies"][0]
+
+    asyncio.run(case())
+
+
 def test_pending_survives_process_restart(tmp_path):
     """持久 checkpointer：新连接 + 新 app（等价于重启进程）仍能接上。"""
 

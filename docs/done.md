@@ -11,6 +11,21 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/22_11:08:47 · 修复自助槽位被丢 + 未落单天气误出**（2026-12-22）——
+  ① **片段循环缺口**：`graph/graph.py` 的 `book` 原来无条件直连 `commit`，一句话拆成多个片段时，
+  预约片段之后的「这场是自助」被直接跳过；改为 `book --> dispatch` 回到 `dispatch`，由 `route_next` 继续路由
+  （片段走完才进 commit/end_turn），`docs/graph.mmd` 同步重新生成（14 节点 / 20 边，无自环）。
+  ② **NLU 提示词**：`graph/nlu.py` + `graph/intent_rules.py` 明确「自助 / 这场是自助 / 不用主持 / 自己玩」→
+  `self_play`，并强调只陈述主持方式也算带槽的 slot；`normalize_host_type` 仍保持精确匹配。
+  ③ **天气误出**：`graph/state.py` 新增 turn 级 `saved_now`（`entry.RESET` 清零），
+  `commit_write` 仅在成功落单后置 True，`graph/nodes/weather.py` 必须 `saved_now` 才查天气，
+  不再拿会话级过期的 `last_saved` 给缺槽追问轮补天气。
+  **验证**：`pytest -q` **594 passed, 19 deselected**（+2 条回归：预约片段后继续处理后续片段、
+  成功落单后的缺槽追问轮不查天气）；`--runs 1` 真实模型对话评估 **36 条 pass / 0 flaky / 0 fail**
+  （新增「末尾补充自助要当槽位」；报告 `data/eval_reports/20261222_110841.json`）；
+  `tools/eval_conversations.py -k 自助 --runs 2` 2/2 pass；`tools/graph_mermaid.py --check` 双图一致；
+  `tools/eval_coverage.py` 断言 8 键全有、语料 36 条。
+
 - [x] **2026/12/21_15:29:10 · 天气建议阈值调整 + 兜底提示**（2026-12-21）——
   `mcp_servers/weather/server.py`：`_COLD_FEELS` 从 -10°C 改为 **0°C**（体感 < 0°C →「很冷，注意防寒~」）；
   新增 `_FALLBACK_ADVICE = "天气不错，适合出门~"`，所有阈值未命中时返回兜底，不再输出空串；
