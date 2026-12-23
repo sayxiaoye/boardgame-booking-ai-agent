@@ -1,0 +1,45 @@
+# 生产叠加编排：与基础 compose.yaml 一起使用，复用同一个 Dockerfile / 镜像。
+#
+# 用法（在 VPS 上、仓库根目录）：
+#   cp .env.production.example .env   # 填好真实值，不要提交
+#   docker compose -f compose.yaml -f compose.prod.yaml -p boardgame-booking up -d --build
+#
+# 只有 Caddy 发布 80/443；app 只在 Compose 内网监听 8001。
+# 已有数据卷时绝对不要加 `-v` / `down -v`：会删除 boardgame_data。
+
+services:
+  app:
+    # 覆盖基础 compose 的宿主机端口发布；生产不把 8001 暴露到宿主机/公网。
+    ports: !reset []
+    expose:
+      - "8001"
+    environment:
+      # app 端口不发布到宿主机，只有同一 Compose 内网的 Caddy 能访问；
+      # 信任 Caddy 传来的 X-Forwarded-*，让限流和日志拿到真实客户端 IP。
+      FORWARDED_ALLOW_IPS: "*"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?APP_DOMAIN is required}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:

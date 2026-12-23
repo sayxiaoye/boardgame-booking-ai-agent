@@ -1,9 +1,9 @@
 # 部署设计（本机 Docker Desktop → 公网安全改造 → VPS + Caddy）
 
-> 状态：**阶段 1 / 2 已落地并验证（2026-12-22）；阶段 3 未开始**
+> 状态：**阶段 1 / 2 已落地并验证（2026-12-22）；阶段 3 仓库配置已落地并本机校验（2026-12-23），VPS/域名上线与恢复演练未执行**
 > 路线：先用 Windows 本机 Docker Desktop 验证镜像、数据卷与初始化；再补公网最小安全改造；最后部署到单机低配 Linux VPS + Caddy HTTPS。
 > 主线（2026-12-21 拍板）：**单机低配 Linux VPS + Docker Compose（单 worker）+ Caddy HTTPS 反向代理 + 持久化数据卷**。
-> 本文件定义三个阶段各自的边界、文件、验收与待标定项；阶段 3 确认后再写对应配置。
+> 本文件定义三个阶段各自的边界、文件、验收与待标定项；阶段 3 配置已落地，VPS/域名上线与恢复演练待执行。
 
 ---
 
@@ -205,18 +205,30 @@ Internet
   └─ 出网 HTTPS：LLM / Embedding API、Open-Meteo
 ```
 
-### 5.2 文件与规则
+### 5.2 文件与规则（仓库配置已落地，VPS 上线待执行）
 
 - 复用阶段 1 的 `Dockerfile` 与镜像，不维护第二份 Dockerfile；
-- 新增 `Caddyfile`：站点地址 `{$APP_DOMAIN}`、`reverse_proxy app:8001` + `flush_interval -1`、
-  HSTS / `X-Content-Type-Options` / `Referrer-Policy` / `-Server`、`/health` 与 `/chat/stream` 不缓存、访问日志 stdout；
-- 新增生产 compose override（如 `compose.prod.yaml`）：`app` 不发布宿主机端口（只 `expose 8001`；
-  使用兼容 Compose 规范的 `ports: !reset []` 或独立生产编排文件，实施前验证目标 Compose 版本支持），
-  增加 `caddy:2-alpine` 服务，`ports: ["80:80", "443:443", "443:443/udp"]`（UDP/HTTP3 是否开启待标定），
-  挂载 `./Caddyfile:/etc/caddy/Caddyfile:ro`、`caddy_data:/data`、`caddy_config:/config`，`depends_on: app`；
-- 生产 `.env`：`APP_DOMAIN`、`SESSION_COOKIE_SECURE=1`、`CORS_ORIGINS=https://<域名>`、`ENABLE_DOCS=0`、
-  `ADMIN_USERNAMES`、`ALLOW_REGISTRATION=0`、`EXPOSE_FINGERPRINT=0`、LangSmith 两个开关关闭、
-  `DATA_DIR=/app/data`；`SKIP_SYSTEM_INIT` 不设置；
+- 新增 `Caddyfile`：
+  - 站点地址 `{$APP_DOMAIN}`（只写域名，不带 `https://`）；Caddy 自动申请/续期证书并启用 HTTP→HTTPS 跳转；
+  - `reverse_proxy app:8001` + `flush_interval -1`；`/chat/stream` 跳过压缩，避免 SSE 被压缩/缓存缓冲；
+  - 安全头：移除 `Server`、HSTS、`X-Content-Type-Options`、`Referrer-Policy`；
+  - `/health`、`/chat/stream` 设置 `Cache-Control: no-store`；访问日志输出到 stdout；
+- 新增生产 compose override `compose.prod.yaml`（与基础 `compose.yaml` 叠加，不单独使用）：
+  - `app` 用 `ports: !reset []` 清空宿主机端口发布，仅 `expose: "8001"` 在 Compose 内网；
+  - `app` 增加 `FORWARDED_ALLOW_IPS: "*"`：app 端口未发布，只有内网 Caddy 能访问，信任其代理头让限流/日志拿到真实客户端 IP；
+  - 增加 `caddy:2-alpine` 服务，`ports: ["80:80", "443:443", "443:443/udp"]`，`depends_on app: service_healthy`，
+    挂载 `./Caddyfile:/etc/caddy/Caddyfile:ro`、`caddy_data:/data`、`caddy_config:/config`，日志轮转 10m × 3；
+  - 已在 Compose v5.8.1 本机校验 `!reset` 语法；VPS 的 Compose 插件需支持 `!reset`（Docker Compose v2.24+ / 当前插件）；
+- 新增生产 env 模板 `.env.production.example`：`APP_DOMAIN`、`SESSION_COOKIE_SECURE=1`、
+  `CORS_ORIGINS=https://<域名>`、`ENABLE_DOCS=0`、`ADMIN_USERNAMES`、`ALLOW_REGISTRATION=0`、
+  `EXPOSE_FINGERPRINT=0`、`LANGSMITH_TRACING=false`、`LANGCHAIN_TRACING_V2=false`、`SESSION_SECRET` 占位；
+  不设 `SKIP_SYSTEM_INIT`；生产 compose 不发布 app 端口，不需要 `APP_PORT`；
+- 启动命令（VPS 仓库根目录，`.env` 已从模板填好）：
+  ```bash
+  docker compose -f compose.yaml -f compose.prod.yaml -p boardgame-booking up -d --build
+  ```
+  注意：生产数据卷名随 `-p boardgame-booking` 变成 `boardgame-booking_boardgame_data`，与本地 `boardgame-booking-local_boardgame_data` 分离；
+  已有数据卷时绝对不要执行 `down -v`；
 - 数据：命名卷持久化；上线前做备份，升级前先备份；恢复演练见 §6；
 - 安全与运维：`Caddy` 只暴露 80/443；`app` 只在 Compose 内网；SSH 密钥登录、限制来源；Docker 日志轮转。
 
@@ -236,6 +248,8 @@ Internet
 - [ ] 备份工具生成可读快照并可恢复；安全开关/权限/限流测试通过。
 
 ### 6.3 阶段 3（VPS + Caddy）
+
+> 以下需拿到真实 VPS、域名与 DNS 控制权后逐项执行；当前仓库配置已完成本机校验，但尚未实际上线。
 
 - [ ] `GET https://域名/health` 返回 `{"ok": true}`，无指纹字段；HTTP 自动跳转 HTTPS，证书链正常；
 - [ ] 注册/登录（若开放）或管理员预置账号正常；`/chat/stream` 经 Caddy 逐块输出（`curl -N` 无整体缓冲）；
@@ -259,8 +273,8 @@ Internet
 | 备份 | SQLite online backup，每日一次，保留 7 份 | 频率、保留份数、是否异地（对象存储）待定；备份失败告警待定 |
 | 日志 | Docker json-file 10m × 3 | 是否集中采集（向量/云端日志）本阶段不做 |
 | 镜像/依赖 | python:3.12-slim、pip install . 无 lockfile | 是否引入锁文件/依赖审计属后续工程化项 |
-| HTTP/3 | Caddy 443/udp 可选 | 先开 TCP 80/443 即可；UDP 开启与否按实际网络验证 |
-| `tools/` 是否进镜像 | 待定 | 若要容器内直接跑备份/清理工具，需要复制 `tools/`；否则宿主机用临时容器/挂载执行 |
+| HTTP/3 | 已在 `compose.prod.yaml` 初定开启 `443/udp` | 先按 Caddy 默认启用 HTTP/3；若 VPS 防火墙/网络不需要可删掉 UDP 映射，仅保留 TCP 80/443 |
+| `tools/` 是否进镜像 | 已复制 `tools/backup_data.py` 与 `tools/prune_checkpoints.py` | 容器内默认路径 `/app/data`；完整 `tools/` 其余开发/评估脚本仍不进镜像 |
 | 本机 Docker 测试数据 | 默认全新命名卷；不自动导入现有 `data/` | 需要导入时另做停服快照或 online backup 导入，不把 `data/` 放进仓库/镜像 |
 
 ---
@@ -270,7 +284,8 @@ Internet
 1. 阶段 1：新增 `Dockerfile`、`.dockerignore`、`compose.yaml`、`.env.example` 部署占位；在本机 Docker Desktop
    构建镜像、空卷启动、验证健康/聊天/天气/重启持久化；记录到本文件 §9；
 2. 阶段 2：公网最小安全改造（cookie Secure、CORS、docs 开关、管理员保护、注册开关、限流、备份工具）及单测；
-3. 阶段 3：新增 `Caddyfile` 与生产 compose override，准备 VPS/域名/密钥，按 §6 做全量冒烟与恢复演练；
+3. 阶段 3：已新增 `Caddyfile`、`compose.prod.yaml`、`.env.production.example` 并完成本机配置校验；
+   待 VPS/域名/DNS/密钥就绪后按 §6.3 执行上线与恢复演练；
 4. 每阶段完成后同步更新 `docs/todo.md`、`docs/done.md`、`README.md` 测试/部署基线；完成全部后把部署待办剪到 `docs/done.md`。
 
 ---
@@ -323,4 +338,18 @@ Internet
   随后重新 `up -d` 创建了空卷导致 `users=0`；以后清理前必须先核对容器内数据行数和
   `docker volume inspect <卷名>` 的 `CreatedAt`，无法证明卷属于本次测试时只用 `docker compose down`（不加 `-v`），
   未经用户明确确认禁止 `down -v`。
-- 阶段 3 未开始：尚无 `Caddyfile`、生产 compose override、域名/HTTPS 配置与 VPS 恢复演练。
+
+---
+
+### 9.3 阶段 3（仓库配置落地，本机校验）
+
+- **配置（本机校验）**：`Caddyfile` 通过 `caddy:2-alpine validate` → `Valid configuration`，
+  自动启用 HTTP→HTTPS 跳转；`APP_DOMAIN=example.com docker compose -f compose.yaml -f compose.prod.yaml config --quiet` 通过：
+  `services=[app, caddy]`，`app` 无发布端口、`expose=['8001']`，`caddy` 发布 `80/443 tcp + 443/udp`，
+  volumes 为 `boardgame_data / caddy_config / caddy_data`。新增 `tests/test_deploy_config.py` 3 条守卫；
+  `pytest -q` **613 passed, 19 deselected**，文档/架构守卫 17 passed。
+  注：本机 Docker Hub 直连拉取 `caddy:2-alpine` 超时，配置校验使用 `docker.m.daocloud.io/library/caddy:2-alpine` 镜像；
+  VPS 上线前需确认其 Docker 网络能拉取 Caddy 镜像，或改用可用镜像源。
+- **未执行（需真实 VPS/域名/DNS/SSH 凭据）**：VPS 系统初始化与防火墙、DNS A/AAAA 记录、真实证书签发、
+  `https://域名` 与 SSE 逐块输出验收、容器重建持久化、备份恢复与回滚演练；§6.3 清单保持未勾选。
+- 阶段 3 未完成：部署待办仍在 `docs/todo.md` 中。

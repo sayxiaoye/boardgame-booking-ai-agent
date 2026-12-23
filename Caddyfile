@@ -1,0 +1,31 @@
+# 生产环境 Caddy 反代配置（与 compose.prod.yaml 一起使用）。
+# APP_DOMAIN 由环境变量 / .env 提供，只写域名（例如 example.com），不要带 https://。
+# Caddy 会自动为域名申请并续期 Let's Encrypt 证书，并把 HTTP 重定向到 HTTPS。
+
+{$APP_DOMAIN} {
+	# `/chat/stream` 是 SSE，跳过压缩避免任何缓冲；其余响应启用压缩。
+	@compress not path /chat/stream
+	encode @compress zstd gzip
+
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	# 健康检查与 SSE 流式接口不缓存；SSE 必须逐块直通。
+	@no_cache path /health /chat/stream
+	header @no_cache Cache-Control "no-store"
+
+	reverse_proxy app:8001 {
+		# -1 = 立即 flush，避免 SSE 被反代缓冲。
+		flush_interval -1
+		# X-Forwarded-For / Proto / Host 由 Caddy 默认自动传给上游，不重复覆盖。
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

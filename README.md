@@ -493,7 +493,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **610 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、文档约定等守卫 |
+| `pytest` | **613 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **36 条**（`--runs 1` 全过，基线 `data/eval_reports/20261222_110841.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 
@@ -525,10 +525,22 @@ python tools/graph_mermaid.py --check   # 主图 / 提交子图文档是否与�
 
 - 首页聊天与预约入口：`/`。发送消息前需要登录。
 - 登录与注册：`/login`、`/register`
-- 知识库管理：`/knowledge`，无需登录
-- 主持人状态：`/host`，无需登录
-- 主持人排班：`/host_schedule`，无需登录
-- 用户行为分析：`/user_behavior`。页面可打开，读取分析和发送提醒时需要登录，并且只返回当前用户的数据。
+- 知识库管理：`/knowledge`，仅管理员（需在 `.env` 配置 `ADMIN_USERNAMES`）
+- 主持人状态：`/host`，仅管理员
+- 主持人排班：`/host_schedule`，仅管理员
+- 用户行为分析：`/user_behavior`，仅管理员页面；个人分析接口 `/api/user-behavior/analysis` 按当前登录用户隔离。
+
+## Docker 部署
+
+本机 Docker Desktop 验证（默认只绑定 `127.0.0.1:${APP_PORT:-8001}`）：
+
+```bash
+docker compose up -d
+```
+
+生产 VPS + Caddy HTTPS 配置见 `docs/deployment.md` §5：使用 `compose.prod.yaml` 叠加编排（只有 Caddy 暴露 80/443，app 只在 Compose 内网）、`Caddyfile` 反代与自动 HTTPS、`.env.production.example` 环境变量模板。
+
+> 不要在已有数据卷上执行 `docker compose down -v`：会删除命名卷里的账号、预约、会话和 checkpoints，且无法恢复。
 
 ## 后续规划
 
@@ -547,11 +559,11 @@ python tools/graph_mermaid.py --check   # 主图 / 提交子图文档是否与�
 
 ### 生产化能力
 
-- 为知识库和主持人管理补上权限控制。聊天、预约和行为数据已经按登录用户隔离。
+- 知识库和主持人管理的管理员权限控制已落地；聊天、预约和行为数据按登录用户隔离。
 - 实现分类结果里的支付和统计，目前这两类会回复暂不支持。
 - 增加更完整的异常处理和边界场景覆盖。
 - 优化向量检索性能、缓存策略和响应速度。
-- 支持 Docker 部署、云数据库和更标准的日志监控。
+- 在已有 Docker Compose 本地/生产配置基础上，继续补云数据库、集中日志监控与依赖锁文件。
 
 ## 项目价值
 

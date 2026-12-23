@@ -113,7 +113,8 @@ def test_cancelled_bookings_do_not_count_in_analysis(uid):
     from boardgame_booking.domain.user_behavior.pattern_analyzer import PatternAnalyzer
     from boardgame_booking.services import provider
 
-    start = datetime(2026, 12, 23, 14, 0)
+    # 用相对未来时间，避免写死日期后过了取消门槛引发随时间失效的失败
+    start = (datetime.now() + timedelta(days=2)).replace(hour=14, minute=0, second=0, microsecond=0)
     BookingDatabase(user_id=uid).save_booking(
         None, start, start + timedelta(minutes=45),
         {"game": "卡卡颂", "host_type": "self_play"}, "conv-c",
