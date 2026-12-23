@@ -4,11 +4,17 @@
 提供主持人信息和排班查询接口
 """
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import List, Optional
 from pydantic import BaseModel
 
-router = APIRouter(prefix="/api/hosts", tags=["主持人管理"])
+from boardgame_booking.api.auth import require_admin
+
+router = APIRouter(
+    prefix="/api/hosts",
+    tags=["主持人管理"],
+    dependencies=[Depends(require_admin)],
+)
 
 
 class HostResponse(BaseModel):

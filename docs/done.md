@@ -4,12 +4,43 @@
 >
 > **怎么用**：
 > 1. 完成一项 → 在 `docs/todo.md` 里把 `- [ ]` 改成 `- [x]`、补日期，再**整条剪到这里**（不复制，`todo.md` 不留已完成）；
-> 2. 每条写「做了什么 + 验证数据」，长文复盘写 `docs/postmortem.md`，教训不用重复抄进来；
+> 2. 每条写「做了什么 + 验证数据」，长文复盘写 `docs/postmortem.md`，教训不用重复抄进来；**影响数据安全的强制操作禁令在文件顶部显式标注**；
 > 3. 本文件只是历史，不登记待办（待办只认 `docs/todo.md`）。
+>
+> **Docker 命名卷清理禁令（2026-12-22 事故）**：`docker compose down -v` 会删除命名卷且无法恢复。
+> 阶段 2 冒烟清理由此误删过 `boardgame-booking-local_boardgame_data` 中已有 Docker 数据（账号、预约、会话、checkpoints）。
+> 清理前必须先用容器内 `SELECT count(*)` 查询 `users` / `bookings` / `conversations` / `conversation_messages`，
+> 并用 `docker volume inspect <卷名>` 核对 `CreatedAt`；无法证明该卷是本次测试新建的，只能使用
+> `docker compose down`（不加 `-v`）并保留卷；未经用户明确确认禁止执行 `down -v`。
 
 ---
 
 ## 已完成（最近在前）
+
+- [x] **2026/12/22_22:01:19 · 阶段 2 公网最小安全改造**（2026-12-22）——
+  新增 `config/security.py`（cookie Secure / CORS / docs / 管理员白名单 / 注册开关 / 限流阈值环境变量）、
+  `web/rate_limit.py`（单 worker 固定窗口中间件，429 + Retry-After）、`tools/backup_data.py`
+  （SQLite online backup + WAL 一致性 + 保留份数清理）；`main.py` 接入 docs/cookie/CORS/限流；
+  `api/auth.py` 增加 `require_admin`、注册开关与 `/api/auth/me` 的 `is_admin`；
+  `/api/knowledge*`、`/api/hosts*` 全部管理员保护，`/knowledge`、`/user_behavior`、`/user_behavior_analysis`、
+  `/host`、`/host_schedule` 页面管理员保护，首页对非管理员隐藏管理导航。
+  **验证**：`pytest -q` **610 passed, 19 deselected**（新增 `tests/test_security.py` 11 条、
+  `tests/test_backup_data.py` 5 条）；`node --check` 首页脚本通过；`docker compose config --quiet` 通过；
+  Docker 镜像重建成功（681 MB），容器内匿名管理面 401、普通用户 403，容器内备份工具成功生成快照；
+  验证后清理测试容器与卷。
+  **事故教训**：阶段 2 冒烟清理执行 `docker compose down -v` 误删命名卷中用户已有数据，随后重新 `up -d`
+  创建了空卷；此后清理前必须核对容器数据行数和 `docker volume inspect <卷名>` 的 `CreatedAt`，
+  无法证明该卷属于本次测试时只用 `docker compose down`（不加 `-v`），未经用户明确确认禁止 `down -v`。
+
+- [x] **2026/12/22_15:17:47 · 阶段 1 本机 Docker Desktop 容器化落地**（2026-12-22）——
+  新增 `Dockerfile`（`python:3.12-slim`、非 root `app` UID/GID 10001、单 worker、可选 `PIP_INDEX_URL` 构建参数）、
+  `.dockerignore`、`compose.yaml`（`127.0.0.1:${APP_PORT:-8001}`、命名卷 `boardgame_data:/app/data`、
+  `DATA_DIR=/app/data`、healthcheck、日志轮转）、`.env.example` 部署占位；`docs/deployment.md` 改写为
+  「本机 Docker Desktop → 公网安全改造 → VPS + Caddy」三阶段设计。
+  **验证**：`docker compose config --quiet` 通过；镜像 `boardgame-booking-ai-agent:local` 约 681 MB；
+  非 root `uid=10001(app)`；空卷启动完成种子 27 条 + 知识 13 篇 + 天气 MCP 连接，`/health` 返回 `{"ok": true}`
+  且容器 `healthy`；注册/登录/聊天/预约确认与天气建议正常；`--force-recreate` 后
+  `users=1`、`bookings=1`、`conversation_messages=6`、`conversations=1` 保留；验证后 `docker compose down -v` 清理测试卷。
 
 - [x] **2026/12/22_11:08:47 · 修复自助槽位被丢 + 未落单天气误出**（2026-12-22）——
   ① **片段循环缺口**：`graph/graph.py` 的 `book` 原来无条件直连 `commit`，一句话拆成多个片段时，

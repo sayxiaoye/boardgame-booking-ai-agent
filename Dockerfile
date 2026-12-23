@@ -18,6 +18,8 @@ RUN groupadd --gid 10001 app \
 COPY pyproject.toml ./
 COPY src ./src
 COPY mcp_servers ./mcp_servers
+# 容器内可执行备份/检查点清理工具（默认 DATA_DIR=/app/data，与工具默认路径一致）。
+COPY tools/backup_data.py tools/prune_checkpoints.py ./tools/
 
 RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" . \
     && mkdir -p /app/data \

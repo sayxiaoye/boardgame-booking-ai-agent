@@ -8,20 +8,21 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
-
-from boardgame_booking.api.host import router
 from boardgame_booking.services.host_service import HostService
 
 
-def _app() -> TestClient:
-    app = FastAPI()
-    app.include_router(router)
-    return TestClient(app)
+def _admin_client(app_client, monkeypatch, username="host-admin"):
+    """管理接口需要管理员；用完整 app 的 session + 临时用户库拿管理员会话。"""
+    monkeypatch.setenv("ADMIN_USERNAMES", username)
+    registered = app_client.post(
+        "/api/auth/register",
+        json={"username": username, "password": "long-enough", "display_name": "排班管理员"},
+    )
+    assert registered.status_code == 200
+    return app_client
 
 
-def test_cancelled_schedules_are_not_listed(monkeypatch):
+def test_cancelled_schedules_are_not_listed(monkeypatch, app_client):
     monkeypatch.setattr(
         HostService, "get_host_by_id",
         lambda self, host_id: {"id": host_id, "name": "陈屿", "gender": "男",
@@ -37,7 +38,7 @@ def test_cancelled_schedules_are_not_listed(monkeypatch):
         ],
     )
 
-    resp = _app().get("/api/hosts/1/schedule")
+    resp = _admin_client(app_client, monkeypatch).get("/api/hosts/1/schedule")
     assert resp.status_code == 200
     rows = resp.json()
     assert [r["id"] for r in rows] == [1], f"已取消的档期不该出现：{rows}"

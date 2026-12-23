@@ -1,12 +1,18 @@
 """
 知识库管理API
 """
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel
 
+from boardgame_booking.api.auth import require_admin
 
-router = APIRouter(prefix="/api/knowledge", tags=["知识库管理"])
+
+router = APIRouter(
+    prefix="/api/knowledge",
+    tags=["知识库管理"],
+    dependencies=[Depends(require_admin)],
+)
 
 async def _knowledge_service(request: Request | None = None):
     """取知识库服务：**优先用 lifespan 建好的那一份**（`app.state.knowledge_service`）。

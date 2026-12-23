@@ -13,7 +13,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
 
 from boardgame_booking.config.session_secret import require_session_secret
-from boardgame_booking.config import fingerprint, paths
+from boardgame_booking.config import fingerprint, paths, security
+from boardgame_booking.web.rate_limit import RateLimitMiddleware, RateLimiter
 import logging
 from contextlib import asynccontextmanager
 
@@ -125,12 +126,15 @@ def create_app() -> FastAPI:
     load_dotenv()
     session_secret = require_session_secret()
 
+    docs_on = security.docs_enabled()
+    cors_origins = security.cors_origins()
     app = FastAPI(
         title="智能预约AI代理",
         description="提供预约管理、智能咨询、用户行为分析等功能的API服务",
         version="1.0.0",
-        docs_url="/docs",
-        redoc_url="/redoc",
+        docs_url="/docs" if docs_on else None,
+        redoc_url="/redoc" if docs_on else None,
+        openapi_url="/openapi.json" if docs_on else None,
         lifespan=lifespan,
     )
 
@@ -138,14 +142,25 @@ def create_app() -> FastAPI:
         SessionMiddleware,
         secret_key=session_secret,
         same_site="lax",
-        https_only=False,
+        https_only=security.session_cookie_secure(),
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],  # 生产环境中应该设置具体的域名
+        allow_origins=cors_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+    )
+    rate_limiter = RateLimiter(security.rate_limit_rules())
+    app.state.rate_limiter = rate_limiter
+    app.add_middleware(RateLimitMiddleware, limiter=rate_limiter)
+    logger.info(
+        "安全配置：docs=%s cors=%s secure_cookie=%s registration=%s admin_whitelist=%d",
+        "on" if docs_on else "off",
+        cors_origins,
+        security.session_cookie_secure(),
+        security.registration_allowed(),
+        len(security.admin_usernames()),
     )
 
     # 注册异常处理器

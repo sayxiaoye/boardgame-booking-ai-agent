@@ -439,19 +439,19 @@
             <button class="nav-btn" id="login-link" onclick="window.location.href='/login'">登录</button>
             <button class="nav-btn" id="register-link" onclick="window.location.href='/register'">注册</button>
             <button class="nav-btn" id="logout-btn" type="button" style="display:none">退出</button>
-            <button class="nav-btn" onclick="window.location.href='/user_behavior'">
+            <button class="nav-btn" id="nav-user-behavior" data-admin-only="1" style="display:none" onclick="window.location.href='/user_behavior'">
                 <i class="fas fa-chart-line"></i>
                 用户行为分析
             </button>
-            <button class="nav-btn" onclick="window.location.href='/knowledge'">
+            <button class="nav-btn" id="nav-knowledge" data-admin-only="1" style="display:none" onclick="window.location.href='/knowledge'">
                 <i class="fas fa-database"></i>
                 知识库管理
             </button>
-            <button class="nav-btn" onclick="window.location.href='/host'">
+            <button class="nav-btn" id="nav-host" data-admin-only="1" style="display:none" onclick="window.location.href='/host'">
                 <i class="fas fa-users"></i>
                 主持人状态
             </button>
-            <button class="nav-btn" onclick="window.location.href='/host_schedule'">
+            <button class="nav-btn" id="nav-host-schedule" data-admin-only="1" style="display:none" onclick="window.location.href='/host_schedule'">
                 <i class="fas fa-calendar-alt"></i>
                 主持人排班
             </button>
@@ -912,6 +912,10 @@
                 registerLink.style.display = 'inline-flex';
                 logoutBtn.style.display = 'none';
             }
+            const isAdmin = !!(data.authenticated && data.is_admin);
+            document.querySelectorAll('[data-admin-only="1"]').forEach(function(el) {
+                el.style.display = isAdmin ? 'inline-flex' : 'none';
+            });
             return data;
         } catch (err) {
             console.error('获取账号信息失败:', err);

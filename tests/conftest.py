@@ -25,6 +25,21 @@ import pytest
 os.environ["LANGSMITH_TRACING"] = "false"
 os.environ["LANGCHAIN_TRACING_V2"] = "false"
 
+# 1b) 安全开关在单测里固定回本地默认值，避免开发机 .env 改过生产开关导致用例漂移；
+#     需要测开关的分支自己在用例里 monkeypatch.setenv。
+os.environ["ADMIN_USERNAMES"] = ""
+os.environ["ALLOW_REGISTRATION"] = "1"
+os.environ["ENABLE_DOCS"] = "1"
+os.environ["SESSION_COOKIE_SECURE"] = "0"
+os.environ.pop("CORS_ORIGINS", None)
+for _name in (
+    "RATE_LIMIT_CHAT_COUNT",
+    "RATE_LIMIT_CHAT_WINDOW_SECONDS",
+    "RATE_LIMIT_AUTH_COUNT",
+    "RATE_LIMIT_AUTH_WINDOW_SECONDS",
+):
+    os.environ.pop(_name, None)
+
 # 2) 数据目录 / 数据库指到会话临时目录：config/paths.py 在 import 时读一次 DATA_DIR /
 #    DATABASE_URL 并把 DEFAULT_DSN 绑进各处的默认参数，所以在这里设完之后，
 #    SessionManager() / AuthService() / BookingDatabase() / 诊断库 / checkpoints
@@ -57,6 +72,19 @@ def _diagnostics_in_tmp(tmp_path, monkeypatch):
 
     monkeypatch.setattr(diagnostics, "DB_PATH", str(tmp_path / "turn_diagnostics.db"))
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    """共享的 main.app 跨用例累计限流计数会误伤后面的用例；每个用例开始前清零。"""
+    import sys
+
+    main_module = sys.modules.get("boardgame_booking.main")
+    if main_module is not None:
+        limiter = getattr(getattr(main_module.app, "state", None), "rate_limiter", None)
+        if limiter is not None:
+            limiter.clear()
+    yield
 
 
 @pytest.fixture

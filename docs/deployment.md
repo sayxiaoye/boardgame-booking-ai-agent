@@ -1,9 +1,9 @@
 # 部署设计（本机 Docker Desktop → 公网安全改造 → VPS + Caddy）
 
-> 状态：**阶段 1 已落地并验证；阶段 2 / 3 未开始**
+> 状态：**阶段 1 / 2 已落地并验证（2026-12-22）；阶段 3 未开始**
 > 路线：先用 Windows 本机 Docker Desktop 验证镜像、数据卷与初始化；再补公网最小安全改造；最后部署到单机低配 Linux VPS + Caddy HTTPS。
 > 主线（2026-12-21 拍板）：**单机低配 Linux VPS + Docker Compose（单 worker）+ Caddy HTTPS 反向代理 + 持久化数据卷**。
-> 本文件定义三个阶段各自的边界、文件、验收与待标定项；阶段 2 / 3 确认后再写对应代码与配置。
+> 本文件定义三个阶段各自的边界、文件、验收与待标定项；阶段 3 确认后再写对应配置。
 
 ---
 
@@ -121,6 +121,7 @@ Windows 宿主机（Docker Desktop，Linux containers）
 | 应用进程 | 单个 uvicorn worker | `--workers 1`；不写 `--reload`；不配置多副本 |
 | 应用端口 | 宿主机只绑定 `127.0.0.1:${APP_PORT:-8001}` | `app` 容器内监听 `0.0.0.0:8001`；默认 `APP_PORT=8001`，与本机旧 uvicorn 冲突时可设 `8010` |
 | 数据目录 | 命名卷 `boardgame_data` 挂 `/app/data`，`DATA_DIR=/app/data` | **不要把 Windows `./data` bind mount 进容器**；SQLite + WAL 在 Docker Desktop 文件共享上风险更高；业务库、checkpoints、诊断都在卷里 |
+| 命名卷清理 | 默认保留命名卷；未经明确确认禁止 `docker compose down -v` | 清理前先用 `docker compose exec -T app python -c ...` 查 `users` / `bookings` / `conversations` / `conversation_messages` 行数，并用 `docker volume inspect <卷名>` 核对 `CreatedAt`；无法证明该卷是本次测试新建的，只能用 `docker compose down`（不加 `-v`）并保留卷 |
 | 数据初始化 | 默认空卷启动 | 不设置 `SKIP_SYSTEM_INIT`；首次启动执行种子、知识库向量初始化；需要有效 Embedding Key 与外网；已有数据卷跳过种子 |
 | 环境变量 | 宿主机 `.env`（不进镜像、不进 git）+ Compose `env_file` | `compose.yaml` 的 `environment` 只写非敏感覆写；`SESSION_SECRET` / 模型 Key 只在 `.env` |
 | 健康检查 | 容器内 `python -c` 请求 `http://127.0.0.1:8001/health` | 不额外安装 curl；`EXPOSE_FINGERPRINT=0` 下期望 `{"ok": true}`；首次种子可能访问 Embedding API，`start_period` 120s 为初定值 |
@@ -140,14 +141,14 @@ Windows 宿主机（Docker Desktop，Linux containers）
 - [ ] 注册/登录可用；普通聊天正常回复；`/chat/stream` 能逐块输出；天气 MCP 在容器内能启动并返回天气事实与建议；
 - [ ] `docker compose restart app` 或 `docker compose up -d --force-recreate`（不删卷）后，账号、历史消息、
       已落单预约、未完成 pending 仍在；
-- [ ] `docker compose down` 后命名卷仍在；`docker compose down -v` 只用于清空本机测试数据；
+- [ ] `docker compose down` 后命名卷仍在；**未经明确确认禁止 `docker compose down -v`**。清理前先核对容器内数据行数与 `docker volume inspect <卷名>` 的 `CreatedAt`；无法证明该卷是本次测试新建的，只能 `docker compose down` 并保留卷；
 - [ ] 新增安全开关/限流/备份等不在阶段 1 实施，留到阶段 2。
 
 ### 3.5 已知边界与排障
 
 - 首次空卷启动 seed 需要有效 `EMBEDDING_API_KEY` 与外网；失败时看 `docker compose logs app`，不要在日志里打印 `.env`。
 - 本机旧 `uvicorn` 可能占用 8001：先停旧服务，或用 `APP_PORT=8010 docker compose up -d`。
-- `docker compose down -v` 会删除命名卷 `boardgame_data`，只用于本机测试；不要对含真实数据的卷执行。
+- **硬性禁令（2026-12-22 事故）**：`docker compose down -v` 会删除命名卷 `boardgame-booking-local_boardgame_data`（挂载 `/app/data`）；每次清理前必须查容器内 `users` / `bookings` / `conversations` / `conversation_messages` 行数并用 `docker volume inspect <卷名>` 核对 `CreatedAt`。无法证明该卷是本次测试新建的，只能执行 `docker compose down`（不加 `-v`）并保留卷；**未经用户明确确认禁止执行 `down -v`**。本次阶段 2 冒烟清理曾误删该卷中用户已有数据（含账号、预约、会话、checkpoints），且无法恢复。
 - 不要把现有本地 `data/` 直接挂进容器或复制进仓库；需要迁入时先停旧服务，用 SQLite backup 或停服快照方式导入新卷，并单独记录。
 
 ---
@@ -163,22 +164,27 @@ Windows 宿主机（Docker Desktop，Linux containers）
 3. **关闭接口文档**：`ENABLE_DOCS=0` 时 `docs_url=None`、`redoc_url=None`；生产设 0，避免公网暴露
    `/docs`、`/redoc`、`/openapi.json`；开发默认开启。
 4. **管理面保护**：当前 `/knowledge`、`/user_behavior`、`/host`、`/host_schedule` 页面和
-   `/api/knowledge*`、`/api/hosts*` 没有登录保护。做法为新增管理员白名单 `ADMIN_USERNAMES`（逗号分隔用户名）
-   与 `require_admin`，保护管理页与知识库/主持人读写接口；普通用户只保留聊天/个人行为接口；
-   未配置白名单时默认拒绝管理面（开发可在 `.env` 配置自己的用户名）。是否把读接口 `/api/hosts` 也列为管理员
-   接口、以及是否需要数据库角色字段，待标定；本阶段优先最小白名单，不新增用户表字段。
+   `/api/knowledge*`、`/api/hosts*` 没有登录保护。新增管理员白名单 `ADMIN_USERNAMES`（逗号分隔用户名）
+   与 `require_admin`，保护管理页、`/user_behavior_analysis` 以及知识库/主持人全部接口（包括 `/api/hosts` 读接口）；
+   普通用户只保留聊天/个人行为接口；未配置白名单时默认拒绝管理面（开发可在 `.env` 配置自己的用户名）。
+   `/api/auth/me` 在已登录时返回 `is_admin`，首页对非管理员隐藏管理导航按钮。本阶段不新增用户表角色字段。
 5. **开放注册控制**：新增 `ALLOW_REGISTRATION`（默认 true 保持本地测试）；公网初始化管理员后可设 0，
    关闭 `POST /api/auth/register`（返回 403/明确提示）；避免陌生人可注册后占用模型额度或触达管理面。
-6. **基础限流**：单 worker 架构下使用进程内固定窗口（不引入 Redis），对 `POST /chat`、`POST /chat/stream`、
-   `POST /api/auth/login`、`POST /api/auth/register` 按 IP + 路由限流，超限返回 429；阈值是**初定值**、
-   非上线设定（如聊天 20 次/分钟、登录/注册 10 次/5 分钟），实现前确认具体数值与是否改为 Caddy/Cloudflare 层。
+6. **基础限流**：单 worker 架构下使用进程内固定窗口（不引入 Redis），对 `POST /chat`、`POST /chat/stream`
+   （共用 `chat` 桶）和 `POST /api/auth/login`、`POST /api/auth/register`（共用 `auth` 桶）按 client IP 限流，
+   超限返回 429 并带 `Retry-After`；阈值用 `RATE_LIMIT_CHAT_COUNT` / `RATE_LIMIT_CHAT_WINDOW_SECONDS`、
+   `RATE_LIMIT_AUTH_COUNT` / `RATE_LIMIT_AUTH_WINDOW_SECONDS` 配置，设为 0 可关闭该桶。
+   默认 20 次/分钟、10 次/5 分钟是**初定值**、非上线设定；状态保存在单进程内存中，重启清零；
+   阶段 3 反向代理后需确认 uvicorn 可信代理头配置，避免所有客户端共用 Caddy 的 IP。
 7. **备份与清理工具**：
-   - 新增 `tools/backup_data.py`（或文档化运维命令）：用 SQLite online backup API 对
-     `boardgame_booking.db` 与 `checkpoints.db` 做一致性快照到 `DATA_DIR/backups/<timestamp>/`，
-     避免直接拷贝带 WAL 的数据库文件；保留份数初定 7 份、频率初定每日一次（初定值）；
-   - 清理检查点复用现有 `tools/prune_checkpoints.py --orphans --apply --vacuum`（需保证容器内 `/app/data` 与工具默认
-     路径一致，或让工具读 `DATA_DIR`）；清理前自动备份。
-8. **测试**：为上述环境开关/权限/限流/脱敏行为补单元测试，保持现有 594 passed / 19 deselected 基线，
+   - 已新增 `tools/backup_data.py`：用 SQLite online backup API 对 `boardgame_booking.db` 与
+     `checkpoints.db` 做一致性快照到 `<DATA_DIR>/backups/<YYYYMMDD_HHMMSS>/`，避免直接拷贝带 WAL 的数据库文件；
+     `--keep` 初定保留 7 份、只清理时间戳命名的旧快照；`--no-prune` 可关闭清理；
+   - 清理检查点复用现有 `tools/prune_checkpoints.py --orphans --apply --vacuum`；镜像保留
+     `/app/tools/backup_data.py` 与 `/app/tools/prune_checkpoints.py`，默认路径与容器 `/app/data` 一致；
+   - 备份/清理频率（每日一次、保留 7 份）仍为初定值，备份失败告警与异地备份未做。
+8. **测试**：新增 `tests/test_security.py`（开关解析、docs/cookie/CORS、管理员保护、注册开关、限流）与
+   `tests/test_backup_data.py`（online backup、WAL、保留份数、CLI）；全量 **610 passed / 19 deselected**，
    部署配置用 `docker compose config --quiet`、构建与冒烟验证。
 
 ---
@@ -273,4 +279,48 @@ Internet
 
 ### 9.1 阶段 1（本机 Docker Desktop）
 
-（实现并验证后在此记录：构建结果、镜像大小、首次启动耗时、健康检查、卷名称、验证命令与实际结果、偏差与未完成项。）
+- 环境：Windows Docker Desktop，Docker `29.10.2`、Compose `v5.8.1`，Linux containers。
+- 新增：`Dockerfile`、`.dockerignore`、`compose.yaml`、`.env.example` 部署占位；`docs/deployment.md` 改为三阶段设计。
+- 构建：`docker compose config --quiet` 通过；`PIP_INDEX_URL=https://mirrors.aliyun.com/pypi/simple docker compose build` 成功，
+  镜像 `boardgame-booking-ai-agent:local` 约 **681 MB**。本机直连 PyPI 下载慢且无 lockfile 触发 resolver 回溯，
+  首次构建约 11 分钟；`PIP_INDEX_URL` 是可选构建参数（默认官方 PyPI）。
+- 镜像检查：`uid=10001(app) gid=10001(app)`；`/app/pyproject.toml`、`/app/src/boardgame_booking/main.py`、
+  `/app/mcp_servers/weather/server.py` 存在；`/app/.env` 与 `/app/data/boardgame_booking.db` 不存在；
+  `/app/data` 归属 `app:app`。
+- 启动：因本机开发服务占用 8001，使用 `APP_PORT=8010 docker compose up -d`（只绑定 `127.0.0.1:8010`）。
+  空命名卷首次启动完成种子（27 条）与知识库（13 篇，调用 Embedding API）；日志出现「天气 MCP 已连接：server.py」；
+  `/health` 返回 `{"ok": true}`；容器健康状态 `healthy`。
+- 冒烟：注册测试账号并登录成功；首页 200；`/chat/stream` 聊天、预约确认与成功回复正常；
+  预约后天气助手返回事实与建议（「很冷，注意防寒~」）。
+- 持久化：`docker compose up -d --force-recreate` 重建 app 容器（保留命名卷）后，
+  `users=1`、`bookings=1`、`conversation_messages=6`、`conversations=1` 均保留；原账号登录 200，
+  会话最新消息接口返回 6 条；预约记录仍为 `璀璨宝石 / 2026-12-23 15:00 / booked / self_play`。
+- 清理：验证后执行 `docker compose down -v` 删除本机测试容器、网络与测试卷 `boardgame-booking-local_boardgame_data`；
+  保留本地镜像 `boardgame-booking-ai-agent:local`。未修改用户本地 `data/`。
+- 偏差与后续：`Dockerfile` / `compose.yaml` / `.env.example` 增加可选 `PIP_INDEX_URL` 构建参数（为内网/慢网络保留，
+  默认官方 PyPI）；暂无 lockfile，依赖解析耗时较长，锁文件/依赖审计留在后续工程化项。
+
+### 9.2 阶段 2（公网最小安全改造）
+
+- 配置层：新增 `config/security.py`，读取 `SESSION_COOKIE_SECURE`、`CORS_ORIGINS`、`ENABLE_DOCS`、
+  `ADMIN_USERNAMES`、`ALLOW_REGISTRATION`、`RATE_LIMIT_*`；均在调用时读环境变量，`.env.example` 已补注释占位。
+- HTTP 层：`main.py` 接入 docs 开关、cookie Secure、CORS 来源；新增 `web/rate_limit.py` 固定窗口限流中间件，
+  按 app 实例保存状态，超限 429 + `Retry-After`；启动日志打印当前安全配置（不打印密钥）。
+- 权限：`api/auth.py` 新增 `require_admin` / 注册开关检查；`/api/knowledge*`、`/api/hosts*` 全部加管理员依赖；
+  `/knowledge`、`/user_behavior`、`/user_behavior_analysis`、`/host`、`/host_schedule` 页面加管理员保护；
+  未配置白名单默认拒绝；首页对非管理员隐藏管理导航按钮。
+- 备份：新增 `tools/backup_data.py`（online backup、WAL 一致性、保留份数清理、CLI）；Dockerfile 复制
+  `tools/backup_data.py` 与 `tools/prune_checkpoints.py` 进镜像。
+- 测试：`pytest -q` **610 passed, 19 deselected**；新增 `tests/test_security.py` 11 条和
+  `tests/test_backup_data.py` 5 条；备份 CLI 对临时数据副本实跑生成 `backups/<timestamp>/boardgame_booking.db`；
+  `node --check` 首页脚本语法通过；`docker compose config --quiet` 通过。
+- Docker 冒烟：镜像重建后仍有 `uid=10001(app)`、681 MB，含 `config/security.py`、`web/rate_limit.py`、
+  `tools/backup_data.py`、`tools/prune_checkpoints.py`；`APP_PORT=8010 docker compose up -d` 后 `/health` 正常，
+  匿名访问 `/host`、`/host_schedule`、`/knowledge`、`/user_behavior`、`/api/hosts/`、`/api/knowledge/` 均 401，
+  普通登录用户均 403；容器内 `python /app/tools/backup_data.py --keep 2` 成功生成
+  `/app/data/backups/20261222_140112/{boardgame_booking.db,checkpoints.db}`；验证后清理测试容器与卷。
+- **事故与教训（2026-12-22）**：上述冒烟清理执行了 `docker compose down -v`，误删命名卷中用户已有数据，
+  随后重新 `up -d` 创建了空卷导致 `users=0`；以后清理前必须先核对容器内数据行数和
+  `docker volume inspect <卷名>` 的 `CreatedAt`，无法证明卷属于本次测试时只用 `docker compose down`（不加 `-v`），
+  未经用户明确确认禁止 `down -v`。
+- 阶段 3 未开始：尚无 `Caddyfile`、生产 compose override、域名/HTTPS 配置与 VPS 恢复演练。

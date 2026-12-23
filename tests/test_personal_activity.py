@@ -115,11 +115,11 @@ def test_anonymous_chat_is_rejected_before_agent_and_writes_nothing(client, monk
     assert _behavior_count() == before
 
 
-def test_public_pages_do_not_require_login_or_write_behavior(client):
+def test_management_pages_require_admin_without_writing_behavior(client):
     before = _behavior_count()
-    for path in ("/host", "/host_schedule", "/knowledge"):
+    for path in ("/host", "/host_schedule", "/knowledge", "/user_behavior", "/user_behavior_analysis"):
         response = client.get(path)
-        assert response.status_code == 200
+        assert response.status_code == 401
         assert response.text
     assert _behavior_count() == before
 
@@ -203,7 +203,7 @@ def test_two_users_keep_slots_bookings_analysis_and_logout(client, monkeypatch):
         assert analysis_b.json()["favorite_service"] == "只属于乙"
 
         page = client.get("/user_behavior")
-        assert page.status_code == 200
+        assert page.status_code == 403
         assert "default_user" not in page.text
 
         client.post("/api/auth/logout")
