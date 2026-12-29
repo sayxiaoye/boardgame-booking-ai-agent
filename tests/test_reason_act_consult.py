@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 from datetime import datetime
 
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from boardgame_booking.config import reason_act_consult
+from boardgame_booking.config.reason_act_consult import ReasonActBudgets
 from boardgame_booking.config.store import CITY
 from boardgame_booking.domain.factual.responder import FactualResponder
 from boardgame_booking.graph import Deps
+from boardgame_booking.graph.clock import now_iso
 from boardgame_booking.graph.nodes.consult import FAIL, make_consult_nodes
 from boardgame_booking.graph.nodes.entry import make_entry_nodes
 from boardgame_booking.graph.pending import CLARIFY_FALLBACK_TEXT, new_pending
@@ -199,8 +202,26 @@ def _deps(llm, *, factual=None, consultant=None, weather=None, database=None, ca
     )
 
 
+_TEST_BUDGET_ENV = {
+    "CONSULT_REASON_ACT_MAX_TOOL_ROUNDS": "3",
+    "CONSULT_REASON_ACT_MAX_MODEL_CALLS": "4",
+    "CONSULT_REASON_ACT_MAX_TOOL_CALLS_PER_ROUND": "4",
+    "CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS": "2",
+}
+
+
+def _set_budget_env(monkeypatch, **overrides):
+    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    values = {**_TEST_BUDGET_ENV, **{k: str(v) for k, v in overrides.items()}}
+    for name, value in values.items():
+        monkeypatch.setenv(name, value)
+
+
 def _call(monkeypatch, deps, state):
     monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    for name, value in _TEST_BUDGET_ENV.items():
+        if name not in os.environ:
+            monkeypatch.setenv(name, value)
     nodes = make_consult_nodes(deps)
     return asyncio.run(nodes["consult"](state))
 
@@ -209,21 +230,51 @@ def _tools_by_name(deps, **kwargs):
     return {tool.name: tool for tool in build_reason_act_consult_tools(deps, **kwargs)}
 
 
-def test_react_flag_defaults_off_and_parses(monkeypatch):
+def test_react_flag_defaults_off_and_budgets_require_env(monkeypatch):
     monkeypatch.delenv("CONSULT_REASON_ACT", raising=False)
-    monkeypatch.delenv("CONSULT_REASON_ACT_MAX_STEPS", raising=False)
+    for name in (*_TEST_BUDGET_ENV, "CONSULT_REASON_ACT_MAX_STEPS"):
+        monkeypatch.delenv(name, raising=False)
     assert reason_act_consult.enabled() is False
-    assert reason_act_consult.max_steps() == 3
+
+    # 没有代码默认值：启用前后缺任何一项都直接报错
+    with pytest.raises(ValueError):
+        reason_act_consult.load_budgets()
 
     monkeypatch.setenv("CONSULT_REASON_ACT", "1")
-    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "2")
-    assert reason_act_consult.enabled() is True
-    assert reason_act_consult.max_steps() == 2
+    with pytest.raises(ValueError):
+        reason_act_consult.load_budgets()
 
-    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "bad")
-    assert reason_act_consult.max_steps() == 3
-    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "99")
-    assert reason_act_consult.max_steps() == 10
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_TOOL_ROUNDS", "2")
+    with pytest.raises(ValueError):
+        reason_act_consult.load_budgets()
+
+    _set_budget_env(
+        monkeypatch,
+        CONSULT_REASON_ACT_MAX_TOOL_ROUNDS="2",
+        CONSULT_REASON_ACT_MAX_MODEL_CALLS="5",
+        CONSULT_REASON_ACT_MAX_TOOL_CALLS_PER_ROUND="3",
+        CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS="1",
+    )
+    assert reason_act_consult.load_budgets() == ReasonActBudgets(
+        max_tool_rounds=2,
+        max_model_calls=5,
+        max_tool_calls_per_round=3,
+        max_clarify_rounds=1,
+    )
+
+    # 旧变量名不兼容，且缺新变量时必须报错
+    monkeypatch.delenv("CONSULT_REASON_ACT_MAX_TOOL_ROUNDS", raising=False)
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "1")
+    with pytest.raises(ValueError):
+        reason_act_consult.load_budgets()
+
+    _set_budget_env(monkeypatch)
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_MODEL_CALLS", "bad")
+    with pytest.raises(ValueError):
+        reason_act_consult.load_budgets()
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_MODEL_CALLS", "0")
+    with pytest.raises(ValueError):
+        reason_act_consult.load_budgets()
 
 
 def test_tools_are_seven_readonly_plus_clarify_and_no_old_lookup_store_facts():
@@ -409,8 +460,8 @@ def test_reason_act_consult_only_exposes_readonly_tools_and_rejects_others(monke
     )
 
 
-def test_reason_act_consult_max_steps_is_bounded(monkeypatch):
-    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "2")
+def test_reason_act_consult_max_tool_rounds_forces_summary(monkeypatch):
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_TOOL_ROUNDS", "2")
     kb = FakeKb()
     llm = FakeToolChatModel(
         [
@@ -436,7 +487,37 @@ def test_reason_act_consult_max_steps_is_bounded(monkeypatch):
                     }
                 ],
             ),
-            AIMessage(content="不应该被调用"),
+            AIMessage(content="根据已查询到的资料：场地费 50 元/小时。"),
+        ]
+    )
+    out = _call(monkeypatch, _deps(llm, consultant=kb), _state("场地费"))
+
+    assert "场地费 50 元/小时" in out["replies"][0]
+    assert FAIL not in out["replies"][0]
+    assert len(llm.calls) == 3, "2 轮工具 + 1 次强制总结"
+    assert len(kb.calls) == 2
+    summary_messages = llm.calls[2]
+    assert any("工具调用预算已用尽" in str(m.content) for m in summary_messages)
+    assert out["diag"]["path"] == "react"
+
+
+def test_reason_act_consult_summary_failure_falls_back(monkeypatch):
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_TOOL_ROUNDS", "1")
+    kb = FakeKb()
+    llm = FakeToolChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_knowledge",
+                        "args": {"query": "场地费"},
+                        "id": "call-a",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            AIMessage(content=""),
         ]
     )
     out = _call(monkeypatch, _deps(llm, consultant=kb), _state("场地费"))
@@ -444,7 +525,105 @@ def test_reason_act_consult_max_steps_is_bounded(monkeypatch):
     assert FAIL in out["replies"][0]
     assert len(llm.calls) == 2
     assert len(kb.calls) == 1
+
+
+def test_react_consult_max_tool_calls_per_round_limits_extra_calls(monkeypatch):
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_TOOL_CALLS_PER_ROUND", "1")
+    kb = FakeKb()
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "search_knowledge",
+                    "args": {"query": "场地费"},
+                    "id": "call-1",
+                    "type": "tool_call",
+                },
+                {
+                    "name": "search_knowledge",
+                    "args": {"query": "主持费"},
+                    "id": "call-2",
+                    "type": "tool_call",
+                },
+            ],
+        ),
+        AIMessage(content="场地费 50 元/小时。"),
+    ])
+    out = _call(monkeypatch, _deps(llm, consultant=kb), _state("收费"))
+
+    assert "50 元" in out["replies"][0]
+    assert kb.calls == ["场地费"], "同一轮超过上限的第二个工具不应执行"
+    assert len(llm.calls) == 2
     assert out["diag"]["path"] == "react"
+
+
+def test_reason_act_consult_max_model_calls_is_hard_cap(monkeypatch):
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_TOOL_ROUNDS", "5")
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_MODEL_CALLS", "2")
+    kb = FakeKb()
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": "search_knowledge",
+                "args": {"query": "场地费"},
+                "id": "call-1",
+                "type": "tool_call",
+            }],
+        ),
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": "search_knowledge",
+                "args": {"query": "主持费"},
+                "id": "call-2",
+                "type": "tool_call",
+            }],
+        ),
+        AIMessage(content="不应该再调用模型"),
+    ])
+    out = _call(monkeypatch, _deps(llm, consultant=kb), _state("收费"))
+
+    assert FAIL in out["replies"][0]
+    assert len(llm.calls) == 2, "达到 max_model_calls 后不能再调用大模型"
+    assert kb.calls == ["场地费"], "第 2 次模型调用返回的 tool_calls 不再执行业务工具"
+    assert out["diag"]["path"] == "react"
+
+
+def test_reason_act_consult_max_clarify_rounds_config(monkeypatch):
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS", "1")
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": CLARIFY_TOOL_NAME,
+                "args": {"question": "你想问哪款游戏的玩法？", "missing": "game"},
+                "id": "ask-2",
+                "type": "tool_call",
+            }],
+        )
+    ])
+    state = {
+        "items": [{
+            "intent": "question",
+            "source_pref": "auto",
+            "fragment": "怎么玩",
+            "understood": "怎么玩",
+            "slots": {},
+            "clarify_round": 1,
+        }],
+        "cursor": 0,
+        "draft": {},
+        "pending": {},
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+    }
+    out = _call(monkeypatch, _deps(llm, consultant=FakeKb()), state)
+
+    assert out["replies"][0].endswith(CLARIFY_FALLBACK_TEXT)
+    assert out.get("pending", {}) == {}
+    assert len(llm.calls) == 1
 
 
 def test_reason_act_consult_bind_failure_falls_back_to_legacy(monkeypatch):
@@ -453,7 +632,7 @@ def test_reason_act_consult_bind_failure_falls_back_to_legacy(monkeypatch):
             raise RuntimeError("model does not support tools")
 
     kb = FakeKb("legacy 知识库回答")
-    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    _set_budget_env(monkeypatch)
     nodes = make_consult_nodes(_deps(BrokenBindModel(), consultant=kb))
     out = asyncio.run(nodes["consult"](_state("场地费多少？")))
 
@@ -628,7 +807,7 @@ def test_consult_clarify_pending_is_replayed_by_entry_and_resumes_react(monkeypa
         "content": "血染钟楼是社交推理游戏，白天讨论投票，夜里按身份行动。",
     }])
     catalog = FakeCatalog(["血染钟楼", "晴日岛"])
-    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    _set_budget_env(monkeypatch)
     pq = new_pending(
         source="consult",
         original_question="怎么玩",
@@ -693,7 +872,7 @@ def test_vague_reply_to_consult_pending_returns_fallback():
             "missing": ["game"],
             "expected": "slot_value",
             "asked_turn": 1,
-            "asked_at": "2026-12-28T12:00:00+08:00",
+            "asked_at": now_iso(),
             "text": "请问你想问哪款游戏的玩法？",
             "source_detail": "auto",
             "clarify_round": 1,
@@ -727,7 +906,12 @@ def test_run_reason_act_consult_returns_trace_and_handles_empty_final():
             _deps(EmptyModel(), consultant=FakeKb()),
             query="场地费",
             draft={},
-            max_steps=2,
+            budgets=ReasonActBudgets(
+                max_tool_rounds=2,
+                max_model_calls=3,
+                max_tool_calls_per_round=2,
+                max_clarify_rounds=2,
+            ),
         )
     )
     assert result["text"] == ""

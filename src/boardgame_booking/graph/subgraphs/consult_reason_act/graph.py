@@ -1,13 +1,14 @@
 """consult ReAct 子图的 Loop 面：节点、路由、编译与 runner。
 
-- `call_model` / `run_tools`：两个图节点，只返回自己负责的字段；
+- `call_model` / `run_tools` / `summarize`：三个图节点；
 - `route_after_model` / `route_after_tools`：条件边；
 - `build_reason_act_consult_graph`：编译子图（无独立 checkpointer）；
 - `run_reason_act_consult`：唯一入口 —— 解析本轮主语、装初始消息、跑图、按 `ReasonActConsultResult` 返回。
 
 公共工具层在 `graph/tools/`：本子图只负责组合只读工具 + 澄清工具，
 工具执行与澄清上限交给 `ToolExecutionMiddleware`。
-只读边界：图上没有任何写库节点；澄清（`pending_ask`）或达到步数/追问上限时立即结束。
+工具轮次达到 `max_tool_rounds` 后不再绑定工具，进入一次无工具的强制总结；
+澄清（`pending_ask`）优先结束本轮。只读边界：没有任何写库节点。
 """
 
 from __future__ import annotations
@@ -17,14 +18,18 @@ from typing import Any, Dict, List, Optional
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.graph import END, START, StateGraph
 
-from boardgame_booking.graph.subgraphs.consult_reason_act.prompts import system_prompt, user_prompt
+from boardgame_booking.config.reason_act_consult import ReasonActBudgets
+from boardgame_booking.graph.subgraphs.consult_reason_act.prompts import (
+    summary_prompt,
+    system_prompt,
+    user_prompt,
+)
 from boardgame_booking.graph.subgraphs.consult_reason_act.state import (
     ReasonActConsultResult,
     ReasonActConsultState,
 )
 from boardgame_booking.graph.tools import (
     ALLOWED_TOOL_NAMES,
-    MAX_CLARIFY_ROUNDS,
     ToolExecutionMiddleware,
     build_clarify_tool,
     build_readonly_tools,
@@ -76,23 +81,30 @@ def resolve_subject_game(
 def build_reason_act_consult_graph(
     deps,
     *,
-    max_steps: int,
+    budgets: ReasonActBudgets,
     conversation_id: str = "default",
     subject_game: Optional[str] = None,
     clarify_round: int = 0,
 ):
     """编译 consult 专用的只读 ReAct 子图（无独立 checkpointer）。
 
-    clarify_round 是上一轮已经用掉的连续澄清轮次（0/1/2），
-    用于在本轮模型再次澄清时控制最多 2 轮上限。
+    budgets 是环境变量读取出的四项预算，不在本层设默认值：
+    - max_tool_rounds 只限制“执行工具”的轮次；触顶后固定多调用一次无工具总结；
+    - max_model_calls 是模型调用总次数硬上限（含总结）；用尽后直接返回兜底，不再调模型；
+    - max_tool_calls_per_round 限制单轮执行工具数量，超出部分不执行并回填错误观察；
+    - max_clarify_rounds 控制连续澄清追问上限。
+    clarify_round 是上一轮已经用掉的连续澄清轮次。
     """
+    max_tool_rounds = budgets.max_tool_rounds
+    max_model_calls = budgets.max_model_calls
     tools = build_reason_act_consult_tools(
         deps, conversation_id=conversation_id, subject_game=subject_game
     )
     middleware = ToolExecutionMiddleware(
         tools,
         allowed_names=ALLOWED_TOOL_NAMES,
-        max_clarify_rounds=MAX_CLARIFY_ROUNDS,
+        max_clarify_rounds=budgets.max_clarify_rounds,
+        max_tool_calls_per_round=budgets.max_tool_calls_per_round,
     )
     if deps.llm is None or not hasattr(deps.llm, "bind_tools"):
         raise RuntimeError("当前模型不支持 bind_tools，无法运行 ReAct consult")
@@ -100,21 +112,43 @@ def build_reason_act_consult_graph(
 
     async def call_model(state: ReasonActConsultState) -> Dict[str, Any]:
         messages = list(state.get("messages") or [])
-        steps = int(state.get("steps") or 0)
-        if steps >= max_steps:
-            return {"steps": steps, "final": FALLBACK_TEXT}
+        model_calls = int(state.get("model_calls") or 0)
+        if model_calls >= max_model_calls:
+            return {"final": FALLBACK_TEXT}
         response = await bound_llm.ainvoke(messages)
+        model_calls += 1
         content = getattr(response, "content", "")
         final = content.strip() if isinstance(content, str) else str(content).strip()
         calls = getattr(response, "tool_calls", None) or []
-        if calls and steps + 1 >= max_steps:
-            # 最后一次模型调用不再执行新工具，避免无限循环。
-            return {"messages": messages + [response], "steps": steps + 1, "final": FALLBACK_TEXT}
+        if calls and model_calls >= max_model_calls:
+            # 模型调用预算用尽：不再执行工具，也没有预算再总结。
+            return {
+                "messages": messages + [response],
+                "model_calls": model_calls,
+                "final": FALLBACK_TEXT,
+            }
         return {
             "messages": messages + [response],
-            "steps": steps + 1,
+            "model_calls": model_calls,
             "final": "" if calls else final,
         }
+
+    async def summarize(state: ReasonActConsultState) -> Dict[str, Any]:
+        messages = list(state.get("messages") or [])
+        model_calls = int(state.get("model_calls") or 0)
+        if model_calls >= max_model_calls:
+            return {"final": FALLBACK_TEXT}
+        summary_messages = messages + [SystemMessage(content=summary_prompt())]
+        model_calls += 1
+        try:
+            response = await deps.llm.ainvoke(summary_messages)
+            content = getattr(response, "content", "")
+            final = content.strip() if isinstance(content, str) else str(content).strip()
+        except Exception:
+            final = ""
+        if not final:
+            final = FALLBACK_TEXT
+        return {"messages": summary_messages, "model_calls": model_calls, "final": final}
 
     def route_after_model(state: ReasonActConsultState) -> str:
         if state.get("final"):
@@ -143,19 +177,31 @@ def build_reason_act_consult_graph(
         }
         if outcome.final:
             result["final"] = outcome.final
+        elif not outcome.pending_ask:
+            result["tool_rounds"] = int(state.get("tool_rounds") or 0) + 1
         return result
 
     def route_after_tools(state: ReasonActConsultState) -> str:
         if state.get("final") or state.get("pending_ask"):
             return END
+        if int(state.get("tool_rounds") or 0) >= max_tool_rounds:
+            return "summarize"
+        if int(state.get("model_calls") or 0) >= max_model_calls:
+            return "summarize"
         return "call_model"
 
     g = StateGraph(ReasonActConsultState)
     g.add_node("call_model", call_model)
     g.add_node("tools", run_tools)
+    g.add_node("summarize", summarize)
     g.add_edge(START, "call_model")
     g.add_conditional_edges("call_model", route_after_model, {"tools": "tools", END: END})
-    g.add_conditional_edges("tools", route_after_tools, {"call_model": "call_model", END: END})
+    g.add_conditional_edges(
+        "tools",
+        route_after_tools,
+        {"call_model": "call_model", "summarize": "summarize", END: END},
+    )
+    g.add_edge("summarize", END)
     return g.compile()
 
 
@@ -168,7 +214,7 @@ async def run_reason_act_consult(
     subject_game: Optional[str] = None,
     history: Optional[List[Dict[str, str]]] = None,
     conversation_id: str = "default",
-    max_steps: int = 3,
+    budgets: ReasonActBudgets,
     clarify_round: int = 0,
 ) -> ReasonActConsultResult:
     """运行只读 ReAct 咨询子图，返回 final / pending_ask / trace。"""
@@ -176,7 +222,7 @@ async def run_reason_act_consult(
         subject_game = resolve_subject_game(deps, query, prior_fragments)
     graph = build_reason_act_consult_graph(
         deps,
-        max_steps=max_steps,
+        budgets=budgets,
         conversation_id=conversation_id,
         subject_game=subject_game,
         clarify_round=clarify_round,
@@ -194,7 +240,8 @@ async def run_reason_act_consult(
                 )
             ),
         ],
-        "steps": 0,
+        "tool_rounds": 0,
+        "model_calls": 0,
         "final": "",
         "pending_ask": None,
         "trace": [],

@@ -8,7 +8,7 @@
     docs/graph.mmd               主图（commit 是一个方块）
     docs/graph_commit.mmd        提交子图的内部（check / ask / lookup / summary / write）
                                  —— 子图藏起来的细节得有一张自己的图，否则等于把逻辑藏了
-    docs/graph_consult_reason_act.mmd consult ReAct 子图的内部（call_model ↔ tools 循环）
+    docs/graph_consult_reason_act.mmd consult ReAct 子图的内部（call_model ↔ tools 循环，触顶后 summarize）
                                  —— 它在 consult 节点里调用，主图上同样看不见
 
 用法：
@@ -82,10 +82,20 @@ class _StubToolLlm:
 
 def consult_reason_act_graph():
     """consult ReAct 子图单独画 —— 它是 consult 节点内调用的局部图，主图上看不见。"""
+    from boardgame_booking.config.reason_act_consult import ReasonActBudgets
     from boardgame_booking.graph.ports import Deps
     from boardgame_booking.graph.subgraphs.consult_reason_act import build_reason_act_consult_graph
 
-    return build_reason_act_consult_graph(Deps(llm=_StubToolLlm()), max_steps=3).get_graph()
+    # 只画结构，预算值不会影响节点/边；这里用固定结构桩值，不构成运行时配置默认值。
+    return build_reason_act_consult_graph(
+        Deps(llm=_StubToolLlm()),
+        budgets=ReasonActBudgets(
+            max_tool_rounds=1,
+            max_model_calls=2,
+            max_tool_calls_per_round=1,
+            max_clarify_rounds=1,
+        ),
+    ).get_graph()
 
 
 def targets():

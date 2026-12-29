@@ -17,6 +17,33 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/29_14:55:00 · reason_act 预算改为环境变量唯一源**（2026-12-29）——
+  `config/reason_act_consult.py` 删除 `DEFAULT_*` 与 `max_*()` 默认回退，新增 `ReasonActBudgets` +
+  `load_budgets()`：四项预算仅从环境变量读取，缺失/非法抛 `ValueError`；`main.create_app` 在
+  `CONSULT_REASON_ACT=1` 时启动期校验；`graph.py` / `run_reason_act_consult` 改为显式接收 `budgets`，
+  `ToolExecutionMiddleware` 不再提供澄清/单轮工具默认参数，`MAX_CLARIFY_ROUNDS` 常量移除；
+  `.env.example`/生产模板标注为示例值，README 不再声明代码默认值；测试 fixture 显式设置预算环境变量。
+  **验证**：`pytest -q` **645 passed, 19 deselected**；新增/改写配置缺项与非法值报错测试；三图 `--check` 一致。
+
+- [x] **2026/12/29_14:45:00 · reason_act 补充模型/工具/澄清三重预算**（2026-12-29）——
+  新增配置函数与环境变量（不保留旧名）：`CONSULT_REASON_ACT_MAX_MODEL_CALLS`（默认 4，硬上限）、
+  `CONSULT_REASON_ACT_MAX_TOOL_CALLS_PER_ROUND`（默认 4，超出不执行并回填 skipped 错误观察）、
+  `CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS`（默认 2）；`ReasonActConsultState` 新增 `model_calls`；
+  `call_model`/`summarize` 都计模型调用且超过硬上限直接兜底；`ToolExecutionMiddleware` 支持单轮工具调用上限；
+  `consult` 节点统一传入四项预算；同步 README、`.env*`、tests。
+  **验证**：`pytest -q` **645 passed, 19 deselected**；新增模型硬上限、单轮工具上限、可配置澄清轮次测试；
+  三图 `--check` 一致。
+
+- [x] **2026/12/29_14:28:00 · reason_act 改为工具轮次上限 + 强制总结**（2026-12-29）——
+  移除旧 `max_steps` / `CONSULT_REASON_ACT_MAX_STEPS`（不保留兼容别名），改为
+  `CONSULT_REASON_ACT_MAX_TOOL_ROUNDS`（默认 `3`，函数 `max_tool_rounds()`）；
+  子图 State 的 `steps` 改为 `tool_rounds`，新增 `summarize` 节点：达到工具轮次上限后不再绑定工具，
+  用未绑定工具的模型基于已有 ToolMessage 观察强制总结；总结为空/异常才回退 `FALLBACK_TEXT`。
+  同步 `nodes/consult.py`、`tools/graph_mermaid.py`、`docs/graph_consult_reason_act.mmd`（5 节点 7 边）、
+  tests 与 `.env*`。
+  **验证**：`pytest -q` **641 passed, 19 deselected**；真实 `deepseek-flash` 探针（`max_tool_rounds=1`）
+  在工具预算耗尽后正常生成总结「场地费 50 元/小时，主持费另算」；三图 `--check` 一致。
+
 - [x] **2026/12/28_21:10:00 · 公共只读工具层 + 通用工具执行/澄清中间件**（2026-12-28）——
   新增 `graph/tools/`：`readonly.py`（7 个只读查询工具）、`clarify.py`（`ask_user_question` 与校验）、
   `middleware.py`（`ToolExecutionMiddleware`：工具名白名单、执行/ToolMessage、trace、`ask`→`pending_ask`、
@@ -29,7 +56,7 @@
   为避免大小写不敏感文件系统下 `react` 与 React 混淆，并更准确表达 Reason+Act 循环：
   子图包改为 `graph/subgraphs/consult_reason_act/`，配置改为 `config/reason_act_consult.py`，
   测试改为 `tests/test_reason_act_consult.py`；环境变量改为 `CONSULT_REASON_ACT`、
-  `CONSULT_REASON_ACT_MAX_STEPS`；符号改为 `ReasonActConsultState` / `ReasonActConsultResult`、
+  `CONSULT_REASON_ACT_MAX_TOOL_ROUNDS`；符号改为 `ReasonActConsultState` / `ReasonActConsultResult`、
   `build_reason_act_consult_graph` / `build_reason_act_consult_tools` / `run_reason_act_consult`；
   同步 `nodes/consult.py`、`conftest.py`、架构守卫、README/部署示例/`.env` 与
   `docs/graph_consult_reason_act.mmd` / `tools/graph_mermaid.py`。
@@ -78,7 +105,7 @@
 - [x] **2026/12/28_12:53:09 · consult 只读 ReAct 子图**（2026-12-28）——
   新增 `config/reason_act_consult.py` 与 `graph/subgraphs/consult_reason_act.py`；只读工具 3 个：
   `search_knowledge`、`lookup_store_facts`、`get_weather`；`consult` 节点按 `CONSULT_REASON_ACT=1`
-  接入（默认关闭），`CONSULT_REASON_ACT_MAX_STEPS` 默认 3；工具缺参 `ask` 转现有 pending，
+  接入（默认关闭），`CONSULT_REASON_ACT_MAX_TOOL_ROUNDS` 默认 3；工具缺参 `ask` 转现有 pending，
   异常自动回退确定性 consult；未暴露任何写库/取消/改草稿工具。
   **验证**：新增 `tests/test_reason_act_consult.py` 9 条；真实 `deepseek-flash` 探针确认
   `bind_tools` + `ToolMessage` 两轮可用并返回「场地费 50 元/小时」；`pytest -q` **622 passed, 19 deselected**。

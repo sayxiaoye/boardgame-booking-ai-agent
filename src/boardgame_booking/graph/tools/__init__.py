@@ -12,7 +12,6 @@
 from boardgame_booking.graph.tools.clarify import (
     CLARIFY_MISSING,
     CLARIFY_TOOL_NAME,
-    MAX_CLARIFY_ROUNDS,
     build_clarify_tool,
 )
 from boardgame_booking.graph.tools.middleware import (
@@ -35,7 +34,6 @@ __all__ = [
     "ALLOWED_TOOL_NAMES",
     "CLARIFY_MISSING",
     "CLARIFY_TOOL_NAME",
-    "MAX_CLARIFY_ROUNDS",
     "MAX_OBSERVATION_CHARS",
     "READ_ONLY_TOOL_NAMES",
     "ToolExecutionMiddleware",

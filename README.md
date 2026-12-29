@@ -257,7 +257,8 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │       ├── graph/                         # 对话编排（LangGraph StateGraph）
 │       │   ├── graph.py                   # 主图 12 个节点接线 + checkpointer（AsyncSqliteSaver）
 │       │   ├── subgraphs/commit.py        # 提交子图（check / ask / lookup / summary / write）
-│       │   ├── subgraphs/consult_reason_act/   # 咨询 ReAct 子图包（state 状态契约 / tools 只读工具 / prompts 提示词 / graph 循环与 runner）
+│       │   ├── tools/                     # 公共工具层（readonly 只读工具 / clarify 澄清工具 / middleware 执行与澄清中间件 / payload 编码）
+│       │   ├── subgraphs/consult_reason_act/   # 咨询 ReAct 子图包（state 状态契约 / prompts 提示词 / graph 循环与 runner）
 │       │   ├── state.py                   # 两层状态契约：会话层（pending / draft / booking）/ turn 层
 │       │   ├── pending.py                 # 待答问题：创建、归位、过期
 │       │   ├── draft_policy.py            # 草稿过期：静默续用 / 确认 / 作废
@@ -494,7 +495,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **635 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、ReAct 咨询、文档约定等守卫 |
+| `pytest` | **645 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、ReAct 咨询、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **36 条**（`--runs 1` 全过，基线 `data/eval_reports/20261222_110841.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 
@@ -552,9 +553,15 @@ docker compose up -d
   - 事实：`get_game_info`、`get_host_profile`、`list_hosts`、`who_is_free`、`get_host_schedule`
   - 澄清：`ask_user_question(question, missing, options)`，仅业务关键信息缺失/歧义/业务选择时使用，每次只问一个核心问题；连续追问最多 2 轮，用户答“不知道/随便”走 fallback
 - 不暴露写库/取消/改草稿操作；工具缺参追问会转成现有 pending
-- `CONSULT_REASON_ACT_MAX_STEPS` 控制最大模型调用次数，初定 `3`
+- 公共层：`src/boardgame_booking/graph/tools/` 提供只读工具、`ask_user_question` 与通用 `ToolExecutionMiddleware`（工具执行、ask 解析、追问上限）
+- `CONSULT_REASON_ACT=1` 时，四项预算**只从环境变量读取，代码不再提供默认值**（缺失/非法直接报错，启动时校验）：
+  - `CONSULT_REASON_ACT_MAX_TOOL_ROUNDS` 工具执行轮次上限，达上限后再调用一次无工具强制总结
+  - `CONSULT_REASON_ACT_MAX_MODEL_CALLS` 模型调用总次数硬上限（含总结），用尽后直接兜底、不再调模型
+  - `CONSULT_REASON_ACT_MAX_TOOL_CALLS_PER_ROUND` 单轮工具调用数上限，超出部分不执行并回填 `skipped` 错误观察
+  - `CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS` 连续澄清追问上限
+  - 示例值见 `.env.example`；运行值以 `.env` / 部署环境变量为准
 - 查询异常时自动回退原有确定性 consult 路径
-- 默认关闭用于先做评估对比；实现见 `src/boardgame_booking/graph/subgraphs/consult_reason_act/`
+- 默认关闭用于先做评估对比；咨询子图实现见 `src/boardgame_booking/graph/subgraphs/consult_reason_act/`
 
 ## 后续规划
 

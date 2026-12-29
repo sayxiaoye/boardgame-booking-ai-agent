@@ -23,9 +23,18 @@ def _echo_tool(sink: list):
     return StructuredTool.from_function(coroutine=echo, name="echo", description="回显文本")
 
 
+def _middleware(tools, **kwargs):
+    return ToolExecutionMiddleware(
+        tools,
+        max_clarify_rounds=kwargs.pop("max_clarify_rounds", 2),
+        max_tool_calls_per_round=kwargs.pop("max_tool_calls_per_round", None),
+        **kwargs,
+    )
+
+
 def test_middleware_executes_tool_and_records_trace():
     sink = []
-    middleware = ToolExecutionMiddleware([_echo_tool(sink)])
+    middleware = _middleware([_echo_tool(sink)])
     outcome = asyncio.run(
         middleware.execute(
             [{"name": "echo", "args": {"text": "hi"}, "id": "call-1"}],
@@ -44,7 +53,7 @@ def test_middleware_executes_tool_and_records_trace():
 
 def test_middleware_rejects_unknown_tool_without_invoking_it():
     sink = []
-    middleware = ToolExecutionMiddleware([_echo_tool(sink)])
+    middleware = _middleware([_echo_tool(sink)])
     outcome = asyncio.run(
         middleware.execute(
             [{"name": "commit_write", "args": {"game": "卡卡颂"}, "id": "call-write"}],
@@ -60,7 +69,7 @@ def test_middleware_rejects_unknown_tool_without_invoking_it():
 def test_middleware_parses_ask_payload_and_stops_remaining_calls():
     sink = []
     tools = [build_clarify_tool(), _echo_tool(sink)]
-    middleware = ToolExecutionMiddleware(tools)
+    middleware = _middleware(tools)
     outcome = asyncio.run(
         middleware.execute(
             [
@@ -91,8 +100,34 @@ def test_middleware_parses_ask_payload_and_stops_remaining_calls():
     assert outcome.final == ""
 
 
+def test_middleware_limits_tool_calls_per_round():
+    sink = []
+    middleware = _middleware(
+        [_echo_tool(sink)],
+        max_tool_calls_per_round=2,
+    )
+    outcome = asyncio.run(
+        middleware.execute(
+            [
+                {"name": "echo", "args": {"text": "1"}, "id": "c1"},
+                {"name": "echo", "args": {"text": "2"}, "id": "c2"},
+                {"name": "echo", "args": {"text": "3"}, "id": "c3"},
+            ],
+            messages=[],
+        )
+    )
+
+    assert sink == ["1", "2"]
+    assert len(outcome.messages) == 3
+    assert outcome.trace[0]["ok"] is True
+    assert outcome.trace[1]["ok"] is True
+    assert outcome.trace[2]["ok"] is False
+    assert outcome.trace[2]["skipped"] is True
+    assert "超过上限" in str(outcome.messages[2].content)
+
+
 def test_middleware_returns_fallback_after_clarify_round_limit():
-    middleware = ToolExecutionMiddleware([build_clarify_tool()])
+    middleware = _middleware([build_clarify_tool()])
     outcome = asyncio.run(
         middleware.execute(
             [{

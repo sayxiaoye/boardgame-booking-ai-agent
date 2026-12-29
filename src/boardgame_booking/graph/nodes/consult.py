@@ -164,6 +164,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                         prior_fragments.append(str(previous_text))
             clarify_round = int(item.get("clarify_round") or 0)
             try:
+                budgets = reason_act_consult.load_budgets()
                 react_out = await run_reason_act_consult(
                     deps,
                     query=query,
@@ -171,7 +172,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                     prior_fragments=prior_fragments,
                     history=state.get("history") or [],
                     conversation_id=state.get("conversation_id") or "default",
-                    max_steps=reason_act_consult.max_steps(),
+                    budgets=budgets,
                     clarify_round=clarify_round,
                 )
             except Exception as exc:

@@ -43,6 +43,16 @@ def system_prompt() -> str:
     )
 
 
+def summary_prompt() -> str:
+    return (
+        "工具调用预算已用尽。请仅基于以上工具返回的观察结果回答用户问题：\n"
+        "- 不要再请求工具，也不要声称需要继续查询；\n"
+        "- 能确认的部分直接回答，不能确认的部分明确说明暂时无法确认，可建议致电门店；\n"
+        "- 不要编造档期、价格、地址或游戏信息；\n"
+        "- 用简洁、自然的中文回答。"
+    )
+
+
 def user_prompt(
     query: str,
     draft: Dict[str, Any],

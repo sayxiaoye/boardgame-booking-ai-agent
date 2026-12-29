@@ -18,7 +18,6 @@ from typing import Any, Dict, List, Optional, Sequence
 from langchain_core.messages import ToolMessage
 
 from boardgame_booking.graph.pending import CLARIFY_FALLBACK_TEXT
-from boardgame_booking.graph.tools.clarify import MAX_CLARIFY_ROUNDS
 from boardgame_booking.graph.tools.payload import json_text, truncate_observation
 
 
@@ -37,8 +36,9 @@ class ToolExecutionMiddleware:
         self,
         tools: Sequence[Any],
         *,
+        max_clarify_rounds: int,
+        max_tool_calls_per_round: Optional[int],
         allowed_names: Optional[Sequence[str]] = None,
-        max_clarify_rounds: int = MAX_CLARIFY_ROUNDS,
         fallback_text: str = CLARIFY_FALLBACK_TEXT,
     ):
         self.tool_by_name = {tool.name: tool for tool in tools}
@@ -46,6 +46,11 @@ class ToolExecutionMiddleware:
             allowed_names if allowed_names is not None else self.tool_by_name
         )
         self.max_clarify_rounds = int(max_clarify_rounds)
+        self.max_tool_calls_per_round = (
+            int(max_tool_calls_per_round)
+            if max_tool_calls_per_round is not None
+            else None
+        )
         self.fallback_text = fallback_text
 
     @staticmethod
@@ -98,9 +103,33 @@ class ToolExecutionMiddleware:
         next_trace = list(trace or [])
         current_pending = pending_ask
         clarify_exhausted = False
+        tool_calls_seen = 0
 
         for call in calls or []:
             name, args, call_id = self._call_parts(call)
+            if (
+                self.max_tool_calls_per_round is not None
+                and tool_calls_seen >= self.max_tool_calls_per_round
+            ):
+                observation = {
+                    "ok": False,
+                    "error": f"本轮工具调用超过上限（最多 {self.max_tool_calls_per_round} 个），未执行",
+                    "skipped": True,
+                }
+                next_trace.append({
+                    "tool": name,
+                    "args": args,
+                    "ok": False,
+                    "skipped": True,
+                })
+                next_messages.append(
+                    ToolMessage(
+                        content=truncate_observation(json_text(observation)),
+                        tool_call_id=call_id or f"call_{len(next_messages)}",
+                    )
+                )
+                continue
+            tool_calls_seen += 1
             if name not in self.allowed_names or name not in self.tool_by_name:
                 observation = {"ok": False, "error": f"不允许或未知的工具：{name}"}
                 ok = False

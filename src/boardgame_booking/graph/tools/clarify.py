@@ -14,7 +14,6 @@ from boardgame_booking.graph.tools.payload import json_text
 
 CLARIFY_TOOL_NAME = "ask_user_question"
 CLARIFY_MISSING = ("game", "host_name", "start_time")
-MAX_CLARIFY_ROUNDS = 2
 
 
 def _validate_question(text: str) -> Optional[str]:
