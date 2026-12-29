@@ -257,6 +257,7 @@ commit（子图）: check ─┬─ ask / summary / write → END
 │       ├── graph/                         # 对话编排（LangGraph StateGraph）
 │       │   ├── graph.py                   # 主图 12 个节点接线 + checkpointer（AsyncSqliteSaver）
 │       │   ├── subgraphs/commit.py        # 提交子图（check / ask / lookup / summary / write）
+│       │   ├── subgraphs/consult_reason_act/   # 咨询 ReAct 子图包（state 状态契约 / tools 只读工具 / prompts 提示词 / graph 循环与 runner）
 │       │   ├── state.py                   # 两层状态契约：会话层（pending / draft / booking）/ turn 层
 │       │   ├── pending.py                 # 待答问题：创建、归位、过期
 │       │   ├── draft_policy.py            # 草稿过期：静默续用 / 确认 / 作废
@@ -493,7 +494,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **613 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、文档约定等守卫 |
+| `pytest` | **635 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、ReAct 咨询、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **36 条**（`--runs 1` 全过，基线 `data/eval_reports/20261222_110841.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 
@@ -541,6 +542,19 @@ docker compose up -d
 生产 VPS + Caddy HTTPS 配置见 `docs/deployment.md` §5：使用 `compose.prod.yaml` 叠加编排（只有 Caddy 暴露 80/443，app 只在 Compose 内网）、`Caddyfile` 反代与自动 HTTPS、`.env.production.example` 环境变量模板。
 
 > 不要在已有数据卷上执行 `docker compose down -v`：会删除命名卷里的账号、预约、会话和 checkpoints，且无法恢复。
+
+## 咨询 ReAct（可选）
+
+默认仍走确定性 `consult`。在 `.env` 设置 `CONSULT_REASON_ACT=1` 后，咨询问题会走只读 ReAct 子图：
+
+- 只暴露 7 个只读查询工具 + 1 个澄清工具 `ask_user_question`：
+  - 知识/天气：`search_knowledge`（返回命中文档原文与相关度，不二次生成）、`get_weather`
+  - 事实：`get_game_info`、`get_host_profile`、`list_hosts`、`who_is_free`、`get_host_schedule`
+  - 澄清：`ask_user_question(question, missing, options)`，仅业务关键信息缺失/歧义/业务选择时使用，每次只问一个核心问题；连续追问最多 2 轮，用户答“不知道/随便”走 fallback
+- 不暴露写库/取消/改草稿操作；工具缺参追问会转成现有 pending
+- `CONSULT_REASON_ACT_MAX_STEPS` 控制最大模型调用次数，初定 `3`
+- 查询异常时自动回退原有确定性 consult 路径
+- 默认关闭用于先做评估对比；实现见 `src/boardgame_booking/graph/subgraphs/consult_reason_act/`
 
 ## 后续规划
 

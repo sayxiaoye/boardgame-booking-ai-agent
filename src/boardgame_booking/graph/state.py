@@ -45,6 +45,7 @@ StopReason = Literal[
     "resume_answered",     # 回答完"接着约 / 重新开一单"
     "pending_answered",    # 回答完一条悬挂问题
     "draft_guard_asked",   # 草稿守卫问过话（续用/作废）
+    "clarify_fallback",    # 咨询澄清达到上限或用户回答不知道/随便，终止任务
 ]
 Expected = Literal["slot_value", "yes_no", "choice", "free_text", "resume_or_new"]
 
@@ -63,6 +64,7 @@ class PendingQuestion(TypedDict, total=False):
     asked_at: str                  # 问出的时刻（北京时间 ISO），只做 24 小时保险丝
     text: str                      # 已发出的追问文案
     source_detail: Optional[str]   # 咨询细分：db / kb / both
+    clarify_round: int             # 连续澄清轮次（最多 2；旧 pending 缺省为 0）
 
 
 class Booking(TypedDict, total=False):

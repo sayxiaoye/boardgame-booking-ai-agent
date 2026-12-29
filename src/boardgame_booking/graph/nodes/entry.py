@@ -9,7 +9,16 @@ from typing import Any, Dict
 
 from boardgame_booking.graph.clock import normalize_time, now_iso
 from boardgame_booking.graph.parse.time import CLOCK, candidate_days
-from boardgame_booking.graph.pending import expire, first, looks_like_cancel, read_answer, resolve, upsert
+from boardgame_booking.graph.pending import (
+    CLARIFY_FALLBACK_TEXT,
+    expire,
+    first,
+    looks_like_cancel,
+    looks_like_vague_answer,
+    read_answer,
+    resolve,
+    upsert,
+)
 from boardgame_booking.graph.state import State
 from boardgame_booking.config.speakers import SPEAKER_ASSISTANT, SPEAKER_BOOKING
 from boardgame_booking.domain.booking.preference_hints import (
@@ -65,6 +74,13 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
 
         head = first(pending)
         if not head:
+            return out
+
+        # 咨询澄清：用户回「不知道 / 随便」这类无信息量答案，不继续无意义追问。
+        if head.get("source") == "consult" and looks_like_vague_answer(state.get("user_input", "")):
+            out["pending"] = resolve(pending, head["id"])
+            out["stop_reason"] = "clarify_fallback"
+            out["replies"] = [line(SPEAKER_ASSISTANT, CLARIFY_FALLBACK_TEXT)]
             return out
 
         # 「今天、明天都行」：给了两个候选日，就是在给选项，不是在给答案。
@@ -227,6 +243,7 @@ def make_entry_nodes(deps) -> Dict[str, Any]:
                     "fragment": state.get("user_input", ""),
                     "slots": given,      # 只给这一问的查询用，不落草稿
                     "is_replay": True,
+                    "clarify_round": int(head.get("clarify_round") or 0),
                 }
             ]
             return out

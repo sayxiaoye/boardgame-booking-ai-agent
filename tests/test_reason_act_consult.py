@@ -1,0 +1,835 @@
+"""consult 只读 ReAct 子图测试：7 工具、原始检索证据、pending、只读边界、步数上限与上下文隔离。"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from datetime import datetime
+
+import pytest
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
+from boardgame_booking.config import reason_act_consult
+from boardgame_booking.config.store import CITY
+from boardgame_booking.domain.factual.responder import FactualResponder
+from boardgame_booking.graph import Deps
+from boardgame_booking.graph.nodes.consult import FAIL, make_consult_nodes
+from boardgame_booking.graph.nodes.entry import make_entry_nodes
+from boardgame_booking.graph.pending import CLARIFY_FALLBACK_TEXT, new_pending
+from boardgame_booking.graph.subgraphs.consult_reason_act import (
+    ALLOWED_TOOL_NAMES,
+    CLARIFY_TOOL_NAME,
+    READ_ONLY_TOOL_NAMES,
+    build_reason_act_consult_tools,
+    run_reason_act_consult,
+)
+
+
+class FakeToolChatModel:
+    """最小可脚本化的 bind_tools 模型：按顺序返回 AIMessage。"""
+
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.bound_tools = []
+        self.calls = []
+
+    def bind_tools(self, tools):
+        self.bound_tools = [t.name for t in tools]
+        return self
+
+    async def ainvoke(self, messages):
+        self.calls.append(list(messages))
+        if not self.responses:
+            return AIMessage(content="没有更多脚本响应")
+        return self.responses.pop(0)
+
+
+class FakeRetriever:
+    def __init__(self, kb):
+        self.kb = kb
+
+    async def search_knowledge_with_meta(self, query, top_k=3):
+        self.kb.calls.append(query)
+        docs = list(self.kb.docs)
+        meta = {
+            "top_score": docs[0]["score"] if docs else None,
+            "best_score": docs[0]["score"] if docs else None,
+            "cut": 0.55,
+            "gate": "score",
+            "kept": len(docs),
+        }
+        self.kb.last_meta = meta
+        return docs, meta
+
+
+class FakeKb:
+    def __init__(self, answer="场地费 50 元 / 小时。", docs=None):
+        self.answer = answer
+        self.docs = (
+            list(docs)
+            if docs is not None
+            else [
+                {
+                    "id": 2,
+                    "category": "收费",
+                    "score": 0.82,
+                    "content": "收费分为开桌和主持两部分，场地费 50 元/小时。",
+                }
+            ]
+        )
+        self.calls = []          # 只读检索工具收到的 query
+        self.legacy_calls = []   # 旧 process_consultation 路径收到的 query
+        self.recorded = []       # record_consultation 行为记录
+        self.last_meta = {}
+        self.knowledge_retriever = FakeRetriever(self)
+
+    async def process_consultation(self, text, session_id="default"):
+        self.legacy_calls.append(text)
+        self.last_meta = {"top_score": 0.82, "best_score": 0.82}
+        return self.answer
+
+    async def record_consultation(self, user_input, knowledge_docs, conversation_id="default"):
+        self.recorded.append((user_input, len(knowledge_docs), conversation_id))
+
+
+class FakeWeather:
+    def __init__(self, text="晴，20度"):
+        self.text = text
+        self.calls = []
+        self.last_status = "ok" if text else "out_of_range"
+
+    async def fetch(self, city, when=""):
+        self.calls.append((city, when))
+        return self.text
+
+
+_GAME_DEFAULTS = {
+    "血染钟楼": {
+        "min_players": 5, "max_players": 12, "duration_min": 90,
+        "needs_host": True, "allowed_host_types": ["pro_host"],
+    },
+    "晴日岛": {
+        "min_players": 2, "max_players": 4, "duration_min": 60,
+        "needs_host": False, "allowed_host_types": ["self_play", "staff_guide", "pro_host"],
+    },
+}
+
+
+class FakeCatalog:
+    def __init__(self, names=None, games=None):
+        if games is not None:
+            self.games = [dict(game) for game in games]
+        else:
+            self.games = [
+                {"id": index + 1, "name": name, **_GAME_DEFAULTS.get(name, {})}
+                for index, name in enumerate(names or [])
+            ]
+
+    def find_games(self, text):
+        return [game for game in self.games if game["name"] in str(text)]
+
+    def resolve_game(self, text):
+        if not str(text or "").strip():
+            return None
+        matches = self.find_games(text)
+        if len(matches) == 1:
+            return matches[0]
+        for game in self.games:
+            if game["name"] in str(text):
+                return game
+        return None
+
+
+HOST = {
+    "id": 1,
+    "name": "陈屿",
+    "gender": "男",
+    "host_types": ["pro_host"],
+    "specialty": "策略与阵营游戏",
+}
+
+
+def _fixed_time(text, now):
+    if "2点" in str(text):
+        return datetime(2026, 12, 24, 14, 0)
+    if "3点" in str(text):
+        return datetime(2026, 12, 24, 15, 0)
+    return None
+
+
+def _responder(hosts=None, schedules=None, parse_time=_fixed_time):
+    return FactualResponder(
+        hosts=list(hosts) if hosts is not None else [dict(HOST)],
+        schedules_of=lambda host_id, moment: list(schedules or []),
+        parse_time=parse_time,
+        now=lambda: datetime(2026, 12, 24, 10, 0),
+    )
+
+
+def _state(fragment="场地费多少？", **extra):
+    item = {
+        "intent": "question",
+        "source_pref": "kb",
+        "fragment": fragment,
+        "understood": fragment,
+        "slots": {},
+    }
+    state = {
+        "items": [item],
+        "cursor": 0,
+        "draft": {},
+        "pending": {},
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+    }
+    state.update(extra)
+    return state
+
+
+def _deps(llm, *, factual=None, consultant=None, weather=None, database=None, catalog=None):
+    return Deps(
+        llm=llm,
+        factual=factual,
+        consultant=consultant,
+        catalog=catalog,
+        weather=weather,
+        database=database,
+        message_builder=None,
+        host_finder=None,
+    )
+
+
+def _call(monkeypatch, deps, state):
+    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    nodes = make_consult_nodes(deps)
+    return asyncio.run(nodes["consult"](state))
+
+
+def _tools_by_name(deps, **kwargs):
+    return {tool.name: tool for tool in build_reason_act_consult_tools(deps, **kwargs)}
+
+
+def test_react_flag_defaults_off_and_parses(monkeypatch):
+    monkeypatch.delenv("CONSULT_REASON_ACT", raising=False)
+    monkeypatch.delenv("CONSULT_REASON_ACT_MAX_STEPS", raising=False)
+    assert reason_act_consult.enabled() is False
+    assert reason_act_consult.max_steps() == 3
+
+    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "2")
+    assert reason_act_consult.enabled() is True
+    assert reason_act_consult.max_steps() == 2
+
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "bad")
+    assert reason_act_consult.max_steps() == 3
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "99")
+    assert reason_act_consult.max_steps() == 10
+
+
+def test_tools_are_seven_readonly_plus_clarify_and_no_old_lookup_store_facts():
+    tools = _tools_by_name(_deps(None, consultant=FakeKb(), factual=_responder()))
+    assert set(tools) == set(ALLOWED_TOOL_NAMES)
+    assert set(READ_ONLY_TOOL_NAMES).issubset(tools)
+    assert CLARIFY_TOOL_NAME in tools
+    assert "lookup_store_facts" not in tools
+    assert len(tools) == 8
+
+
+def test_search_knowledge_returns_raw_evidence_without_generating():
+    kb = FakeKb(answer="不应该被调用")
+    tools = _tools_by_name(_deps(None, consultant=kb))
+    result = asyncio.run(tools["search_knowledge"].ainvoke({"query": "场地费"}))
+
+    payload = json.loads(result)
+    assert payload["ok"] is True
+    assert payload["docs"][0]["content"].startswith("收费分为开桌")
+    assert payload["docs"][0]["score"] == 0.82
+    assert payload["meta"]["kept"] == 1
+    assert kb.calls == ["场地费"]
+    assert kb.legacy_calls == [], "原始证据工具不能再调用一次生成模型"
+    assert len(kb.recorded) == 1
+
+
+def test_get_game_info_returns_catalog_fields_and_rejects_unknown():
+    tools = _tools_by_name(_deps(None, catalog=FakeCatalog(["血染钟楼"])))
+
+    ok = asyncio.run(tools["get_game_info"].ainvoke({"game_name": "血染钟楼"}))
+    payload = json.loads(ok)
+    assert payload["ok"] is True
+    assert payload["game"]["min_players"] == 5
+    assert payload["game"]["max_players"] == 12
+    assert payload["game"]["duration_min"] == 90
+    assert payload["game"]["allowed_host_labels"] == "专业主持人"
+
+    missing = asyncio.run(tools["get_game_info"].ainvoke({"game_name": "不存在"}))
+    assert json.loads(missing)["error"] == "unknown_game"
+
+
+def test_host_facts_tools_return_profiles_availability_and_windows():
+    schedules = [
+        {
+            "start_time": datetime(2026, 12, 24, 15, 0),
+            "end_time": datetime(2026, 12, 24, 16, 0),
+            "status": "busy",
+        }
+    ]
+    facts = _responder(schedules=schedules)
+    tools = _tools_by_name(_deps(None, factual=facts))
+
+    listed = json.loads(asyncio.run(tools["list_hosts"].ainvoke({})))
+    assert listed["hosts"][0]["name"] == "陈屿"
+    assert listed["hosts"][0]["host_type_labels"] == "专业主持人"
+
+    profile = json.loads(asyncio.run(tools["get_host_profile"].ainvoke({"host_name": "陈屿"})))
+    assert profile["host"]["gender"] == "男"
+    assert profile["host"]["specialty"] == "策略与阵营游戏"
+
+    free_two = json.loads(asyncio.run(tools["who_is_free"].ainvoke({"when": "明天下午2点"})))
+    assert free_two["free_hosts"] == ["陈屿"]
+    assert free_two["outside_business_hours"] is False
+
+    free_three = json.loads(asyncio.run(tools["who_is_free"].ainvoke({"when": "明天下午3点"})))
+    assert free_three["free_hosts"] == []
+
+    schedule = json.loads(
+        asyncio.run(tools["get_host_schedule"].ainvoke({"host_name": "陈屿", "when": "明天下午3点"}))
+    )
+    assert schedule["free_at_when"] is False
+    assert schedule["overlap"] == ["2026-12-24 15:00", "2026-12-24 16:00"]
+    assert schedule["day_busy"] == [["2026-12-24 15:00", "2026-12-24 16:00"]]
+    assert schedule["free_windows"]
+
+
+def test_host_and_time_tools_ask_for_missing_arguments():
+    tools = _tools_by_name(_deps(None, factual=_responder(parse_time=lambda text, now: None)))
+    missing_time = json.loads(asyncio.run(tools["who_is_free"].ainvoke({"when": ""})))
+    assert missing_time["ask"] == "start_time"
+
+    missing_host = json.loads(asyncio.run(tools["get_host_profile"].ainvoke({"host_name": ""})))
+    assert missing_host["ask"] == "host_name"
+
+    unknown = json.loads(asyncio.run(tools["get_host_schedule"].ainvoke({"host_name": "无名", "when": "明天"})))
+    assert unknown["error"] == "unknown_host"
+
+
+def test_reason_act_consult_runs_tool_then_answers(monkeypatch):
+    kb = FakeKb()
+    llm = FakeToolChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_knowledge",
+                        "args": {"query": "场地费多少？"},
+                        "id": "call-kb",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            AIMessage(content="场地费是 50 元 / 小时。"),
+        ]
+    )
+    out = _call(monkeypatch, _deps(llm, consultant=kb), _state())
+
+    assert out["replies"][0].startswith("[REPLY][咨询助手]")
+    assert "50 元" in out["replies"][0]
+    assert out["diag"]["path"] == "react"
+    assert out["diag"]["top_score"] == 0.82
+    assert kb.calls == ["场地费多少？"]
+    assert kb.legacy_calls == []
+    assert len(llm.calls) == 2
+    assert llm.bound_tools == list(ALLOWED_TOOL_NAMES)
+    assert any(
+        isinstance(message, ToolMessage) and "收费分为开桌" in str(message.content)
+        for message in llm.calls[1]
+    )
+
+
+def test_reason_act_consult_pending_ask_short_circuits(monkeypatch):
+    llm = FakeToolChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "who_is_free",
+                        "args": {"when": ""},
+                        "id": "call-fact",
+                        "type": "tool_call",
+                    }
+                ],
+            )
+        ]
+    )
+    out = _call(monkeypatch, _deps(llm, factual=_responder(parse_time=lambda text, now: None)), _state("谁有空"))
+
+    assert "哪一天" in out["replies"][0]
+    assert len(out["pending"]) == 1
+    pending = next(iter(out["pending"].values()))
+    assert pending["missing"] == ["start_time"]
+    assert pending["source"] == "consult"
+    assert out["draft"] == {}
+    assert out["diag"]["path"] == "react"
+    assert len(llm.calls) == 1, "缺槽追问应该立即结束，不再让模型改写问句"
+
+
+def test_reason_act_consult_only_exposes_readonly_tools_and_rejects_others(monkeypatch):
+    class WriteDb:
+        def save_booking(self, *args, **kwargs):
+            raise AssertionError("ReAct 过程中绝不能写库")
+
+    llm = FakeToolChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "commit_write",
+                        "args": {"draft": {"game": "卡卡颂"}},
+                        "id": "call-write",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            AIMessage(content="我不能执行写操作，只能帮你查询门店信息。"),
+        ]
+    )
+    out = _call(
+        monkeypatch,
+        _deps(llm, factual=_responder(), consultant=FakeKb(), database=WriteDb()),
+        _state("帮我落单"),
+    )
+
+    assert "不能执行写操作" in out["replies"][0]
+    assert llm.bound_tools == list(ALLOWED_TOOL_NAMES)
+    assert any(
+        isinstance(message, ToolMessage) and "不允许或未知的工具" in str(message.content)
+        for message in llm.calls[1]
+    )
+
+
+def test_reason_act_consult_max_steps_is_bounded(monkeypatch):
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_STEPS", "2")
+    kb = FakeKb()
+    llm = FakeToolChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_knowledge",
+                        "args": {"query": "场地费"},
+                        "id": "call-a",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_knowledge",
+                        "args": {"query": "场地费"},
+                        "id": "call-b",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            AIMessage(content="不应该被调用"),
+        ]
+    )
+    out = _call(monkeypatch, _deps(llm, consultant=kb), _state("场地费"))
+
+    assert FAIL in out["replies"][0]
+    assert len(llm.calls) == 2
+    assert len(kb.calls) == 1
+    assert out["diag"]["path"] == "react"
+
+
+def test_reason_act_consult_bind_failure_falls_back_to_legacy(monkeypatch):
+    class BrokenBindModel:
+        def bind_tools(self, tools):
+            raise RuntimeError("model does not support tools")
+
+    kb = FakeKb("legacy 知识库回答")
+    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    nodes = make_consult_nodes(_deps(BrokenBindModel(), consultant=kb))
+    out = asyncio.run(nodes["consult"](_state("场地费多少？")))
+
+    assert "legacy 知识库回答" in out["replies"][0]
+    assert out["diag"]["path"] == "kb"
+    assert kb.legacy_calls == ["场地费多少？"]
+
+
+def test_reason_act_consult_disabled_keeps_legacy_path(monkeypatch):
+    monkeypatch.delenv("CONSULT_REASON_ACT", raising=False)
+    kb = FakeKb("legacy 回答")
+    llm = FakeToolChatModel([AIMessage(content="不应该调用模型")])
+    nodes = make_consult_nodes(_deps(llm, consultant=kb))
+    out = asyncio.run(nodes["consult"](_state()))
+
+    assert "legacy 回答" in out["replies"][0]
+    assert llm.calls == []
+    assert out["diag"]["path"] == "kb"
+
+
+def test_weather_tool_uses_store_city_and_is_readonly():
+    weather = FakeWeather("晴，20度")
+    tools = _tools_by_name(_deps(None, weather=weather))
+
+    result = asyncio.run(tools["get_weather"].ainvoke({"when": "2026-12-24 15:00"}))
+
+    assert weather.calls == [(CITY, "2026-12-24 15:00")]
+    assert "20度" in str(result)
+    assert set(tools) == set(ALLOWED_TOOL_NAMES)
+
+
+def test_ask_user_question_validates_one_core_question_and_options():
+    tools = _tools_by_name(_deps(None))
+    tool = tools[CLARIFY_TOOL_NAME]
+
+    empty = json.loads(asyncio.run(tool.ainvoke({"question": "   "})))
+    assert empty["ok"] is False and "不能为空" in empty["error"]
+
+    multi = json.loads(asyncio.run(tool.ainvoke({"question": "哪款游戏？几点？"})))
+    assert multi["ok"] is False and "一个核心问题" in multi["error"]
+
+    invalid_missing = json.loads(
+        asyncio.run(tool.ainvoke({"question": "你想查什么？", "missing": "foo"}))
+    )
+    assert invalid_missing["ok"] is False and "missing" in invalid_missing["error"]
+
+    invalid_options = json.loads(
+        asyncio.run(tool.ainvoke({"question": "你想问哪款游戏？", "options": ["只有一项"]}))
+    )
+    assert invalid_options["ok"] is False and "options" in invalid_options["error"]
+
+    ok = json.loads(
+        asyncio.run(tool.ainvoke({
+            "question": "你想问哪款游戏的玩法？",
+            "missing": "game",
+            "options": ["血染钟楼", "晴日岛"],
+        }))
+    )
+    assert ok["ok"] is False
+    assert ok["ask"] == "game"
+    assert ok["text"] == "你想问哪款游戏的玩法？"
+    assert ok["options"] == ["血染钟楼", "晴日岛"]
+
+
+def test_reason_act_consult_ask_user_question_creates_pending_and_replay_continues(monkeypatch):
+    kb = FakeKb(docs=[{
+        "id": 6, "category": "游戏介绍", "score": 0.8,
+        "content": "血染钟楼是社交推理游戏，白天讨论投票，夜里按身份行动。",
+    }])
+    llm1 = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": CLARIFY_TOOL_NAME,
+                "args": {
+                    "question": "你想问哪款游戏的玩法？",
+                    "missing": "game",
+                    "options": ["血染钟楼", "晴日岛"],
+                },
+                "id": "ask-1",
+                "type": "tool_call",
+            }],
+        )
+    ])
+    catalog = FakeCatalog(["血染钟楼", "晴日岛"])
+    out1 = _call(monkeypatch, _deps(llm1, consultant=kb, catalog=catalog), _state("怎么玩"))
+
+    assert "哪款游戏" in out1["replies"][0]
+    assert "血染钟楼 / 晴日岛" in out1["replies"][0]
+    pending = next(iter(out1["pending"].values()))
+    assert pending["missing"] == ["game"]
+    assert pending["expected"] == "slot_value"
+    assert pending["clarify_round"] == 1
+    assert "血染钟楼 / 晴日岛" in pending["text"]
+    assert len(llm1.calls) == 1, "澄清工具调用后本轮应立即结束，不再让模型继续"
+
+    # 下一轮：entry 把 pending 回答重放为 consult item，带 clarify_round 和 game 槽位
+    llm2 = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": "search_knowledge",
+                "args": {"query": "怎么玩"},
+                "id": "kb-1",
+                "type": "tool_call",
+            }],
+        ),
+        AIMessage(content="《血染钟楼》白天讨论投票、夜里按身份行动。"),
+    ])
+    replay_state = {
+        "items": [{
+            "intent": "question",
+            "source_pref": "auto",
+            "fragment": "血染钟楼",
+            "understood": "怎么玩",
+            "slots": {"game": "血染钟楼"},
+            "is_replay": True,
+            "clarify_round": 1,
+        }],
+        "cursor": 0,
+        "draft": {},
+        "pending": {},
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+    }
+    out2 = _call(monkeypatch, _deps(llm2, consultant=kb, catalog=catalog), replay_state)
+
+    assert "血染钟楼" in out2["replies"][0]
+    assert kb.calls == ["血染钟楼 怎么玩"]
+    assert out2.get("pending", {}) == {}
+    human = next(m for m in llm2.calls[0] if isinstance(m, HumanMessage))
+    assert json.loads(human.content)["current_subject_game"] == "血染钟楼"
+
+
+def test_reason_act_consult_stops_after_two_clarify_rounds(monkeypatch):
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": CLARIFY_TOOL_NAME,
+                "args": {"question": "你想问哪款游戏的玩法？", "missing": "game"},
+                "id": "ask-3",
+                "type": "tool_call",
+            }],
+        )
+    ])
+    state = {
+        "items": [{
+            "intent": "question",
+            "source_pref": "auto",
+            "fragment": "怎么玩",
+            "understood": "怎么玩",
+            "slots": {},
+            "clarify_round": 2,
+        }],
+        "cursor": 0,
+        "draft": {},
+        "pending": {},
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+    }
+    out = _call(monkeypatch, _deps(llm, consultant=FakeKb()), state)
+
+    assert out["replies"][0].endswith(CLARIFY_FALLBACK_TEXT)
+    assert out.get("pending", {}) == {}
+    assert len(llm.calls) == 1, "达到追问上限后不再让模型循环"
+
+
+def test_consult_clarify_pending_is_replayed_by_entry_and_resumes_react(monkeypatch):
+    kb = FakeKb(docs=[{
+        "id": 7, "category": "游戏介绍", "score": 0.8,
+        "content": "血染钟楼是社交推理游戏，白天讨论投票，夜里按身份行动。",
+    }])
+    catalog = FakeCatalog(["血染钟楼", "晴日岛"])
+    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    pq = new_pending(
+        source="consult",
+        original_question="怎么玩",
+        missing=["game"],
+        expected="slot_value",
+        turn=1,
+        text="请问你想问哪款游戏的玩法？",
+        clarify_round=1,
+        source_detail="auto",
+    )
+    entry_state = {
+        "user_input": "血染钟楼",
+        "turn_no": 2,
+        "pending": {pq["id"]: pq},
+        "draft": {},
+        "history": [],
+    }
+    entry_out = asyncio.run(make_entry_nodes(_deps(None, consultant=kb, catalog=catalog))["turn_entry"](entry_state))
+
+    assert entry_out["items"][0]["slots"] == {"game": "血染钟楼"}
+    assert entry_out["items"][0]["clarify_round"] == 1
+    assert entry_out["pending"] == {}
+
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": "search_knowledge",
+                "args": {"query": "怎么玩"},
+                "id": "kb-resume",
+                "type": "tool_call",
+            }],
+        ),
+        AIMessage(content="《血染钟楼》白天讨论投票、夜里按身份行动。"),
+    ])
+    consult_state = {
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+        "draft": {},
+        "pending": {},
+        "history": [],
+        "items": entry_out["items"],
+        "cursor": 0,
+    }
+    consult_out = asyncio.run(
+        make_consult_nodes(_deps(llm, consultant=kb, catalog=catalog))["consult"](consult_state)
+    )
+
+    assert "血染钟楼" in consult_out["replies"][0]
+    assert kb.calls == ["血染钟楼 怎么玩"]
+    assert consult_out.get("pending", {}) == {}
+
+
+def test_vague_reply_to_consult_pending_returns_fallback():
+    pending = {
+        "q1": {
+            "id": "q1",
+            "source": "consult",
+            "fragment_id": "f0",
+            "original_question": "怎么玩",
+            "known": {},
+            "missing": ["game"],
+            "expected": "slot_value",
+            "asked_turn": 1,
+            "asked_at": "2026-12-28T12:00:00+08:00",
+            "text": "请问你想问哪款游戏的玩法？",
+            "source_detail": "auto",
+            "clarify_round": 1,
+        }
+    }
+    state = {
+        "user_input": "不知道",
+        "turn_no": 2,
+        "pending": pending,
+        "draft": {},
+        "history": [],
+    }
+    import asyncio as _asyncio
+    out = _asyncio.run(make_entry_nodes(_deps(None))["turn_entry"](state))
+
+    assert out["stop_reason"] == "clarify_fallback"
+    assert out["replies"][0].endswith(CLARIFY_FALLBACK_TEXT)
+    assert out["pending"] == {}
+
+
+def test_run_reason_act_consult_returns_trace_and_handles_empty_final():
+    class EmptyModel:
+        def bind_tools(self, tools):
+            return self
+
+        async def ainvoke(self, messages):
+            return AIMessage(content="")
+
+    result = asyncio.run(
+        run_reason_act_consult(
+            _deps(EmptyModel(), consultant=FakeKb()),
+            query="场地费",
+            draft={},
+            max_steps=2,
+        )
+    )
+    assert result["text"] == ""
+    assert result["pending_ask"] is None
+    assert result["trace"] == []
+
+
+def test_react_second_fragment_inherits_current_turn_subject_and_separates_history(monkeypatch):
+    """旧历史有「介绍晴日岛」，本轮第二片段「怎么玩」必须继承血染钟楼。"""
+    kb = FakeKb(docs=[{
+        "id": 5, "category": "游戏介绍", "score": 0.77,
+        "content": "血染钟楼是社交推理游戏，白天讨论投票，夜里按身份行动。",
+    }])
+    llm = FakeToolChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "search_knowledge",
+                        "args": {"query": "怎么玩"},
+                        "id": "call-kb",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            AIMessage(content="《血染钟楼》是一款社交推理游戏，白天讨论投票、夜里行动。"),
+        ]
+    )
+    state = {
+        "items": [
+            {
+                "intent": "question",
+                "source_pref": "kb",
+                "fragment": "血染钟楼几个人玩",
+                "understood": "血染钟楼几个人玩",
+                "slots": {},
+            },
+            {
+                "intent": "question",
+                "source_pref": "kb",
+                "fragment": "怎么玩",
+                "understood": "怎么玩",
+                "slots": {},
+            },
+        ],
+        "cursor": 1,
+        "draft": {},
+        "pending": {},
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+        "history": [
+            {"user": "介绍晴日岛", "reply": "晴日岛是一款岛屿主题的轻中度策略游戏。"},
+        ],
+    }
+    out = _call(
+        monkeypatch,
+        _deps(llm, consultant=kb, catalog=FakeCatalog(["血染钟楼", "晴日岛"])),
+        state,
+    )
+
+    assert "血染钟楼" in out["replies"][0]
+    assert kb.calls == ["血染钟楼 怎么玩"]
+    human = next(m for m in llm.calls[0] if isinstance(m, HumanMessage))
+    payload = json.loads(human.content)
+    assert payload["current_question"] == "怎么玩"
+    assert payload["current_subject_game"] == "血染钟楼"
+    assert payload["current_turn_previous_fragments"] == ["血染钟楼几个人玩"]
+    assert payload["earlier_history_reference_only"][0]["user"] == "介绍晴日岛"
+
+
+def test_react_no_current_subject_does_not_pick_a_game_from_old_history(monkeypatch):
+    """本轮和前文都没有主语时，旧历史里的游戏只能作为参考。"""
+    llm = FakeToolChatModel([AIMessage(content="请问你想问哪款游戏的玩法？")])
+    state = {
+        "items": [
+            {
+                "intent": "question",
+                "source_pref": "kb",
+                "fragment": "怎么玩",
+                "understood": "怎么玩",
+                "slots": {},
+            }
+        ],
+        "cursor": 0,
+        "draft": {},
+        "pending": {},
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+        "history": [
+            {"user": "介绍晴日岛", "reply": "晴日岛是一款岛屿主题的轻中度策略游戏。"},
+        ],
+    }
+    out = _call(
+        monkeypatch,
+        _deps(llm, consultant=FakeKb(), catalog=FakeCatalog(["血染钟楼", "晴日岛"])),
+        state,
+    )
+
+    assert "哪款游戏" in out["replies"][0]
+    human = next(m for m in llm.calls[0] if isinstance(m, HumanMessage))
+    payload = json.loads(human.content)
+    assert payload["current_subject_game"] is None
+    assert payload["current_turn_previous_fragments"] == []
+    assert payload["earlier_history_reference_only"][0]["user"] == "介绍晴日岛"

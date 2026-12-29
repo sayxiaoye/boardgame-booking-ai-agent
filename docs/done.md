@@ -17,6 +17,72 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/28_21:10:00 · 公共只读工具层 + 通用工具执行/澄清中间件**（2026-12-28）——
+  新增 `graph/tools/`：`readonly.py`（7 个只读查询工具）、`clarify.py`（`ask_user_question` 与校验）、
+  `middleware.py`（`ToolExecutionMiddleware`：工具名白名单、执行/ToolMessage、trace、`ask`→`pending_ask`、
+  最多 2 轮澄清与 fallback）、`payload.py`（JSON 编码/截断）。`consult_reason_act` 删除私有 `tools.py`，
+  graph 只组合公共工具子集并调用中间件，子图状态/提示词保持私有；新增
+  `tests/test_graph_tools.py` 4 条与公共工具层分层守卫。
+  **验证**：`pytest -q` **640 passed, 19 deselected**；`python tools/graph_mermaid.py --check` 三图一致。
+
+- [x] **2026/12/28_20:30:00 · 咨询 ReAct 统一改名为 reason_act**（2026-12-28）——
+  为避免大小写不敏感文件系统下 `react` 与 React 混淆，并更准确表达 Reason+Act 循环：
+  子图包改为 `graph/subgraphs/consult_reason_act/`，配置改为 `config/reason_act_consult.py`，
+  测试改为 `tests/test_reason_act_consult.py`；环境变量改为 `CONSULT_REASON_ACT`、
+  `CONSULT_REASON_ACT_MAX_STEPS`；符号改为 `ReasonActConsultState` / `ReasonActConsultResult`、
+  `build_reason_act_consult_graph` / `build_reason_act_consult_tools` / `run_reason_act_consult`；
+  同步 `nodes/consult.py`、`conftest.py`、架构守卫、README/部署示例/`.env` 与
+  `docs/graph_consult_reason_act.mmd` / `tools/graph_mermaid.py`。
+  **验证**：`pytest -q` **635 passed, 19 deselected**；`python tools/graph_mermaid.py --check` 三张图一致。
+
+- [x] **2026/12/28_20:22:29 · consult ReAct 子图按变更理由拆包**（2026-12-28）——
+  `graph/subgraphs/consult_reason_act.py`（613 行）拆成 `graph/subgraphs/consult_reason_act/` 包：
+  `state.py`（`ReasonActConsultState` + 新增边界返回契约 `ReasonActConsultResult`）、
+  `tools.py`（7 个只读工具 + `ask_user_question`；`json_text` / `truncate_observation` 由私有转公开）、
+  `prompts.py`（`system_prompt` / `user_prompt`，零同包依赖）、
+  `graph.py`（`call_model` / `run_tools` 节点、路由、`build_reason_act_consult_graph`、`run_reason_act_consult`）；
+  `__init__.py` 门面 re-export；`nodes/consult.py` 与 `tests/test_reason_act_consult.py` 零改动，
+  prompt / 工具描述 / 文案 / 常量逐字未改。新增 `docs/graph_consult_reason_act.mmd`（`tools/graph_mermaid.py`
+  第三个目标：call_model ↔ tools，4 节点 5 边）与架构守卫
+  `tests/test_architecture.py::test_consult_reason_act_subgraph_layers_are_one_way`
+  （叶子层不 import 同包、整包不 import 主图 `graph.state`）。
+  **验证**：`pytest -q` **635 passed, 19 deselected**（`tests/test_reason_act_consult.py` 21 条；
+  `tests/test_architecture.py` 12 条）；`python tools/graph_mermaid.py --check` 三张图与代码一致。
+- [x] **2026/12/28_16:40:00 · ReAct 澄清工具 ask_user_question 与追问上限**（2026-12-28）——
+  在 consult 只读 ReAct 中新增 `ask_user_question(question, missing, options)`：强制单核心问题、`missing` 限定
+  `game/host_name/start_time`、options 2–5 个；prompt 明确允许/禁止触发条件与“最多连续 2 轮”规则；
+  `PendingQuestion` 增加 `clarify_round`，`entry` 重放 consult pending 时透传；达到 2 轮或用户回答
+  “不知道/随便/都行”时由 `pending.looks_like_vague_answer` + `CLARIFY_FALLBACK_TEXT` 终止，不再循环追问。
+  **验证**：`pytest -q` **634 passed, 19 deselected**（`tests/test_reason_act_consult.py` 21 条，含 end-to-end
+  pending replay 与上限 fallback）；真实 `deepseek-flash` 探针在无主语“怎么玩”时调用 `ask_user_question(missing='game')`，
+  返回结构化 pending（clarify_round=1）。
+
+- [x] **2026/12/28_16:20:00 · ReAct 工具拆分与知识原始证据**（2026-12-28）——
+  事实工具拆为 `get_game_info(game_name)`、`get_host_profile(host_name)`、`list_hosts()`、
+  `who_is_free(when)`、`get_host_schedule(host_name, when)` 5 个只读工具；
+  `search_knowledge(query)` 改为直接返回 `KnowledgeRetriever.search_knowledge_with_meta` 的命中文档原文/分类/分数/meta，
+  不再在工具内部二次生成回答；保留咨询行为记录接口。`FactualResponder` 暴露只读
+  `list_hosts/get_host/parse_when/schedules_for`，工具不直接写库。
+  **验证**：`pytest -q` **629 passed, 19 deselected**（`tests/test_reason_act_consult.py` 16 条）；
+  真实 `deepseek-flash` 探针确认「血染钟楼几个人玩」调用 `get_game_info` 答出 5–12 人/90 分钟/专业主持，
+  「怎么玩」沿用本轮主语调用 `search_knowledge` + `get_game_info`，不再出现晴日岛。
+
+- [x] **2026/12/28_13:30:00 · 修复 ReAct consult 同轮主语继承与历史隔离**（2026-12-28）——
+  `consult` 把本轮前面片段传给 ReAct；`consult_reason_act` 新增 `resolve_subject_game`（当前片段优先，其次本轮前文，绝不从旧历史猜），
+  prompt 区分 `current_subject_game` / `current_turn_previous_fragments` 与 `earlier_history_reference_only`；
+  工具查询自动补本轮主语；新增 2 条回归测试（共 11 条）。
+  **验证**：`pytest -q` **624 passed, 19 deselected**；真实 `deepseek-flash` 探针确认第二片段「怎么玩」传入
+  `prior_fragments=["血染钟楼几个人玩"]` + 旧历史「介绍晴日岛」时，工具查询为「血染钟楼 玩法规则 怎么玩」，
+  不再检索晴日岛。
+
+- [x] **2026/12/28_12:53:09 · consult 只读 ReAct 子图**（2026-12-28）——
+  新增 `config/reason_act_consult.py` 与 `graph/subgraphs/consult_reason_act.py`；只读工具 3 个：
+  `search_knowledge`、`lookup_store_facts`、`get_weather`；`consult` 节点按 `CONSULT_REASON_ACT=1`
+  接入（默认关闭），`CONSULT_REASON_ACT_MAX_STEPS` 默认 3；工具缺参 `ask` 转现有 pending，
+  异常自动回退确定性 consult；未暴露任何写库/取消/改草稿工具。
+  **验证**：新增 `tests/test_reason_act_consult.py` 9 条；真实 `deepseek-flash` 探针确认
+  `bind_tools` + `ToolMessage` 两轮可用并返回「场地费 50 元/小时」；`pytest -q` **622 passed, 19 deselected**。
+
 - [x] **2026/12/22_22:01:19 · 阶段 2 公网最小安全改造**（2026-12-22）——
   新增 `config/security.py`（cookie Secure / CORS / docs / 管理员白名单 / 注册开关 / 限流阈值环境变量）、
   `web/rate_limit.py`（单 worker 固定窗口中间件，429 + Retry-After）、`tools/backup_data.py`

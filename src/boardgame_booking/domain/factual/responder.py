@@ -110,6 +110,22 @@ class FactualResponder:
             return Answer(replies.reply(self._windows(host["name"], moment, schedules)))
         return Answer(replies.reply(self._moment(host["name"], moment, schedules)))
 
+    # ------------------------------------------------------------------ 只读查询接口（供 ReAct 工具等编排层复用）
+
+    def list_hosts(self) -> List[Dict[str, Any]]:
+        """返回全部主持人档案副本；不在这里另做缓存或写库。"""
+        return [dict(host) for host in self._load_hosts()]
+
+    def get_host(self, name: str) -> Optional[Dict[str, Any]]:
+        return self._by_name(self._load_hosts(), str(name or "").strip())
+
+    def parse_when(self, text: str) -> Optional[datetime]:
+        """把自然语言时间解析成 datetime；解析失败返回 None。"""
+        return self._read_time(text)
+
+    def schedules_for(self, host: Dict[str, Any], moment: datetime) -> List[Dict[str, Any]]:
+        return self._schedules(host, moment)
+
     # ------------------------------------------------------------------ 取数
 
     def _read_time(self, text: str) -> Optional[datetime]:

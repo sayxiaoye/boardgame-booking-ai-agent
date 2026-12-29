@@ -108,7 +108,7 @@ def test_config_families_are_self_contained():
 
 
 def test_graph_doc_matches_code():
-    """`docs/graph*.mmd` 必须和代码一致（主图 + 提交子图两张）。
+    """`docs/graph*.mmd` 必须和代码一致（主图 + 提交子图 + consult ReAct 子图三张）。
 
     手画的图漂过一次（README 漏了 `draft_guard`）。现在图从**编译后的图**导出，
     改了节点/边却忘了重新生成，这条会红。
@@ -126,6 +126,48 @@ def test_graph_doc_matches_code():
         assert path.read_text(encoding="utf-8").strip() == mod.render(factory).strip(), (
             f"{path.name} 落后于代码：跑 python tools/graph_mermaid.py"
         )
+
+
+def test_consult_reason_act_subgraph_layers_are_one_way():
+    """consult ReAct 子图按「变更理由」拆三块，依赖只能从 Loop 层往下走。
+
+        state.py    私有状态与边界返回契约
+        prompts.py  Policy 面（提示词文本）
+        graph.py    Loop 面（节点 / 路由 / 编译 / runner）
+
+    公共只读工具与执行/澄清中间件位于 `graph/tools/`；本包不反向 import 主图 `graph.state`
+    —— 子图状态私有，和主图之间只靠 `run_reason_act_consult` 的入参/返回值转换。
+    """
+    base = PACKAGE_DIR / "graph" / "subgraphs" / "consult_reason_act"
+    stems = {"state", "prompts", "graph"}
+    modules = {p.stem: p for p in base.glob("*.py") if p.name != "__init__.py"}
+    assert set(modules) == stems, f"consult_reason_act 按三块拆：{sorted(modules)}"
+
+    pkg = "graph.subgraphs.consult_reason_act"
+    for stem, path in modules.items():
+        imports = _top_level_imports(path)
+        assert "graph.state" not in imports, f"{stem}.py 顶层 import 了主图 State（子图状态要私有）"
+        if stem == "graph":
+            continue
+        siblings = [
+            m for m in imports
+            if m.startswith(pkg) or (m.split(".")[0] in stems and m.split(".")[-1] in stems)
+        ]
+        assert not siblings, f"{stem}.py 是叶子层，不该 import 同包：{siblings}"
+
+
+def test_public_tools_layer_does_not_import_subgraphs_or_nodes():
+    """公共工具层可被多个子图复用，不能反向依赖某个子图或主图节点。"""
+    base = PACKAGE_DIR / "graph" / "tools"
+    modules = sorted(p for p in base.glob("*.py") if p.name != "__init__.py")
+    assert {p.stem for p in modules} == {"readonly", "clarify", "middleware", "payload"}
+    for path in modules:
+        imports = _top_level_imports(path)
+        offenders = [
+            m for m in imports
+            if m.startswith(("graph.subgraphs", "graph.nodes", "graph.graph"))
+        ]
+        assert not offenders, f"{path.name} 反向依赖了具体子图/节点：{offenders}"
 
 
 def test_agents_never_import_the_orchestration_layer():

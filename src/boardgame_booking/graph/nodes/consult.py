@@ -12,10 +12,13 @@ from typing import Any, Dict, List, Optional
 from boardgame_booking.graph.nlu import build_query
 from boardgame_booking.graph.pending import new_pending
 from boardgame_booking.graph.state import State
+from boardgame_booking.config import reason_act_consult
 from boardgame_booking.config.speakers import SPEAKER_CONSULT
 from boardgame_booking.config.host_types import host_type_label
-from boardgame_booking.graph.text import ensure_line, line, push
+from boardgame_booking.domain.common.llm_errors import record_llm_error
 from boardgame_booking.domain.common.values import is_known
+from boardgame_booking.graph.subgraphs.consult_reason_act import run_reason_act_consult
+from boardgame_booking.graph.text import ensure_line, line, push
 
 FAIL = "抱歉，暂时无法查询相关信息。"
 
@@ -143,6 +146,77 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                 {k: v for k, v in draft.items() if k != "game"},
                 {"question_time": q_time, "question_host": q_host, "question_game": q_game},
             )
+
+        # ReAct 只读咨询（`CONSULT_REASON_ACT=1` 时启用；默认仍走下面的确定性路径）。
+        # 只做只读工具循环，不写库、不改草稿；异常时回退到原路径，保证可用性。
+        if (
+            reason_act_consult.enabled()
+            and deps.llm is not None
+            and callable(getattr(deps.llm, "bind_tools", None))
+        ):
+            prior_fragments = []
+            for previous in (state.get("items") or [])[:state.get("cursor", 0)]:
+                if isinstance(previous, dict):
+                    previous_text = (
+                        previous.get("fragment") or previous.get("understood") or ""
+                    ).strip()
+                    if previous_text:
+                        prior_fragments.append(str(previous_text))
+            clarify_round = int(item.get("clarify_round") or 0)
+            try:
+                react_out = await run_reason_act_consult(
+                    deps,
+                    query=query,
+                    draft=draft,
+                    prior_fragments=prior_fragments,
+                    history=state.get("history") or [],
+                    conversation_id=state.get("conversation_id") or "default",
+                    max_steps=reason_act_consult.max_steps(),
+                    clarify_round=clarify_round,
+                )
+            except Exception as exc:
+                record_llm_error(exc)
+            else:
+                pending_ask = react_out.get("pending_ask")
+                if pending_ask:
+                    ask_text = pending_ask.get("text") or "请补充一下需要的信息。"
+                    options = pending_ask.get("options") or []
+                    if options:
+                        ask_text = f"{ask_text}\n可选：{' / '.join(str(opt) for opt in options)}"
+                    pq = new_pending(
+                        source="consult",
+                        original_question=query,
+                        missing=[str(pending_ask.get("slot") or "start_time")],
+                        expected="slot_value",
+                        turn=state.get("turn_no", 0),
+                        text=ensure_line(SPEAKER_CONSULT, ask_text),
+                        known={k: v for k, v in draft.items() if is_known(v)},
+                        source_detail=detail,
+                        clarify_round=int(pending_ask.get("clarify_round") or (clarify_round + 1)),
+                    )
+                    out["pending"] = {**(state.get("pending") or {}), pq["id"]: pq}
+                    out["replies"] = push(state, pq["text"])
+                    out["diag"] = {"path": "react", "top_score": None, "best_score": None}
+                    return out
+
+                trace = react_out.get("trace") or []
+                used_kb = any(
+                    step.get("tool") == "search_knowledge" and step.get("ok")
+                    for step in trace
+                )
+                kb_meta = (
+                    (getattr(deps.consultant, "last_meta", None) or {}) if used_kb else {}
+                )
+                out["diag"] = {
+                    "path": "react",
+                    "top_score": kb_meta.get("top_score"),
+                    "best_score": kb_meta.get("best_score"),
+                }
+                out["replies"] = push(
+                    state, ensure_line(SPEAKER_CONSULT, react_out.get("text") or FAIL)
+                )
+                return out
+
         parts: List[str] = []
         used: List[str] = []          # 观测：这轮实际用到了哪几条数据源
 

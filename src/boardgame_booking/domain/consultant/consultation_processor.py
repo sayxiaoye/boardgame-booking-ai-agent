@@ -80,6 +80,10 @@ class ConsultationProcessor:
         await self._record_consultation_behavior(user_input, knowledge_docs, conversation_id)
         return response
     
+    async def record_consultation(self, user_input: str, knowledge_docs: list, conversation_id: str = "default"):
+        """供不经过 process_consultation 的路径（如只读 ReAct 检索工具）补记行为。"""
+        await self._record_consultation_behavior(user_input, knowledge_docs, conversation_id)
+
     async def _record_consultation_behavior(self, user_input: str, knowledge_docs: list, conversation_id: str):
         """记录咨询行为"""
         if not self.user_id:

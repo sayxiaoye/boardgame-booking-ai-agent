@@ -3,15 +3,17 @@
 手画的图已经漂过一次（README 漏了 `draft_guard`，`commit_lookup` 的回环也没画）。
 这里从**编译后的图本身**取节点和边，所以只要代码变了，`--check` 就会失败。
 
-两张图：
+三张图：
 
-    docs/graph.mmd          主图（commit 是一个方块）
-    docs/graph_commit.mmd   提交子图的内部（check / ask / lookup / summary / write）
-                            —— 子图藏起来的细节得有一张自己的图，否则等于把逻辑藏了
+    docs/graph.mmd               主图（commit 是一个方块）
+    docs/graph_commit.mmd        提交子图的内部（check / ask / lookup / summary / write）
+                                 —— 子图藏起来的细节得有一张自己的图，否则等于把逻辑藏了
+    docs/graph_consult_reason_act.mmd consult ReAct 子图的内部（call_model ↔ tools 循环）
+                                 —— 它在 consult 节点里调用，主图上同样看不见
 
 用法：
 
-    python tools/graph_mermaid.py            # 写两个文件，并打印节点/边数
+    python tools/graph_mermaid.py            # 写三个文件，并打印节点/边数
     python tools/graph_mermaid.py --check    # 只比对；不一致退出码 1（给测试 / CI 用）
 
 `tests/test_architecture.py::test_graph_doc_matches_code` 用的是同一个 `render()`，
@@ -71,10 +73,26 @@ def commit_graph():
     return build_commit_graph(make_all_nodes(_deps())).get_graph()
 
 
+class _StubToolLlm:
+    """只用于画图：`bind_tools` 原样返回自己，不调用模型。"""
+
+    def bind_tools(self, tools):
+        return self
+
+
+def consult_reason_act_graph():
+    """consult ReAct 子图单独画 —— 它是 consult 节点内调用的局部图，主图上看不见。"""
+    from boardgame_booking.graph.ports import Deps
+    from boardgame_booking.graph.subgraphs.consult_reason_act import build_reason_act_consult_graph
+
+    return build_reason_act_consult_graph(Deps(llm=_StubToolLlm()), max_steps=3).get_graph()
+
+
 def targets():
     return [
         (ROOT / "docs" / "graph.mmd", main_graph),
         (ROOT / "docs" / "graph_commit.mmd", commit_graph),
+        (ROOT / "docs" / "graph_consult_reason_act.mmd", consult_reason_act_graph),
     ]
 
 

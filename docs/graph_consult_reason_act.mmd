@@ -1,0 +1,16 @@
+%% 由 tools/graph_mermaid.py 从 graph/ 生成，不要手改。
+%% 重新生成：python tools/graph_mermaid.py
+
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	call_model(call_model)
+	tools(tools)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> call_model;
+	call_model -.-> tools;
+	call_model -.-> __end__;
+	tools -.-> call_model;
+	tools -.-> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

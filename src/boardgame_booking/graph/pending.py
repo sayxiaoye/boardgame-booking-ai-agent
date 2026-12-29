@@ -31,6 +31,19 @@ _YES = ("是", "对", "好", "可以", "行", "嗯", "确认", "没问题", "要
 _NO = ("不", "别", "不用", "不是", "取消", "算了", "拒绝", "不要", "no")
 # 看起来像"新问题"而不是"回答"，就绝不能拿去填槽
 _QUESTION_HINTS = ("吗", "多少", "怎么", "什么", "哪一位", "地址", "收费", "开门", "介绍")
+_VAGUE_ANSWERS = (
+    "不知道", "不清楚", "不确定", "随便", "都行", "都可以",
+    "无所谓", "你定", "没想好", "没意见", "看着办",
+)
+CLARIFY_FALLBACK_TEXT = "信息不足，暂时无法继续。请补充更具体的信息，或直接致电门店确认。"
+
+
+def looks_like_vague_answer(text: str) -> bool:
+    """用户回复是否属于「不知道 / 随便」这类无信息量答案。"""
+    cleaned = re.sub(r"[?？!！。，,、\s]+", "", str(text or "").strip())
+    if not cleaned or len(cleaned) > 8:
+        return False
+    return any(word in cleaned for word in _VAGUE_ANSWERS)
 
 
 def looks_like_new_intent(text: str) -> bool:
@@ -56,6 +69,7 @@ def new_pending(
     fragment_id: str = "f0",
     known: Optional[Dict[str, Any]] = None,
     source_detail: Optional[str] = None,
+    clarify_round: int = 0,
 ) -> PendingQuestion:
     return PendingQuestion(
         id=uuid.uuid4().hex[:8],
@@ -69,6 +83,7 @@ def new_pending(
         asked_at=now_iso(),
         text=text,
         source_detail=source_detail,
+        clarify_round=int(clarify_round or 0),
     )
 
 

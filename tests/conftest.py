@@ -37,6 +37,8 @@ for _name in (
     "RATE_LIMIT_CHAT_WINDOW_SECONDS",
     "RATE_LIMIT_AUTH_COUNT",
     "RATE_LIMIT_AUTH_WINDOW_SECONDS",
+    "CONSULT_REASON_ACT",
+    "CONSULT_REASON_ACT_MAX_STEPS",
 ):
     os.environ.pop(_name, None)
 
