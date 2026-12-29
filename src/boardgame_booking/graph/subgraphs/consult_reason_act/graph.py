@@ -229,7 +229,11 @@ async def run_reason_act_consult(
     )
     initial: ReasonActConsultState = {
         "messages": [
-            SystemMessage(content=system_prompt()),
+            SystemMessage(
+                content=system_prompt(
+                    max_clarify_rounds=budgets.max_clarify_rounds
+                )
+            ),
             HumanMessage(
                 content=user_prompt(
                     query,

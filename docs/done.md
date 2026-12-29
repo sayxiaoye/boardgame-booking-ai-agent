@@ -17,6 +17,13 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/29_15:20:00 · 澄清追问上限注入 prompt**（2026-12-29）——
+  `prompts.py` 的 `system_prompt(max_clarify_rounds: int)` 不再硬编码「最多连续追问 2 轮」，
+  改为接收 `ReasonActBudgets.max_clarify_rounds` 动态生成；`run_reason_act_consult` 用同一 `budgets`
+  构造 `SystemMessage`，使模型提示与 `ToolExecutionMiddleware` 的行为上限一致；补充环境变量 `1` / `3`
+  的 prompt 与行为一致性测试；同步 README、`docs/judgment-map.md`、`docs/ask_clarification.md`。
+  **验证**：`pytest -q` **646 passed, 19 deselected**；环境变量 1 / 3 的 prompt 与行为一致性测试通过。
+
 - [x] **2026/12/29_14:55:00 · reason_act 预算改为环境变量唯一源**（2026-12-29）——
   `config/reason_act_consult.py` 删除 `DEFAULT_*` 与 `max_*()` 默认回退，新增 `ReasonActBudgets` +
   `load_budgets()`：四项预算仅从环境变量读取，缺失/非法抛 `ValueError`；`main.create_app` 在

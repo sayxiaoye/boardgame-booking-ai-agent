@@ -8,7 +8,7 @@ import os
 from datetime import datetime
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from boardgame_booking.config import reason_act_consult
 from boardgame_booking.config.reason_act_consult import ReasonActBudgets
@@ -624,6 +624,47 @@ def test_reason_act_consult_max_clarify_rounds_config(monkeypatch):
     assert out["replies"][0].endswith(CLARIFY_FALLBACK_TEXT)
     assert out.get("pending", {}) == {}
     assert len(llm.calls) == 1
+    system = next(m for m in llm.calls[0] if isinstance(m, SystemMessage))
+    assert "最多连续追问 1 轮" in system.content
+    assert "最多连续追问 2 轮" not in system.content
+
+
+def test_reason_act_consult_prompt_uses_configured_clarify_rounds(monkeypatch):
+    monkeypatch.setenv("CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS", "3")
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": CLARIFY_TOOL_NAME,
+                "args": {"question": "你想问哪款游戏的玩法？", "missing": "game"},
+                "id": "ask-3",
+                "type": "tool_call",
+            }],
+        )
+    ])
+    state = {
+        "items": [{
+            "intent": "question",
+            "source_pref": "auto",
+            "fragment": "怎么玩",
+            "understood": "怎么玩",
+            "slots": {},
+            "clarify_round": 2,
+        }],
+        "cursor": 0,
+        "draft": {},
+        "pending": {},
+        "conversation_id": "c-react",
+        "user_id": "u-react",
+    }
+    out = _call(monkeypatch, _deps(llm, consultant=FakeKb()), state)
+
+    system = next(m for m in llm.calls[0] if isinstance(m, SystemMessage))
+    assert "最多连续追问 3 轮" in system.content
+    assert "最多连续追问 2 轮" not in system.content
+    pending = next(iter(out["pending"].values()))
+    assert pending["clarify_round"] == 3
+    assert not out["replies"][0].endswith(CLARIFY_FALLBACK_TEXT)
 
 
 def test_reason_act_consult_bind_failure_falls_back_to_legacy(monkeypatch):

@@ -9,7 +9,7 @@ import json
 from typing import Any, Dict, List, Optional
 
 
-def system_prompt() -> str:
+def system_prompt(max_clarify_rounds: int) -> str:
     return (
         "你是桌游门店的只读咨询助手。只能依据工具返回的事实回答，不能编造档期、价格、地址或游戏信息。\n"
         "当前问题语境规则：\n"
@@ -36,7 +36,7 @@ def system_prompt() -> str:
         "- 禁止调用：纯事实问题且工具可查出；信息缺失但有安全/标准默认值；"
         "询问密码、密钥、token 等敏感信息；用户明确说“不要提问/按默认处理”。\n"
         "- 一次只能问一个核心问题；有有限选项时放在 options（2–5 个）；问题必须绑定业务目标，不发散、不一次堆多个问题。\n"
-        "- 最多连续追问 2 轮；仍无法确定时直接终止并说明信息不足；用户回答“不知道/随便/都行”时不要继续追问。\n"
+        f"- 最多连续追问 {max_clarify_rounds} 轮；仍无法确定时直接终止并说明信息不足；用户回答“不知道/随便/都行”时不要继续追问。\n"
         "- 调用 ask_user_question 时不要再调用其他工具，本轮立即结束等待用户回答。\n"
         "工具查询与回答都要围绕 current_subject_game；你没有预约、改约、取消或任何写库权限，不要声称已经执行这些操作。\n"
         "最终用简洁、自然的中文回答用户。"

@@ -495,7 +495,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **645 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、ReAct 咨询、文档约定等守卫 |
+| `pytest` | **646 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、ReAct 咨询、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **36 条**（`--runs 1` 全过，基线 `data/eval_reports/20261222_110841.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 
@@ -551,7 +551,7 @@ docker compose up -d
 - 只暴露 7 个只读查询工具 + 1 个澄清工具 `ask_user_question`：
   - 知识/天气：`search_knowledge`（返回命中文档原文与相关度，不二次生成）、`get_weather`
   - 事实：`get_game_info`、`get_host_profile`、`list_hosts`、`who_is_free`、`get_host_schedule`
-  - 澄清：`ask_user_question(question, missing, options)`，仅业务关键信息缺失/歧义/业务选择时使用，每次只问一个核心问题；连续追问最多 2 轮，用户答“不知道/随便”走 fallback
+  - 澄清：`ask_user_question(question, missing, options)`，仅业务关键信息缺失/歧义/业务选择时使用，每次只问一个核心问题；连续追问上限由 `CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS` 控制（prompt 与代码使用同一个配置值），用户答“不知道/随便”走 fallback
 - 不暴露写库/取消/改草稿操作；工具缺参追问会转成现有 pending
 - 公共层：`src/boardgame_booking/graph/tools/` 提供只读工具、`ask_user_question` 与通用 `ToolExecutionMiddleware`（工具执行、ask 解析、追问上限）
 - `CONSULT_REASON_ACT=1` 时，四项预算**只从环境变量读取，代码不再提供默认值**（缺失/非法直接报错，启动时校验）：
