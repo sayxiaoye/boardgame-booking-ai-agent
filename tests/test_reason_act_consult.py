@@ -26,6 +26,8 @@ from boardgame_booking.graph.subgraphs.consult_reason_act import (
     build_reason_act_consult_tools,
     run_reason_act_consult,
 )
+from boardgame_booking.graph.subgraphs.consult_reason_act.prompts import system_prompt
+from boardgame_booking.services.knowledge_service import KnowledgeUnavailable
 
 
 class FakeToolChatModel:
@@ -53,6 +55,8 @@ class FakeRetriever:
 
     async def search_knowledge_with_meta(self, query, top_k=3):
         self.kb.calls.append(query)
+        if self.kb.error is not None:
+            raise self.kb.error
         docs = list(self.kb.docs)
         meta = {
             "top_score": docs[0]["score"] if docs else None,
@@ -66,8 +70,9 @@ class FakeRetriever:
 
 
 class FakeKb:
-    def __init__(self, answer="场地费 50 元 / 小时。", docs=None):
+    def __init__(self, answer="场地费 50 元 / 小时。", docs=None, error=None):
         self.answer = answer
+        self.error = error
         self.docs = (
             list(docs)
             if docs is not None
@@ -299,6 +304,51 @@ def test_search_knowledge_returns_raw_evidence_without_generating():
     assert kb.calls == ["场地费"]
     assert kb.legacy_calls == [], "原始证据工具不能再调用一次生成模型"
     assert len(kb.recorded) == 1
+    assert payload["status"] == "ok"
+
+
+def test_search_knowledge_distinguishes_empty_unavailable_and_error():
+    empty = FakeKb(docs=[])
+    empty_payload = json.loads(asyncio.run(
+        _tools_by_name(_deps(None, consultant=empty))["search_knowledge"].ainvoke({"query": "场地费"})
+    ))
+    assert empty_payload["ok"] is True
+    assert empty_payload["status"] == "empty"
+    assert empty_payload["docs"] == []
+    assert "暂时没有检索到相关资料" in empty_payload["text"]
+    assert empty.recorded == [("场地费", 0, "default")]
+
+    unavailable = FakeKb(error=KnowledgeUnavailable("faiss 崩了"))
+    unavailable_payload = json.loads(asyncio.run(
+        _tools_by_name(_deps(None, consultant=unavailable))["search_knowledge"].ainvoke({"query": "场地费"})
+    ))
+    assert unavailable_payload["ok"] is False
+    assert unavailable_payload["status"] == "unavailable"
+    assert unavailable_payload["error"] == "knowledge_unavailable"
+    assert "暂时不可用" in unavailable_payload["text"]
+    assert unavailable.recorded == [("场地费", 0, "default")]
+    assert unavailable_payload != empty_payload
+
+    failed = FakeKb(error=RuntimeError("unexpected boom"))
+    failed_payload = json.loads(asyncio.run(
+        _tools_by_name(_deps(None, consultant=failed))["search_knowledge"].ainvoke({"query": "场地费"})
+    ))
+    assert failed_payload["ok"] is False
+    assert failed_payload["status"] == "error"
+    assert failed_payload["error"] == "knowledge_query_failed"
+    assert "查询失败" in failed_payload["text"]
+    assert failed.recorded == [("场地费", 0, "default")]
+    assert failed_payload != empty_payload
+
+
+def test_system_prompt_keeps_knowledge_policy_without_status_enum():
+    prompt = system_prompt(max_clarify_rounds=2)
+
+    assert 'status="empty"' not in prompt
+    assert 'status="unavailable"' not in prompt
+    assert 'status="error"' not in prompt
+    assert "不能把故障说成没有相关资料" in prompt
+    assert "不要反复重试" in prompt
 
 
 def test_get_game_info_returns_catalog_fields_and_rejects_unknown():

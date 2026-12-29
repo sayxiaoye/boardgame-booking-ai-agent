@@ -40,7 +40,7 @@
 | 15 | `clock.candidate_days` / `has_clock_hint` / `normalize_time` | 含糊时间写进草稿；只有日期被当作时刻 | 正则 + 候选日校验 | **保留**（确定性规则比模型稳） |
 | 16 | `message_builder.is_status_question` | 查进度被当成新预约 | 词表 | **保留**，但搬出跨域依赖 → `#4` |
 | 17 | 前端 `updateLastBotMessage` 分类（成功/无资料/出错/询问 → 样式） | 只影响外观，套错 ❌/💬 | 字符串包含 | **保留**（改坏不了数据） |
-| 24 | `consult` ReAct 只读工具选择/循环/澄清（`CONSULT_REASON_ACT=1` 时） | 选错工具、多调模型或追问过多；最多查不到/多问一轮，不影响写库 | LLM（7 个只读查询工具 + `ask_user_question` 澄清，连续追问上限由 `CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS` 控制）+ 代码步数上限/参数校验 | **初定开关，默认关闭**；达到上限或用户答不知道/随便由代码 fallback |
+| 24 | `consult` ReAct 只读工具选择/循环/澄清（`CONSULT_REASON_ACT=1` 时） | 选错工具、多调模型或追问过多；最多查不到/多问一轮，不影响写库 | LLM（7 个只读查询工具 + `ask_user_question` 澄清，连续追问上限由 `CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS` 控制；`search_knowledge` 用 `status=ok/empty/unavailable/error` 区分命中、空结果与故障）+ 代码步数上限/参数校验 | **初定开关，默认关闭**；达到上限或用户答不知道/随便由代码 fallback |
 
 ## 二、状态与数据类（系统自己怎么走）
 

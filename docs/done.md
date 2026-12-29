@@ -17,6 +17,19 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/29_15:55:00 · search_knowledge 状态契约收敛到工具层**（2026-12-29）——
+  `search_knowledge` 空结果补自带 `text`（「暂时没有检索到相关资料。」）；`prompts.py` 删除
+  `status=...` 枚举，只保留「按返回 text 说明回答；没命中不编造；故障不说成没资料、不反复重试」的
+  行为原则，避免与工具层状态名形成第二份需人工同步的契约；测试改为断言 prompt 不含状态枚举且
+  保留原则，并验证空结果/故障结果均自带 `text`；同步 README。**验证**：`pytest -q` **648 passed, 19 deselected**。
+
+- [x] **2026/12/29_15:40:00 · search_knowledge 区分空结果与知识库故障**（2026-12-29）——
+  `graph/tools/readonly.py` 捕获 `KnowledgeUnavailable`，返回 `status=ok/empty/unavailable/error`
+  （`empty` 为 `ok=true, docs=[]`；故障为 `ok=false` 且带错误码）；所有失败路径与空路径均补记
+  `consultation` 行为，和旧咨询路径一致；`prompts.py` 明确要求模型把 `empty` 与
+  `unavailable/error` 分开表述，故障时不要重试；新增空结果/不可用/其他异常及 prompt 测试；
+  同步 README 与 `docs/judgment-map.md`。**验证**：`pytest -q` **648 passed, 19 deselected**。
+
 - [x] **2026/12/29_15:20:00 · 澄清追问上限注入 prompt**（2026-12-29）——
   `prompts.py` 的 `system_prompt(max_clarify_rounds: int)` 不再硬编码「最多连续追问 2 轮」，
   改为接收 `ReasonActBudgets.max_clarify_rounds` 动态生成；`run_reason_act_consult` 用同一 `budgets`

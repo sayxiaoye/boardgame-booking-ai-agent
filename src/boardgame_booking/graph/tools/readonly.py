@@ -24,6 +24,7 @@ from boardgame_booking.domain.factual.schedule import (
     outside_business_hours,
 )
 from boardgame_booking.graph.tools.payload import json_text, truncate_observation
+from boardgame_booking.services.knowledge_service import KnowledgeUnavailable
 
 READ_ONLY_TOOL_NAMES = (
     "search_knowledge",
@@ -104,17 +105,53 @@ def build_readonly_tools(
             return None
 
     async def search_knowledge(query: str) -> str:
-        """检索门店知识库，返回命中文档原文与相关度；不直接生成结论。"""
+        """检索门店知识库，返回命中文档原文与相关度；不直接生成结论。
+
+        status 约定：
+        - ok：有证据，docs 为命中文档；
+        - empty：检索成功但无命中，docs 为空，不是服务故障；
+        - unavailable：知识库/检索接口不可用，不能当成“没查到”；
+        - error：其他未预期查询失败，同样不是“没查到”。
+        """
         consultant = getattr(deps, "consultant", None)
         retriever = getattr(consultant, "knowledge_retriever", None)
         search = getattr(retriever, "search_knowledge_with_meta", None)
-        if consultant is None or not callable(search):
-            return json_text({"ok": False, "error": "知识库检索接口不可用"})
         search_query = _with_subject(query)
+
+        async def _record(docs: List[Dict[str, Any]]) -> None:
+            recorder = getattr(consultant, "record_consultation", None)
+            if callable(recorder):
+                try:
+                    await recorder(search_query, docs, conversation_id)
+                except Exception:
+                    pass
+
+        if consultant is None or not callable(search):
+            await _record([])
+            return json_text({
+                "ok": False,
+                "status": "unavailable",
+                "error": "knowledge_unavailable",
+                "text": "知识库暂时不可用，请稍后再试。",
+            })
         try:
             docs, meta = await search(search_query, top_k=3)
+        except KnowledgeUnavailable:
+            await _record([])
+            return json_text({
+                "ok": False,
+                "status": "unavailable",
+                "error": "knowledge_unavailable",
+                "text": "知识库暂时不可用，请稍后再试。",
+            })
         except Exception:
-            return json_text({"ok": False, "error": "知识库查询失败"})
+            await _record([])
+            return json_text({
+                "ok": False,
+                "status": "error",
+                "error": "knowledge_query_failed",
+                "text": "知识库查询失败，请稍后再试。",
+            })
         evidence = []
         for doc in docs or []:
             if not isinstance(doc, dict):
@@ -133,13 +170,16 @@ def build_readonly_tools(
                 for key in ("top_score", "best_score", "cut", "gate", "kept", "judged_ok")
                 if key in meta
             }
-        recorder = getattr(consultant, "record_consultation", None)
-        if callable(recorder):
-            try:
-                await recorder(search_query, docs or [], conversation_id)
-            except Exception:
-                pass
-        return truncate_observation(json_text({"ok": bool(evidence), "docs": evidence, "meta": meta_out}))
+        await _record(docs or [])
+        payload = {
+            "ok": True,
+            "status": "ok" if evidence else "empty",
+            "docs": evidence,
+            "meta": meta_out,
+        }
+        if not evidence:
+            payload["text"] = "暂时没有检索到相关资料。"
+        return truncate_observation(json_text(payload))
 
     async def get_game_info(game_name: str) -> str:
         """查游戏目录：适合人数、建议时长、是否需要主持、可选主持类型。"""
