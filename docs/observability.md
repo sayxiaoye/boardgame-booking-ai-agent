@@ -1,6 +1,6 @@
 # 观测落库：每轮对话的"判断依据"留痕
 
-> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 648 passed / 19 deselected（冒烟 19 条）。
+> 状态：已落地。`src/boardgame_booking/graph/diagnostics.py` + `tools/turn_stats.py` + 654 passed / 19 deselected（冒烟 19 条）。
 > 范围：只记"这一轮系统凭什么这么答"，不碰业务数据。
 
 ---
@@ -88,6 +88,7 @@ create table if not exists turn_diagnostics (
 | `kb` | `0.83` | 知识库答上了，这是命中分 |
 | `kb` | `NULL` | 查了知识库，**一条都没过阈值** |
 | `db` | `NULL` | 没走知识库，没有分数可记 |
+| `reason_act` | `0.83` / `NULL` | 本轮完成的 `search_knowledge` 里最高的 `meta.top_score`；没调用知识工具或本轮检索全部失败则为 `NULL` |
 
 ---
 
@@ -110,6 +111,8 @@ tools/turn_stats.py                                  ← 读侧
 ```
 
 `consultant.last_meta` 是 `ConsultationProcessor` 上的一个字典：
+
+> ReAct 分支不使用 `consultant.last_meta`：`search_knowledge` 返回的 `meta` 会由 `ToolExecutionMiddleware` 写进本轮 trace，consult 汇总本轮完成检索的最高分。失败步骤（`meta` 为空）不参与；没有调用知识工具或本轮检索全部失败时分数为 `None`，不会误用上一轮旧值。追问短路时同样从本轮 trace 取分。
 
 ```python
 self.last_meta = {"kb_docs": 2, "top_score": 0.759}

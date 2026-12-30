@@ -16,7 +16,7 @@ from boardgame_booking.config.store import CITY
 from boardgame_booking.domain.factual.responder import FactualResponder
 from boardgame_booking.graph import Deps
 from boardgame_booking.graph.clock import now_iso
-from boardgame_booking.graph.nodes.consult import FAIL, make_consult_nodes
+from boardgame_booking.graph.nodes.consult import FAIL, make_consult_nodes, reason_act_kb_diag
 from boardgame_booking.graph.nodes.entry import make_entry_nodes
 from boardgame_booking.graph.pending import CLARIFY_FALLBACK_TEXT, new_pending
 from boardgame_booking.graph.subgraphs.consult_reason_act import (
@@ -55,9 +55,16 @@ class FakeRetriever:
 
     async def search_knowledge_with_meta(self, query, top_k=3):
         self.kb.calls.append(query)
-        if self.kb.error is not None:
-            raise self.kb.error
-        docs = list(self.kb.docs)
+        plan = getattr(self.kb, "search_plan", None)
+        if plan:
+            step = plan.pop(0)
+            error = step.get("error")
+            docs = list(step.get("docs") or [])
+        else:
+            error = self.kb.error
+            docs = list(self.kb.docs)
+        if error is not None:
+            raise error
         meta = {
             "top_score": docs[0]["score"] if docs else None,
             "best_score": docs[0]["score"] if docs else None,
@@ -65,14 +72,14 @@ class FakeRetriever:
             "gate": "score",
             "kept": len(docs),
         }
-        self.kb.last_meta = meta
         return docs, meta
 
 
 class FakeKb:
-    def __init__(self, answer="场地费 50 元 / 小时。", docs=None, error=None):
+    def __init__(self, answer="场地费 50 元 / 小时。", docs=None, error=None, search_plan=None):
         self.answer = answer
         self.error = error
+        self.search_plan = list(search_plan) if search_plan is not None else None
         self.docs = (
             list(docs)
             if docs is not None
@@ -187,8 +194,8 @@ def _state(fragment="场地费多少？", **extra):
         "cursor": 0,
         "draft": {},
         "pending": {},
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
     }
     state.update(extra)
     return state
@@ -235,7 +242,7 @@ def _tools_by_name(deps, **kwargs):
     return {tool.name: tool for tool in build_reason_act_consult_tools(deps, **kwargs)}
 
 
-def test_react_flag_defaults_off_and_budgets_require_env(monkeypatch):
+def test_reason_act_flag_defaults_off_and_budgets_require_env(monkeypatch):
     monkeypatch.delenv("CONSULT_REASON_ACT", raising=False)
     for name in (*_TEST_BUDGET_ENV, "CONSULT_REASON_ACT_MAX_STEPS"):
         monkeypatch.delenv(name, raising=False)
@@ -301,6 +308,8 @@ def test_search_knowledge_returns_raw_evidence_without_generating():
     assert payload["docs"][0]["content"].startswith("收费分为开桌")
     assert payload["docs"][0]["score"] == 0.82
     assert payload["meta"]["kept"] == 1
+    assert payload["meta"]["top_score"] == 0.82
+    assert payload["meta"]["best_score"] == 0.82
     assert kb.calls == ["场地费"]
     assert kb.legacy_calls == [], "原始证据工具不能再调用一次生成模型"
     assert len(kb.recorded) == 1
@@ -316,6 +325,7 @@ def test_search_knowledge_distinguishes_empty_unavailable_and_error():
     assert empty_payload["status"] == "empty"
     assert empty_payload["docs"] == []
     assert "暂时没有检索到相关资料" in empty_payload["text"]
+    assert empty_payload["meta"]["top_score"] is None
     assert empty.recorded == [("场地费", 0, "default")]
 
     unavailable = FakeKb(error=KnowledgeUnavailable("faiss 崩了"))
@@ -326,6 +336,7 @@ def test_search_knowledge_distinguishes_empty_unavailable_and_error():
     assert unavailable_payload["status"] == "unavailable"
     assert unavailable_payload["error"] == "knowledge_unavailable"
     assert "暂时不可用" in unavailable_payload["text"]
+    assert unavailable_payload["meta"] == {}
     assert unavailable.recorded == [("场地费", 0, "default")]
     assert unavailable_payload != empty_payload
 
@@ -337,6 +348,7 @@ def test_search_knowledge_distinguishes_empty_unavailable_and_error():
     assert failed_payload["status"] == "error"
     assert failed_payload["error"] == "knowledge_query_failed"
     assert "查询失败" in failed_payload["text"]
+    assert failed_payload["meta"] == {}
     assert failed.recorded == [("场地费", 0, "default")]
     assert failed_payload != empty_payload
 
@@ -415,6 +427,7 @@ def test_host_and_time_tools_ask_for_missing_arguments():
 
 def test_reason_act_consult_runs_tool_then_answers(monkeypatch):
     kb = FakeKb()
+    kb.last_meta = {"top_score": 0.99, "best_score": 0.99}
     llm = FakeToolChatModel(
         [
             AIMessage(
@@ -435,8 +448,9 @@ def test_reason_act_consult_runs_tool_then_answers(monkeypatch):
 
     assert out["replies"][0].startswith("[REPLY][咨询助手]")
     assert "50 元" in out["replies"][0]
-    assert out["diag"]["path"] == "react"
+    assert out["diag"]["path"] == "reason_act"
     assert out["diag"]["top_score"] == 0.82
+    assert out["diag"]["best_score"] == 0.82
     assert kb.calls == ["场地费多少？"]
     assert kb.legacy_calls == []
     assert len(llm.calls) == 2
@@ -445,6 +459,150 @@ def test_reason_act_consult_runs_tool_then_answers(monkeypatch):
         isinstance(message, ToolMessage) and "收费分为开桌" in str(message.content)
         for message in llm.calls[1]
     )
+
+
+def test_reason_act_consult_no_kb_tool_ignores_stale_last_meta(monkeypatch):
+    kb = FakeKb()
+    kb.last_meta = {"top_score": 0.99, "best_score": 0.99}
+    llm = FakeToolChatModel([AIMessage(content="店里一共有 3 位主持人。")])
+    out = _call(monkeypatch, _deps(llm, consultant=kb), _state("有哪些主持人"))
+
+    assert out["diag"]["path"] == "reason_act"
+    assert out["diag"]["top_score"] is None
+    assert out["diag"]["best_score"] is None
+    assert kb.calls == []
+
+
+def test_reason_act_kb_diag_keeps_best_completed_search():
+    assert reason_act_kb_diag([]) == {"top_score": None, "best_score": None}
+    assert reason_act_kb_diag([
+        {"tool": "search_knowledge", "meta": {"top_score": 0.71, "best_score": 0.71}},
+        {"tool": "search_knowledge", "meta": {"top_score": 0.82, "best_score": 0.82}},
+    ]) == {"top_score": 0.82, "best_score": 0.82}
+    assert reason_act_kb_diag([
+        {"tool": "search_knowledge", "meta": {"top_score": 0.82, "best_score": 0.82}},
+        {"tool": "search_knowledge", "meta": {"top_score": None, "best_score": 0.41}},
+    ]) == {"top_score": 0.82, "best_score": 0.82}
+    assert reason_act_kb_diag([
+        {"tool": "search_knowledge", "meta": {"top_score": 0.82, "best_score": 0.82}},
+        {"tool": "search_knowledge", "meta": {}},
+    ]) == {"top_score": 0.82, "best_score": 0.82}
+    assert reason_act_kb_diag([
+        {"tool": "search_knowledge", "meta": {}},
+        {"tool": "who_is_free", "ok": True},
+    ]) == {"top_score": None, "best_score": None}
+
+
+def _kb_then_answer_llm(first_query, second_query):
+    return FakeToolChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{
+                    "name": "search_knowledge",
+                    "args": {"query": first_query},
+                    "id": "call-kb-1",
+                    "type": "tool_call",
+                }],
+            ),
+            AIMessage(
+                content="",
+                tool_calls=[{
+                    "name": "search_knowledge",
+                    "args": {"query": second_query},
+                    "id": "call-kb-2",
+                    "type": "tool_call",
+                }],
+            ),
+            AIMessage(content="场地费是 50 元 / 小时。"),
+        ]
+    )
+
+
+def test_reason_act_consult_keeps_earlier_hit_when_later_search_is_empty(monkeypatch):
+    kb = FakeKb(search_plan=[
+        {"docs": [{
+            "id": 2,
+            "category": "收费",
+            "score": 0.82,
+            "content": "收费分为开桌和主持两部分，场地费 50 元/小时。",
+        }]},
+        {"docs": []},
+    ])
+    kb.last_meta = {"top_score": 0.99, "best_score": 0.99}
+    out = _call(
+        monkeypatch,
+        _deps(_kb_then_answer_llm("场地费多少？", "收费标准"), consultant=kb),
+        _state(),
+    )
+
+    assert out["diag"]["path"] == "reason_act"
+    assert out["diag"]["top_score"] == 0.82
+    assert out["diag"]["best_score"] == 0.82
+    assert kb.calls == ["场地费多少？", "收费标准"]
+
+
+def test_reason_act_consult_keeps_earlier_hit_when_later_search_fails(monkeypatch):
+    kb = FakeKb(search_plan=[
+        {"docs": [{
+            "id": 2,
+            "category": "收费",
+            "score": 0.82,
+            "content": "收费分为开桌和主持两部分，场地费 50 元/小时。",
+        }]},
+        {"error": KnowledgeUnavailable("faiss 崩了")},
+    ])
+    kb.last_meta = {"top_score": 0.99, "best_score": 0.99}
+    out = _call(
+        monkeypatch,
+        _deps(_kb_then_answer_llm("场地费多少？", "收费标准"), consultant=kb),
+        _state(),
+    )
+
+    assert out["diag"]["path"] == "reason_act"
+    assert out["diag"]["top_score"] == 0.82
+    assert out["diag"]["best_score"] == 0.82
+    assert kb.calls == ["场地费多少？", "收费标准"]
+
+
+def test_reason_act_consult_pending_ask_keeps_search_scores(monkeypatch):
+    kb = FakeKb()
+    kb.last_meta = {"top_score": 0.99, "best_score": 0.99}
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "search_knowledge",
+                    "args": {"query": "怎么玩"},
+                    "id": "call-kb",
+                    "type": "tool_call",
+                },
+                {
+                    "name": CLARIFY_TOOL_NAME,
+                    "args": {
+                        "question": "你想问哪款游戏的玩法？",
+                        "missing": "game",
+                        "options": ["血染钟楼", "晴日岛"],
+                    },
+                    "id": "ask-1",
+                    "type": "tool_call",
+                },
+            ],
+        )
+    ])
+    out = _call(
+        monkeypatch,
+        _deps(llm, consultant=kb, catalog=FakeCatalog(["血染钟楼", "晴日岛"])),
+        _state("怎么玩"),
+    )
+
+    assert "哪款游戏" in out["replies"][0]
+    assert len(out["pending"]) == 1
+    assert out["diag"]["path"] == "reason_act"
+    assert out["diag"]["top_score"] == 0.82
+    assert out["diag"]["best_score"] == 0.82
+    assert kb.calls == ["怎么玩"]
 
 
 def test_reason_act_consult_pending_ask_short_circuits(monkeypatch):
@@ -471,7 +629,9 @@ def test_reason_act_consult_pending_ask_short_circuits(monkeypatch):
     assert pending["missing"] == ["start_time"]
     assert pending["source"] == "consult"
     assert out["draft"] == {}
-    assert out["diag"]["path"] == "react"
+    assert out["diag"]["path"] == "reason_act"
+    assert out["diag"]["top_score"] is None
+    assert out["diag"]["best_score"] is None
     assert len(llm.calls) == 1, "缺槽追问应该立即结束，不再让模型改写问句"
 
 
@@ -548,7 +708,7 @@ def test_reason_act_consult_max_tool_rounds_forces_summary(monkeypatch):
     assert len(kb.calls) == 2
     summary_messages = llm.calls[2]
     assert any("工具调用预算已用尽" in str(m.content) for m in summary_messages)
-    assert out["diag"]["path"] == "react"
+    assert out["diag"]["path"] == "reason_act"
 
 
 def test_reason_act_consult_summary_failure_falls_back(monkeypatch):
@@ -577,7 +737,7 @@ def test_reason_act_consult_summary_failure_falls_back(monkeypatch):
     assert len(kb.calls) == 1
 
 
-def test_react_consult_max_tool_calls_per_round_limits_extra_calls(monkeypatch):
+def test_reason_act_consult_max_tool_calls_per_round_limits_extra_calls(monkeypatch):
     monkeypatch.setenv("CONSULT_REASON_ACT_MAX_TOOL_CALLS_PER_ROUND", "1")
     kb = FakeKb()
     llm = FakeToolChatModel([
@@ -605,7 +765,7 @@ def test_react_consult_max_tool_calls_per_round_limits_extra_calls(monkeypatch):
     assert "50 元" in out["replies"][0]
     assert kb.calls == ["场地费"], "同一轮超过上限的第二个工具不应执行"
     assert len(llm.calls) == 2
-    assert out["diag"]["path"] == "react"
+    assert out["diag"]["path"] == "reason_act"
 
 
 def test_reason_act_consult_max_model_calls_is_hard_cap(monkeypatch):
@@ -638,7 +798,7 @@ def test_reason_act_consult_max_model_calls_is_hard_cap(monkeypatch):
     assert FAIL in out["replies"][0]
     assert len(llm.calls) == 2, "达到 max_model_calls 后不能再调用大模型"
     assert kb.calls == ["场地费"], "第 2 次模型调用返回的 tool_calls 不再执行业务工具"
-    assert out["diag"]["path"] == "react"
+    assert out["diag"]["path"] == "reason_act"
 
 
 def test_reason_act_consult_max_clarify_rounds_config(monkeypatch):
@@ -666,8 +826,8 @@ def test_reason_act_consult_max_clarify_rounds_config(monkeypatch):
         "cursor": 0,
         "draft": {},
         "pending": {},
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
     }
     out = _call(monkeypatch, _deps(llm, consultant=FakeKb()), state)
 
@@ -704,8 +864,8 @@ def test_reason_act_consult_prompt_uses_configured_clarify_rounds(monkeypatch):
         "cursor": 0,
         "draft": {},
         "pending": {},
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
     }
     out = _call(monkeypatch, _deps(llm, consultant=FakeKb()), state)
 
@@ -846,8 +1006,8 @@ def test_reason_act_consult_ask_user_question_creates_pending_and_replay_continu
         "cursor": 0,
         "draft": {},
         "pending": {},
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
     }
     out2 = _call(monkeypatch, _deps(llm2, consultant=kb, catalog=catalog), replay_state)
 
@@ -882,8 +1042,8 @@ def test_reason_act_consult_stops_after_two_clarify_rounds(monkeypatch):
         "cursor": 0,
         "draft": {},
         "pending": {},
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
     }
     out = _call(monkeypatch, _deps(llm, consultant=FakeKb()), state)
 
@@ -892,7 +1052,7 @@ def test_reason_act_consult_stops_after_two_clarify_rounds(monkeypatch):
     assert len(llm.calls) == 1, "达到追问上限后不再让模型循环"
 
 
-def test_consult_clarify_pending_is_replayed_by_entry_and_resumes_react(monkeypatch):
+def test_consult_clarify_pending_is_replayed_by_entry_and_resumes_reason_act(monkeypatch):
     kb = FakeKb(docs=[{
         "id": 7, "category": "游戏介绍", "score": 0.8,
         "content": "血染钟楼是社交推理游戏，白天讨论投票，夜里按身份行动。",
@@ -935,8 +1095,8 @@ def test_consult_clarify_pending_is_replayed_by_entry_and_resumes_react(monkeypa
         AIMessage(content="《血染钟楼》白天讨论投票、夜里按身份行动。"),
     ])
     consult_state = {
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
         "draft": {},
         "pending": {},
         "history": [],
@@ -1010,7 +1170,7 @@ def test_run_reason_act_consult_returns_trace_and_handles_empty_final():
     assert result["trace"] == []
 
 
-def test_react_second_fragment_inherits_current_turn_subject_and_separates_history(monkeypatch):
+def test_reason_act_second_fragment_inherits_current_turn_subject_and_separates_history(monkeypatch):
     """旧历史有「介绍晴日岛」，本轮第二片段「怎么玩」必须继承血染钟楼。"""
     kb = FakeKb(docs=[{
         "id": 5, "category": "游戏介绍", "score": 0.77,
@@ -1052,8 +1212,8 @@ def test_react_second_fragment_inherits_current_turn_subject_and_separates_histo
         "cursor": 1,
         "draft": {},
         "pending": {},
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
         "history": [
             {"user": "介绍晴日岛", "reply": "晴日岛是一款岛屿主题的轻中度策略游戏。"},
         ],
@@ -1074,7 +1234,7 @@ def test_react_second_fragment_inherits_current_turn_subject_and_separates_histo
     assert payload["earlier_history_reference_only"][0]["user"] == "介绍晴日岛"
 
 
-def test_react_no_current_subject_does_not_pick_a_game_from_old_history(monkeypatch):
+def test_reason_act_no_current_subject_does_not_pick_a_game_from_old_history(monkeypatch):
     """本轮和前文都没有主语时，旧历史里的游戏只能作为参考。"""
     llm = FakeToolChatModel([AIMessage(content="请问你想问哪款游戏的玩法？")])
     state = {
@@ -1090,8 +1250,8 @@ def test_react_no_current_subject_does_not_pick_a_game_from_old_history(monkeypa
         "cursor": 0,
         "draft": {},
         "pending": {},
-        "conversation_id": "c-react",
-        "user_id": "u-react",
+        "conversation_id": "c-reason-act",
+        "user_id": "u-reason-act",
         "history": [
             {"user": "介绍晴日岛", "reply": "晴日岛是一款岛屿主题的轻中度策略游戏。"},
         ],

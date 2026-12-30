@@ -51,6 +51,31 @@ def test_middleware_executes_tool_and_records_trace():
     assert "hi" in str(outcome.messages[0].content)
 
 
+def test_middleware_preserves_tool_result_meta_in_trace():
+    async def meta_tool(text: str = "") -> str:
+        return json.dumps({
+            "ok": True,
+            "meta": {"top_score": 0.8, "best_score": 0.9},
+        }, ensure_ascii=False)
+
+    tool = StructuredTool.from_function(
+        coroutine=meta_tool, name="meta_tool", description="返回带 meta 的结果"
+    )
+    outcome = asyncio.run(
+        _middleware([tool]).execute(
+            [{"name": "meta_tool", "args": {"text": "x"}, "id": "call-meta"}],
+            messages=[],
+        )
+    )
+
+    assert outcome.trace == [{
+        "tool": "meta_tool",
+        "args": {"text": "x"},
+        "ok": True,
+        "meta": {"top_score": 0.8, "best_score": 0.9},
+    }]
+
+
 def test_middleware_rejects_unknown_tool_without_invoking_it():
     sink = []
     middleware = _middleware([_echo_tool(sink)])

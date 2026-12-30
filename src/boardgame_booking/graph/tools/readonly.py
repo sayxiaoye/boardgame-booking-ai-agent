@@ -133,6 +133,7 @@ def build_readonly_tools(
                 "status": "unavailable",
                 "error": "knowledge_unavailable",
                 "text": "知识库暂时不可用，请稍后再试。",
+                "meta": {},
             })
         try:
             docs, meta = await search(search_query, top_k=3)
@@ -143,6 +144,7 @@ def build_readonly_tools(
                 "status": "unavailable",
                 "error": "knowledge_unavailable",
                 "text": "知识库暂时不可用，请稍后再试。",
+                "meta": {},
             })
         except Exception:
             await _record([])
@@ -151,6 +153,7 @@ def build_readonly_tools(
                 "status": "error",
                 "error": "knowledge_query_failed",
                 "text": "知识库查询失败，请稍后再试。",
+                "meta": {},
             })
         evidence = []
         for doc in docs or []:
@@ -167,9 +170,18 @@ def build_readonly_tools(
         if isinstance(meta, dict):
             meta_out = {
                 key: meta.get(key)
-                for key in ("top_score", "best_score", "cut", "gate", "kept", "judged_ok")
+                for key in ("best_score", "cut", "gate", "kept", "judged_ok")
                 if key in meta
             }
+        scores = [
+            float(doc["score"])
+            for doc in evidence
+            if isinstance(doc.get("score"), (int, float))
+        ]
+        meta_out["top_score"] = max(scores) if scores else None
+        meta_out.setdefault(
+            "best_score", meta.get("best_score") if isinstance(meta, dict) else None
+        )
         await _record(docs or [])
         payload = {
             "ok": True,

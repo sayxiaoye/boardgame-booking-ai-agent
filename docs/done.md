@@ -17,6 +17,21 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/30_11:16:24 · ReAct 诊断分数改记本轮最高完成检索**（2026-12-30）——
+  `consult.py` 新增 `reason_act_kb_diag`：从本轮 trace 汇总完成的 `search_knowledge` 分数，
+  `top_score` / `best_score` 取最高值；失败步骤（`meta` 为空）跳过；回答成功与追问短路两条出口共用。
+  先命中后搜空、先命中后失败、先检索再追问时，不再被最后一次空结果或失败盖掉。旧确定性路径仍读
+  `consultant.last_meta`。测试覆盖汇总函数与上述三条回归，并断言只追问、未检索时分数为 `None`；
+  同步 `docs/observability.md`。**验证**：`pytest -q` **654 passed, 19 deselected**。
+
+- [x] **2026/12/29_16:10:00 · ReAct 检索分数改读工具返回 meta**（2026-12-29）——
+  `readonly.search_knowledge` 根据命中文档计算 `meta.top_score`，失败路径返回 `meta: {}`；
+  `ToolExecutionMiddleware` 把工具结果里的 `meta` 透传到 trace 步骤；`consult.py` ReAct 分支读取最后一个
+  带 `meta` 的 `search_knowledge` trace，不再读 `consultant.last_meta`（旧确定性路径保持不动）；测试删除
+  `FakeRetriever` 写 `last_meta` 的伪行为，改为预置旧值 `0.99` 验证不会误用，并补充未调用知识工具时
+  `diag` 为 `None`、中间件透传 `meta` 的测试；同步 README 与 `docs/observability.md`。
+  **验证**：`pytest -q` **650 passed, 19 deselected**。
+
 - [x] **2026/12/29_15:55:00 · search_knowledge 状态契约收敛到工具层**（2026-12-29）——
   `search_knowledge` 空结果补自带 `text`（「暂时没有检索到相关资料。」）；`prompts.py` 删除
   `status=...` 枚举，只保留「按返回 text 说明回答；没命中不编造；故障不说成没资料、不反复重试」的

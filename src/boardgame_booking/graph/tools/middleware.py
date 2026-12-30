@@ -130,6 +130,7 @@ class ToolExecutionMiddleware:
                 )
                 continue
             tool_calls_seen += 1
+            parsed = None
             if name not in self.allowed_names or name not in self.tool_by_name:
                 observation = {"ok": False, "error": f"不允许或未知的工具：{name}"}
                 ok = False
@@ -155,7 +156,10 @@ class ToolExecutionMiddleware:
                         if "options" in clarify:
                             current_pending["options"] = clarify["options"]
 
-            next_trace.append({"tool": name, "args": args, "ok": ok})
+            trace_step = {"tool": name, "args": args, "ok": ok}
+            if isinstance(parsed, dict) and isinstance(parsed.get("meta"), dict):
+                trace_step["meta"] = dict(parsed["meta"])
+            next_trace.append(trace_step)
             next_messages.append(
                 ToolMessage(
                     content=truncate_observation(json_text(observation)),
