@@ -33,9 +33,9 @@ pytest tests/test_graph.py -q
 | `text.py` | 回复文案 | `[REPLY][谁]` / `[THOUGHT][谁]` 统一收口 |
 | `nodes/` | 节点 | 按副作用拆分：entry / classify / booking / consult / commit / finish |
 | `graph.py` | 主图接线 | 12 个节点（含 commit 子图与 weather_reminder）+ 条件边 + checkpointer |
-| `tools/` | 公共工具层 | `readonly.py` 7 个只读工具 / `clarify.py` 澄清工具 / `middleware.py` 执行与澄清中间件 / `payload.py` 编码截断 |
+| `tools/` | 公共工具层 | `readonly.py` 8 个只读工具 / `clarify.py` 澄清工具 / `middleware.py` 执行与澄清中间件 / `payload.py` 编码截断 |
 | `subgraphs/commit.py` | 提交子图 | check / ask / lookup / summary / write |
-| `subgraphs/consult_reason_act/` | 咨询 ReAct 子图（`CONSULT_REASON_ACT=1` 时在 consult 节点内调用） | `state.py` 状态契约 / `prompts.py` 提示词 / `graph.py` 循环接线与 runner；工具从 `graph/tools/` 组合 |
+| `subgraphs/consult_reason_act/` | 咨询 ReAct 子图（模型支持 `bind_tools` 时在 consult 节点内调用） | `state.py` 状态契约 / `prompts.py` 提示词 / `graph.py` 循环接线与 runner；工具从 `graph/tools/` 组合 |
 | `demo.py` | 离线演示 | 五轮：咨询追问 → 预约追问 → 摘要 → 落单 |
 | `examples/live_chat.py` | 真机验证 | 证明能接上你现有的 FactualResponder / 知识库 |
 

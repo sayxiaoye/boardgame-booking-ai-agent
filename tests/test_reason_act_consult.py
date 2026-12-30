@@ -143,6 +143,9 @@ class FakeCatalog:
     def find_games(self, text):
         return [game for game in self.games if game["name"] in str(text)]
 
+    def list_games(self):
+        return list(self.games)
+
     def resolve_game(self, text):
         if not str(text or "").strip():
             return None
@@ -223,14 +226,12 @@ _TEST_BUDGET_ENV = {
 
 
 def _set_budget_env(monkeypatch, **overrides):
-    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
     values = {**_TEST_BUDGET_ENV, **{k: str(v) for k, v in overrides.items()}}
     for name, value in values.items():
         monkeypatch.setenv(name, value)
 
 
 def _call(monkeypatch, deps, state):
-    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
     for name, value in _TEST_BUDGET_ENV.items():
         if name not in os.environ:
             monkeypatch.setenv(name, value)
@@ -242,17 +243,12 @@ def _tools_by_name(deps, **kwargs):
     return {tool.name: tool for tool in build_reason_act_consult_tools(deps, **kwargs)}
 
 
-def test_reason_act_flag_defaults_off_and_budgets_require_env(monkeypatch):
-    monkeypatch.delenv("CONSULT_REASON_ACT", raising=False)
+def test_reason_act_budgets_require_env(monkeypatch):
     for name in (*_TEST_BUDGET_ENV, "CONSULT_REASON_ACT_MAX_STEPS"):
         monkeypatch.delenv(name, raising=False)
-    assert reason_act_consult.enabled() is False
+    assert not hasattr(reason_act_consult, "enabled")
 
-    # 没有代码默认值：启用前后缺任何一项都直接报错
-    with pytest.raises(ValueError):
-        reason_act_consult.load_budgets()
-
-    monkeypatch.setenv("CONSULT_REASON_ACT", "1")
+    # 没有代码默认值：缺任何一项都直接报错
     with pytest.raises(ValueError):
         reason_act_consult.load_budgets()
 
@@ -289,13 +285,13 @@ def test_reason_act_flag_defaults_off_and_budgets_require_env(monkeypatch):
         reason_act_consult.load_budgets()
 
 
-def test_tools_are_seven_readonly_plus_clarify_and_no_old_lookup_store_facts():
+def test_tools_are_eight_readonly_plus_clarify_and_no_old_lookup_store_facts():
     tools = _tools_by_name(_deps(None, consultant=FakeKb(), factual=_responder()))
     assert set(tools) == set(ALLOWED_TOOL_NAMES)
     assert set(READ_ONLY_TOOL_NAMES).issubset(tools)
     assert CLARIFY_TOOL_NAME in tools
     assert "lookup_store_facts" not in tools
-    assert len(tools) == 8
+    assert len(tools) == 9
 
 
 def test_search_knowledge_returns_raw_evidence_without_generating():
@@ -361,9 +357,59 @@ def test_system_prompt_keeps_knowledge_policy_without_status_enum():
     assert 'status="error"' not in prompt
     assert "不能把故障说成没有相关资料" in prompt
     assert "不要反复重试" in prompt
+    assert "list_games()" in prompt
+    assert "完整目录" in prompt
 
 
-def test_get_game_info_returns_catalog_fields_and_rejects_unknown():
+def test_list_games_tool_returns_complete_catalog():
+    catalog = FakeCatalog(["血染钟楼", "晴日岛"])
+    tools = _tools_by_name(_deps(None, catalog=catalog))
+
+    payload = json.loads(asyncio.run(tools["list_games"].ainvoke({})))
+
+    assert payload["ok"] is True
+    assert payload["count"] == 2
+    assert [g["name"] for g in payload["games"]] == ["血染钟楼", "晴日岛"]
+    assert payload["games"][0]["min_players"] == 5
+    assert payload["games"][0]["max_players"] == 12
+    assert payload["games"][0]["allowed_host_types"] == ["pro_host"]
+
+    empty_payload = json.loads(asyncio.run(
+        _tools_by_name(_deps(None, catalog=FakeCatalog([])))["list_games"].ainvoke({})
+    ))
+    assert empty_payload["ok"] is True
+    assert empty_payload["games"] == []
+    assert empty_payload["count"] == 0
+    assert "还没有" in empty_payload["text"]
+
+
+def test_reason_act_consult_lists_games_via_tool(monkeypatch):
+    catalog = FakeCatalog(["血染钟楼", "晴日岛"])
+    llm = FakeToolChatModel([
+        AIMessage(
+            content="",
+            tool_calls=[{
+                "name": "list_games",
+                "args": {},
+                "id": "call-games",
+                "type": "tool_call",
+            }],
+        ),
+        AIMessage(content="店里现在可以约：血染钟楼、晴日岛。"),
+    ])
+    out = _call(monkeypatch, _deps(llm, catalog=catalog, consultant=FakeKb()), _state("游戏都有什么"))
+
+    assert out["diag"]["path"] == "reason_act"
+    assert "血染钟楼" in out["replies"][0]
+    tool_messages = [
+        message for message in llm.calls[1] if isinstance(message, ToolMessage)
+    ]
+    assert tool_messages, "第二次模型调用应包含 list_games 的工具结果"
+    assert "血染钟楼" in str(tool_messages[0].content)
+    assert "晴日岛" in str(tool_messages[0].content)
+
+
+def test_game_info_returns_catalog_fields_and_rejects_unknown():
     tools = _tools_by_name(_deps(None, catalog=FakeCatalog(["血染钟楼"])))
 
     ok = asyncio.run(tools["get_game_info"].ainvoke({"game_name": "血染钟楼"}))
@@ -892,15 +938,13 @@ def test_reason_act_consult_bind_failure_falls_back_to_legacy(monkeypatch):
     assert kb.legacy_calls == ["场地费多少？"]
 
 
-def test_reason_act_consult_disabled_keeps_legacy_path(monkeypatch):
-    monkeypatch.delenv("CONSULT_REASON_ACT", raising=False)
+def test_reason_act_consult_without_llm_keeps_legacy_path(monkeypatch):
     kb = FakeKb("legacy 回答")
-    llm = FakeToolChatModel([AIMessage(content="不应该调用模型")])
+    llm = None
     nodes = make_consult_nodes(_deps(llm, consultant=kb))
     out = asyncio.run(nodes["consult"](_state()))
 
     assert "legacy 回答" in out["replies"][0]
-    assert llm.calls == []
     assert out["diag"]["path"] == "kb"
 
 

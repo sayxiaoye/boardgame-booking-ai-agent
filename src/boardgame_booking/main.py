@@ -124,8 +124,7 @@ async def lifespan(application: FastAPI):
 def create_app() -> FastAPI:
     """创建FastAPI应用实例"""
     load_dotenv()
-    if reason_act_consult.enabled():
-        reason_act_consult.load_budgets()
+    reason_act_consult.load_budgets()
     session_secret = require_session_secret()
 
     docs_on = security.docs_enabled()

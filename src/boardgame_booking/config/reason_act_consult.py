@@ -1,6 +1,6 @@
-"""咨询只读 ReAct 的开关与预算配置（环境变量唯一源，无代码默认值）。
+"""咨询只读 ReAct 的预算配置（环境变量唯一源，无代码默认值）。
 
-默认关闭：`CONSULT_REASON_ACT` 未开启时不需要预算配置；一旦启用（`1/true/yes/on`），
+咨询默认优先走只读 ReAct，不再提供启用开关。
 以下四项必须全部由环境变量提供且为正整数，缺失或非法直接抛 `ValueError`：
 - `CONSULT_REASON_ACT_MAX_TOOL_ROUNDS`
 - `CONSULT_REASON_ACT_MAX_MODEL_CALLS`
@@ -32,15 +32,10 @@ _BUDGET_ENV = {
 }
 
 
-def enabled() -> bool:
-    raw = (os.getenv("CONSULT_REASON_ACT") or "").strip().lower()
-    return raw in ("1", "true", "yes", "on")
-
-
 def _required_positive_int(name: str) -> int:
     raw = (os.getenv(name) or "").strip()
     if not raw:
-        raise ValueError(f"启用 CONSULT_REASON_ACT 时必须设置环境变量 {name}")
+        raise ValueError(f"必须设置环境变量 {name}")
     try:
         value = int(raw)
     except ValueError as exc:

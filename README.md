@@ -495,7 +495,7 @@ pytest -m smoke
 
 | 项 | 数量 | 说明 |
 |---|---|---|
-| `pytest` | **650 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、ReAct 咨询、文档约定等守卫 |
+| `pytest` | **653 passed / 19 deselected** | 含分层、协议、文案、天气、行为、观测、LLM 可靠性、偏好记忆、会话历史、片段循环、安全开关/权限/限流/备份、部署配置、ReAct 咨询、文档约定等守卫 |
 | `pytest -m smoke` | 19 passed | 真模型，慢，默认不跑 |
 | 对话级评估 | **36 条**（`--runs 1` 全过，基线 `data/eval_reports/20261222_110841.json`） | 断言最终状态 + 轨迹；改语料后重跑 `tools/eval_coverage.py` |
 
@@ -544,24 +544,24 @@ docker compose up -d
 
 > 不要在已有数据卷上执行 `docker compose down -v`：会删除命名卷里的账号、预约、会话和 checkpoints，且无法恢复。
 
-## 咨询 ReAct（可选）
+## 咨询 ReAct
 
-默认仍走确定性 `consult`。在 `.env` 设置 `CONSULT_REASON_ACT=1` 后，咨询问题会走只读 ReAct 子图：
+咨询默认优先走只读 ReAct 子图（模型支持 `bind_tools` 时）；模型不支持 `bind_tools` 或 ReAct 异常时回退确定性 `consult` 路径：
 
-- 只暴露 7 个只读查询工具 + 1 个澄清工具 `ask_user_question`：
+- 只暴露 8 个只读查询工具 + 1 个澄清工具 `ask_user_question`：
+  - 游戏目录：`list_games`（完整游戏目录）、`get_game_info`（单款游戏）
   - 知识/天气：`search_knowledge`（返回命中文档原文与相关度，不二次生成；`status=ok/empty/unavailable/error` 区分命中、空结果与知识库故障，结果自带说明 `text`，失败也会补记 consultation 行为）、`get_weather`
-  - 事实：`get_game_info`、`get_host_profile`、`list_hosts`、`who_is_free`、`get_host_schedule`
+  - 事实：`get_host_profile`、`list_hosts`、`who_is_free`、`get_host_schedule`
   - 澄清：`ask_user_question(question, missing, options)`，仅业务关键信息缺失/歧义/业务选择时使用，每次只问一个核心问题；连续追问上限由 `CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS` 控制（prompt 与代码使用同一个配置值），用户答“不知道/随便”走 fallback
 - 不暴露写库/取消/改草稿操作；工具缺参追问会转成现有 pending
 - 公共层：`src/boardgame_booking/graph/tools/` 提供只读工具、`ask_user_question` 与通用 `ToolExecutionMiddleware`（工具执行、ask 解析、追问上限）
-- `CONSULT_REASON_ACT=1` 时，四项预算**只从环境变量读取，代码不再提供默认值**（缺失/非法直接报错，启动时校验）：
+- 四项预算**只从环境变量读取，代码不再提供默认值**（缺失/非法直接报错，启动时校验）：
   - `CONSULT_REASON_ACT_MAX_TOOL_ROUNDS` 工具执行轮次上限，达上限后再调用一次无工具强制总结
   - `CONSULT_REASON_ACT_MAX_MODEL_CALLS` 模型调用总次数硬上限（含总结），用尽后直接兜底、不再调模型
   - `CONSULT_REASON_ACT_MAX_TOOL_CALLS_PER_ROUND` 单轮工具调用数上限，超出部分不执行并回填 `skipped` 错误观察
   - `CONSULT_REASON_ACT_MAX_CLARIFY_ROUNDS` 连续澄清追问上限
   - 示例值见 `.env.example`；运行值以 `.env` / 部署环境变量为准
-- 查询异常时自动回退原有确定性 consult 路径
-- 默认关闭用于先做评估对比；咨询子图实现见 `src/boardgame_booking/graph/subgraphs/consult_reason_act/`
+- 查询异常时自动回退原有确定性 consult 路径；咨询子图实现见 `src/boardgame_booking/graph/subgraphs/consult_reason_act/`
 
 ## 后续规划
 

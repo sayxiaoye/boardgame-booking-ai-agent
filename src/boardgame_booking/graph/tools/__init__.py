@@ -1,6 +1,6 @@
 """公共工具层：只读查询工具与通用澄清/执行中间件。
 
-- `readonly.py`：7 个只读查询工具（依赖 deps 注入，不写库）；
+- `readonly.py`：8 个只读查询工具（依赖 deps 注入，不写库）；
 - `clarify.py`：通用澄清工具 `ask_user_question` 与参数校验；
 - `middleware.py`：与具体业务无关的工具执行、ToolMessage、pending_ask 与追问上限；
 - `payload.py`：工具 payload 的 JSON 编码与截断。

@@ -1,4 +1,4 @@
-"""公共只读查询工具：7 个只读工具（不写库、不改草稿）。
+"""公共只读查询工具：8 个只读工具（不写库、不改草稿）。
 
 约定：
 - 每个工具只调用现有领域查询（factual / consultant / catalog / weather），不写库、不改草稿；
@@ -28,6 +28,7 @@ from boardgame_booking.services.knowledge_service import KnowledgeUnavailable
 
 READ_ONLY_TOOL_NAMES = (
     "search_knowledge",
+    "list_games",
     "get_game_info",
     "get_host_profile",
     "list_hosts",
@@ -193,6 +194,29 @@ def build_readonly_tools(
             payload["text"] = "暂时没有检索到相关资料。"
         return truncate_observation(json_text(payload))
 
+    async def list_games() -> str:
+        """列出游戏目录里的全部游戏：人数、建议时长、主持要求。"""
+        catalog = getattr(deps, "catalog", None)
+        if catalog is None:
+            return json_text({"ok": False, "error": "游戏目录不可用"})
+        try:
+            games = catalog.list_games()
+        except Exception:
+            return json_text({"ok": False, "error": "游戏目录查询失败"})
+        items = [
+            _game_fields(game)
+            for game in (games or [])
+            if isinstance(game, dict)
+        ]
+        payload: Dict[str, Any] = {
+            "ok": True,
+            "games": items,
+            "count": len(items),
+        }
+        if not items:
+            payload["text"] = "目前目录里还没有可预约的游戏。"
+        return truncate_observation(json_text(payload))
+
     async def get_game_info(game_name: str) -> str:
         """查游戏目录：适合人数、建议时长、是否需要主持、可选主持类型。"""
         catalog = getattr(deps, "catalog", None)
@@ -311,6 +335,11 @@ def build_readonly_tools(
             coroutine=search_knowledge,
             name="search_knowledge",
             description="检索门店知识库，返回命中文档原文与相关度（玩法/规则/收费/地址等）；不直接给最终结论。",
+        ),
+        StructuredTool.from_function(
+            coroutine=list_games,
+            name="list_games",
+            description="列出游戏目录里的全部游戏（人数、时长、主持要求）；回答有哪些游戏/完整清单时使用。",
         ),
         StructuredTool.from_function(
             coroutine=get_game_info,

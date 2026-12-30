@@ -17,6 +17,15 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/30_12:56:43 · 咨询统一走 ReAct：新增 list_games、移除开关与清单快路径**（2026-12-30）——
+  `graph/tools/readonly.py` 新增只读 `list_games()`（读 `deps.catalog.list_games()`，返回完整 `games/count`，空目录带 `text`），
+  工具集变为 8 个只读 + 1 个澄清；`prompts.py` 明确游戏清单必须走 `list_games()`，不得用
+  `search_knowledge` 拼清单；删除 `consult.py` 的 `asks_for_game_list` / `format_game_list` 及游戏清单快路径；
+  移除 `CONSULT_REASON_ACT` 开关与 `enabled()`，consult 在模型支持 `bind_tools` 时直接走 ReAct，
+  `main.create_app` 始终校验四项预算环境变量；`.env` / `.env.example` / `.env.production.example`、
+  README、graph/judgment 文档同步；测试新增 `list_games` payload/ReAct 测试并移除旧快路径测试；
+  现有 ReAct 异常回退确定性路径暂保留，fallback helper 另行讨论。**验证**：`pytest -q` **653 passed, 19 deselected**。
+
 - [x] **2026/12/30_11:16:24 · ReAct 诊断分数改记本轮最高完成检索**（2026-12-30）——
   `consult.py` 新增 `reason_act_kb_diag`：从本轮 trace 汇总完成的 `search_knowledge` 分数，
   `top_score` / `best_score` 取最高值；失败步骤（`meta` 为空）跳过；回答成功与追问短路两条出口共用。

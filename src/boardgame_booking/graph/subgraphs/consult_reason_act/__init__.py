@@ -1,4 +1,4 @@
-"""consult 只读 ReAct 子图（`CONSULT_REASON_ACT=1` 时由 `graph/nodes/consult.py` 调用）。
+"""consult 只读 ReAct 子图（由 `graph/nodes/consult.py` 在模型支持 bind_tools 时调用）。
 
 模块按「变更理由」拆三块（公共工具层在 `graph/tools/`）：
 

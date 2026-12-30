@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any, Dict, List, Optional
 
 from boardgame_booking.graph.nlu import build_query
@@ -14,7 +13,6 @@ from boardgame_booking.graph.pending import new_pending
 from boardgame_booking.graph.state import State
 from boardgame_booking.config import reason_act_consult
 from boardgame_booking.config.speakers import SPEAKER_CONSULT
-from boardgame_booking.config.host_types import host_type_label
 from boardgame_booking.domain.common.llm_errors import record_llm_error
 from boardgame_booking.domain.common.values import is_known
 from boardgame_booking.graph.subgraphs.consult_reason_act import run_reason_act_consult
@@ -22,49 +20,6 @@ from boardgame_booking.graph.text import ensure_line, line, push
 
 FAIL = "抱歉，暂时无法查询相关信息。"
 
-# 「把游戏列一遍」的措辞特征
-_LIST_HINT = re.compile(r"(都有|有哪些|哪些|哪几|几款|有什么|啥|清单|列表|都能玩|可以玩|都有啥)")
-
-
-def asks_for_game_list(text: str, catalog=None) -> bool:
-    """是不是"把游戏列一遍"这类问题。
-
-    这类问题向量检索天生答不了：top-k 只取片段，集合类问题永远拿不全。
-    所以直接读目录表 —— 数据只有一个真相源，增删游戏自动生效，
-    不需要再手写一份"游戏清单"文档跟着维护。
-
-    但**点名某一款**（"血染钟楼有什么特色"）不算，那是在问这款游戏的细节。
-    """
-    t = (text or "").strip()
-    if not t or ("游戏" not in t and "桌游" not in t):
-        return False
-    if not _LIST_HINT.search(t):
-        return False
-    if catalog is not None:
-        try:
-            if catalog.resolve_game(t):
-                return False
-        except Exception:
-            pass
-    return True
-
-
-def format_game_list(games: List[Dict[str, Any]]) -> str:
-    """把目录里的游戏拼成一条回复（不用模型，避免编）。"""
-    if not games:
-        return "目前目录里还没有可预约的游戏。"
-    lines = ["店里现在可以约这几款："]
-    for game in games:
-        span = f"{game['min_players']}–{game['max_players']} 人"
-        bit = f"· {game['name']}（{span}，约 {game['duration_min']} 分钟"
-        labels = "、".join(
-            host_type_label(item) for item in (game.get("allowed_host_types") or [])
-        )
-        if labels:
-            bit += f"，{labels}"
-        lines.append(bit + "）")
-    lines.append("想玩哪一款？我可以帮你查档期。")
-    return "\n".join(lines)
 
 def _host_names() -> set:
     """真实主持人姓名集合，用来过滤模型抽错的人名。
@@ -145,17 +100,6 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
 
         out: Dict[str, Any] = {"cursor": state.get("cursor", 0) + 1, "draft": draft}
 
-        # 列举类问题：向量检索拿不全清单，直接读目录表。
-        # 目录是唯一真相源 —— 加/删游戏自动生效，不用维护第二份清单文档。
-        if deps.catalog is not None and asks_for_game_list(original, deps.catalog):
-            try:
-                games = deps.catalog.list_games()
-            except Exception:
-                games = []
-            if games:
-                out["replies"] = push(state, line(SPEAKER_CONSULT, format_game_list(games)))
-                return out
-
         # 先查库、答不上再查知识库 —— 两条源互为兜底。
         # 之前是「NLU 说查哪个就只查哪个」：它把「有血染吗」判成知识库，
         # 而这句话在向量库里 0 命中，于是一条现成的档案被白白浪费，最后兜底成"无法查询"。
@@ -181,11 +125,10 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                 {"question_time": q_time, "question_host": q_host, "question_game": q_game},
             )
 
-        # ReAct 只读咨询（`CONSULT_REASON_ACT=1` 时启用；默认仍走下面的确定性路径）。
-        # 只做只读工具循环，不写库、不改草稿；异常时回退到原路径，保证可用性。
+        # ReAct 只读咨询：模型支持 bind_tools 时优先走子图；异常时回退到下面的确定性路径。
+        # 只做只读工具循环，不写库、不改草稿；异常健壮性 fallback 设计另行讨论。
         if (
-            reason_act_consult.enabled()
-            and deps.llm is not None
+            deps.llm is not None
             and callable(getattr(deps.llm, "bind_tools", None))
         ):
             prior_fragments = []
