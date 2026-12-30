@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from boardgame_booking.graph.nlu import build_query
+from boardgame_booking.graph.query import prepare_consult_query
 from boardgame_booking.graph.pending import new_pending
 from boardgame_booking.graph.state import State
 from boardgame_booking.config import reason_act_consult
@@ -21,20 +21,6 @@ from boardgame_booking.graph.text import ensure_line, line, push
 FAIL = "抱歉，暂时无法查询相关信息。"
 
 
-def _host_names() -> set:
-    """真实主持人姓名集合，用来过滤模型抽错的人名。
-
-    **不在这里缓存** —— 名单缓存只在 `HostService` 里一份。
-    每次构造一个 8 元素的 set 可以忽略不计，两份缓存不同步才是真问题。
-    """
-    try:
-        from boardgame_booking.services.host_service import HostService
-
-        return {h["name"] for h in HostService().get_all_hosts() if h.get("name")}
-    except Exception:
-        return set()
-
-
 def make_consult_nodes(deps) -> Dict[str, Any]:
     async def consult(state: State) -> Dict[str, Any]:
         item = state["items"][state["cursor"]]
@@ -42,14 +28,6 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
         # 只是**偏好顺序**，不是判定：先查库，答不上或标了 both 再查知识库。
         # 兼容旧键名 source —— 提示词改了，但模型可能还吐老字段。
         detail = item.get("source_pref") or item.get("source") or "auto"
-        slots = item.get("slots") or {}
-
-        # 这一问自己的参数（模型可能放在 question_* 或 slots 里，两边都收）
-        q_time = item.get("question_time") or slots.get("start_time") or ""
-        q_game = item.get("question_game") or slots.get("game") or ""
-        q_host = item.get("question_host") or slots.get("host_name") or ""
-        if q_host and q_host not in _host_names():
-            q_host = ""  # 模型抽错的人名不能进查询
 
         fragment = (item.get("fragment") or "").strip()
         # 检索用**用户原话** + 已确认的槽位，不用模型的转述。
@@ -76,20 +54,12 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
         # 该不该追问，交给 FactualResponder 自己判断 —— 它返回"请问…"时下面会转成 pending。
         # （之前的前置判断会让"店里有哪些主持人"被追问时间，是真机验证时发现的。）
 
-        query = build_query(
+        query = prepare_consult_query(
+            deps,
             original,
             draft,
-            {"question_time": q_time, "question_host": q_host, "question_game": q_game},
+            item,
         )
-        # 用户**已经点名**游戏时，不要把草稿里的旧游戏拼进查询 ——
-        # 否则「阿瓦隆几个人」会被答成"阿瓦隆 + 血染钟楼"两款（草稿里是血染）。
-        # 反过来说，用户只说"几个人"没点名时，草稿的游戏是必要的上下文。
-        if deps.catalog is not None and deps.catalog.find_games(original):
-            query = build_query(
-                original,
-                {k: v for k, v in draft.items() if k != "game"},
-                {"question_time": q_time, "question_host": q_host, "question_game": q_game},
-            )
 
         # ReAct 只读咨询：模型支持 bind_tools 时优先走子图；异常时回退到下面的确定性路径。
         # 只做只读工具循环，不写库、不改草稿；异常健壮性 fallback 设计另行讨论。

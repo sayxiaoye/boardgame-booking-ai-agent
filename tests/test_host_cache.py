@@ -67,13 +67,20 @@ def test_the_two_callers_share_one_source(monkeypatch):
     """consult 与 responder 拿的是同一份名单，不再是两份缓存。"""
     calls = _warm_then_count(monkeypatch)
 
-    from boardgame_booking.graph.nodes.consult import _host_names
+    from boardgame_booking.graph import Deps
+    from boardgame_booking.graph.query import prepare_consult_query
     from boardgame_booking.domain.factual.responder import FactualResponder
 
-    names = _host_names()
-    hosts = FactualResponder()._load_hosts()
+    facts = FactualResponder()
+    names = [h["name"] for h in facts.list_hosts()]
+    query = prepare_consult_query(
+        Deps(llm=None, factual=facts),
+        "谁有空",
+        {},
+        {"question_host": names[0]},
+    )
 
-    assert names == {h["name"] for h in hosts}
+    assert names[0] in query
     assert calls["n"] == 0
 
 

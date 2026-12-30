@@ -1,6 +1,7 @@
-"""NLU：拆句 + 逐片段理解 + 检索查询拼装。
+"""NLU：拆句 + 逐片段理解。
 
-拆句与理解的纯函数集中在此 —— 只有一份实现。
+拆句与理解的纯函数集中在此 —— 只有一份实现；检索 query 的清洗与拼装在
+`graph/query.py`。
 """
 
 from __future__ import annotations
@@ -198,24 +199,3 @@ async def understand(
         data.pop("ask", None)
 
     return data
-
-
-def build_query(original: str, draft: Dict[str, Any], item: Dict[str, Any]) -> str:
-    """把"原问题 + 已知槽位"拼成检索查询。
-
-    单说一句「下午3点」时，原始问题「谁有空」会丢，所以两边都带上。
-    """
-    parts = [original]
-    when = item.get("question_time") or draft.get("start_time") or ""
-    if when and str(when) not in original:
-        parts.append(str(when))
-    host = item.get("question_host") or ""
-    if host and str(host) not in original:
-        parts.append(str(host))
-    count = draft.get("player_count")
-    if count and str(count) not in original:
-        parts.append(f"{count}人")
-    game = item.get("question_game") or draft.get("game") or ""
-    if game and str(game) not in original:
-        parts.append(str(game))
-    return " ".join(p for p in parts if p)

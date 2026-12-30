@@ -1492,6 +1492,9 @@ def test_consult_answer_never_pollutes_the_booking_draft():
         def __init__(self):
             self.seen = []
 
+        def list_hosts(self):
+            return [{"name": "周宁"}]
+
         async def reply(self, text, agent=None):
             self.seen.append(text)
             if "周宁" not in text:

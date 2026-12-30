@@ -17,6 +17,22 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/30_15:57:08 · query.py 接管 Deps 适配**（2026-12-30）——
+  `query.py` 新增私有 `_host_names(deps)` / `_clean_host` / `_clean_game`，`prepare_consult_query`
+  改为直接接收 `deps` 并通过 `deps.factual.list_hosts()`、`deps.catalog.resolve_game/find_games`
+  完成查询清洗；`consult.py` 删除 `_host_names` 与对 `catalog` 的本地解包，只调用
+  `prepare_consult_query(deps, original, draft, item)`；`test_query_preparation.py` 改为 fake deps，
+  `test_host_cache.py` 通过查询准备入口验证同源；同步 `graph/README.md`。
+  **验证**：`pytest -q` **661 passed, 19 deselected**。
+
+- [x] **2026/12/30_15:37:14 · 查询准备独立为 graph/query.py**（2026-12-30）——
+  新增 `graph/query.py`：`build_query` 从 `nlu.py` 迁入，并新增纯函数 `prepare_consult_query`
+  （host 对照真实名单、game 走 `resolve_game`、保留原话、原话点名游戏时排除草稿旧 game）；
+  `consult.py` 改为通过 `Deps.factual.list_hosts()` / `catalog.resolve_game` 调用查询准备，
+  删除直接 import `HostService` 的旧 `_host_names()` 实现；同步 `graph/README.md` 文件职责表，
+  新增 `tests/test_query_preparation.py` 8 条单测；`tests/test_host_cache.py` 改走 factual 端口；
+  更新 README / observability 测试基线。**验证**：`pytest -q` **661 passed, 19 deselected**。
+
 - [x] **2026/12/30_14:00:13 · kb_diag 收回 ReAct 子图边界**（2026-12-30）——
   `consult_reason_act.state.ReasonActConsultResult` 新增 `kb_diag`；`graph.py` 内部 `reason_act_kb_diag`
   从本轮 trace 汇总完成检索的最高分，`run_reason_act_consult` 统一返回 `kb_diag`；`consult.py` 删除

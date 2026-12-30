@@ -61,3 +61,9 @@ Thumbs.db
 
 # --- Jupyter ---
 .ipynb_checkpoints/
+
+# --- Local working docs ---
+docs/observability.md
+docs/todo.md
+docs/done.md
+

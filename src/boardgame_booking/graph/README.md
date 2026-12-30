@@ -29,6 +29,7 @@ pytest tests/test_graph.py -q
 | `state.py` | 状态契约 | 两层：会话层（pending / draft / booking）/ turn 层 |
 | `pending.py` | 待答问题 | create / first / resolve / expire / read_answer |
 | `nlu.py` | 拆句 + 理解 | 拆句、意图与槽位理解 |
+| `query.py` | 查询准备 | 经 `Deps` 端口清洗模型抽取的 `question_*`（host 对照 `factual.list_hosts()`、game 走 `catalog.resolve_game()`）+ `build_query` 拼装检索 query |
 | `ports.py` | 端口 + 工厂 | 领域能力注入图节点的唯一入口 |
 | `text.py` | 回复文案 | `[REPLY][谁]` / `[THOUGHT][谁]` 统一收口 |
 | `nodes/` | 节点 | 按副作用拆分：entry / classify / booking / consult / commit / finish |
