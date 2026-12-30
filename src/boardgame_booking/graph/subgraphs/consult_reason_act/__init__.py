@@ -12,6 +12,7 @@
 from boardgame_booking.graph.subgraphs.consult_reason_act.graph import (
     build_reason_act_consult_graph,
     build_reason_act_consult_tools,
+    reason_act_kb_diag,
     resolve_subject_game,
     run_reason_act_consult,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "ReasonActConsultState",
     "build_reason_act_consult_graph",
     "build_reason_act_consult_tools",
+    "reason_act_kb_diag",
     "resolve_subject_game",
     "run_reason_act_consult",
 ]

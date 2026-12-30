@@ -4,7 +4,8 @@
   不与主图 `State` 共享字段 —— 父子状态不同构，所以在 `nodes/consult.py` 里调用编译好的图，
   而不是把子图挂成主图节点。
 - `ReasonActConsultResult`：`run_reason_act_consult` 的返回契约（边界转换的唯一出口），
-  由 `nodes/consult.py` 自己转成 pending / replies / diag。
+  含 `text / pending_ask / trace / subject_game / kb_diag`，由 `nodes/consult.py` 转成主图的
+  pending / replies / diag。
 """
 
 from __future__ import annotations
@@ -26,3 +27,4 @@ class ReasonActConsultResult(TypedDict):
     pending_ask: Optional[Dict[str, Any]]
     trace: List[Dict[str, Any]]
     subject_game: Optional[str]
+    kb_diag: Dict[str, Any]

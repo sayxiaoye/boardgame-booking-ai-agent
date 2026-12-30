@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from boardgame_booking.graph.nlu import build_query
 from boardgame_booking.graph.pending import new_pending
@@ -33,40 +33,6 @@ def _host_names() -> set:
         return {h["name"] for h in HostService().get_all_hosts() if h.get("name")}
     except Exception:
         return set()
-
-
-def _numeric_score(value: Any) -> Optional[float]:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def reason_act_kb_diag(trace: Optional[List[Any]]) -> Dict[str, Any]:
-    """从本轮 ReAct trace 汇总知识检索分数。
-
-    一轮可能检索多次：记完成检索里的最高分。失败步骤（meta 为空）不参与。
-    没调用知识工具，或本轮检索全部失败时，两个分数都是 None。
-    """
-    top_scores: List[float] = []
-    best_scores: List[float] = []
-    for step in trace or []:
-        if not isinstance(step, dict) or step.get("tool") != "search_knowledge":
-            continue
-        meta = step.get("meta")
-        if not isinstance(meta, dict):
-            continue
-        if "top_score" not in meta and "best_score" not in meta:
-            continue
-        top = _numeric_score(meta.get("top_score"))
-        best = _numeric_score(meta.get("best_score"))
-        if top is not None:
-            top_scores.append(top)
-        if best is not None:
-            best_scores.append(best)
-    return {
-        "top_score": max(top_scores) if top_scores else None,
-        "best_score": max(best_scores) if best_scores else None,
-    }
 
 
 def make_consult_nodes(deps) -> Dict[str, Any]:
@@ -155,6 +121,7 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
             except Exception as exc:
                 record_llm_error(exc)
             else:
+                kb_diag = dict(reason_act_out.get("kb_diag") or {})
                 pending_ask = reason_act_out.get("pending_ask")
                 if pending_ask:
                     ask_text = pending_ask.get("text") or "请补充一下需要的信息。"
@@ -176,13 +143,13 @@ def make_consult_nodes(deps) -> Dict[str, Any]:
                     out["replies"] = push(state, pq["text"])
                     out["diag"] = {
                         "path": "reason_act",
-                        **reason_act_kb_diag(reason_act_out.get("trace") or []),
+                        **kb_diag,
                     }
                     return out
 
                 out["diag"] = {
                     "path": "reason_act",
-                    **reason_act_kb_diag(reason_act_out.get("trace") or []),
+                    **kb_diag,
                 }
                 out["replies"] = push(
                     state, ensure_line(SPEAKER_CONSULT, reason_act_out.get("text") or FAIL)

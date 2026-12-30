@@ -17,6 +17,13 @@
 
 ## 已完成（最近在前）
 
+- [x] **2026/12/30_14:00:13 · kb_diag 收回 ReAct 子图边界**（2026-12-30）——
+  `consult_reason_act.state.ReasonActConsultResult` 新增 `kb_diag`；`graph.py` 内部 `reason_act_kb_diag`
+  从本轮 trace 汇总完成检索的最高分，`run_reason_act_consult` 统一返回 `kb_diag`；`consult.py` 删除
+  `reason_act_kb_diag` / `_numeric_score`，只读取 `reason_act_out["kb_diag"]` 并合并进 diag；
+  测试导入改为子图门面并断言结果含 `kb_diag`；`docs/observability.md` 同步说明。
+  **验证**：`pytest -q` **653 passed, 19 deselected**。
+
 - [x] **2026/12/30_12:56:43 · 咨询统一走 ReAct：新增 list_games、移除开关与清单快路径**（2026-12-30）——
   `graph/tools/readonly.py` 新增只读 `list_games()`（读 `deps.catalog.list_games()`，返回完整 `games/count`，空目录带 `text`），
   工具集变为 8 个只读 + 1 个澄清；`prompts.py` 明确游戏清单必须走 `list_games()`，不得用

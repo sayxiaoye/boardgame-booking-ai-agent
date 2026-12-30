@@ -112,7 +112,7 @@ tools/turn_stats.py                                  ← 读侧
 
 `consultant.last_meta` 是 `ConsultationProcessor` 上的一个字典：
 
-> ReAct 分支不使用 `consultant.last_meta`：`search_knowledge` 返回的 `meta` 会由 `ToolExecutionMiddleware` 写进本轮 trace，consult 汇总本轮完成检索的最高分。失败步骤（`meta` 为空）不参与；没有调用知识工具或本轮检索全部失败时分数为 `None`，不会误用上一轮旧值。追问短路时同样从本轮 trace 取分。
+> ReAct 分支不使用 `consultant.last_meta`：`search_knowledge` 返回的 `meta` 会由 `ToolExecutionMiddleware` 写进本轮 trace，ReAct 子图内部汇总成本轮完成检索的最高分并作为 `ReasonActConsultResult.kb_diag` 返回。失败步骤（`meta` 为空）不参与；没有调用知识工具或本轮检索全部失败时分数为 `None`，不会误用上一轮旧值。追问短路时同样返回同一份 `kb_diag`。
 
 ```python
 self.last_meta = {"kb_docs": 2, "top_score": 0.759}

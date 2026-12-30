@@ -16,7 +16,7 @@ from boardgame_booking.config.store import CITY
 from boardgame_booking.domain.factual.responder import FactualResponder
 from boardgame_booking.graph import Deps
 from boardgame_booking.graph.clock import now_iso
-from boardgame_booking.graph.nodes.consult import FAIL, make_consult_nodes, reason_act_kb_diag
+from boardgame_booking.graph.nodes.consult import FAIL, make_consult_nodes
 from boardgame_booking.graph.nodes.entry import make_entry_nodes
 from boardgame_booking.graph.pending import CLARIFY_FALLBACK_TEXT, new_pending
 from boardgame_booking.graph.subgraphs.consult_reason_act import (
@@ -24,6 +24,7 @@ from boardgame_booking.graph.subgraphs.consult_reason_act import (
     CLARIFY_TOOL_NAME,
     READ_ONLY_TOOL_NAMES,
     build_reason_act_consult_tools,
+    reason_act_kb_diag,
     run_reason_act_consult,
 )
 from boardgame_booking.graph.subgraphs.consult_reason_act.prompts import system_prompt
@@ -1212,6 +1213,7 @@ def test_run_reason_act_consult_returns_trace_and_handles_empty_final():
     assert result["text"] == ""
     assert result["pending_ask"] is None
     assert result["trace"] == []
+    assert result["kb_diag"] == {"top_score": None, "best_score": None}
 
 
 def test_reason_act_second_fragment_inherits_current_turn_subject_and_separates_history(monkeypatch):

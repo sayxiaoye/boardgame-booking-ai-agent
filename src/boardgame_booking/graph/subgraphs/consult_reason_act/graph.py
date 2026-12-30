@@ -78,6 +78,40 @@ def resolve_subject_game(
     return None
 
 
+def _numeric_score(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def reason_act_kb_diag(trace: Optional[List[Any]]) -> Dict[str, Any]:
+    """从本轮 ReAct trace 汇总知识检索分数。
+
+    一轮可能检索多次：记完成检索里的最高分。失败步骤（meta 为空）不参与。
+    没调用知识工具，或本轮检索全部失败时，两个分数都是 None。
+    """
+    top_scores: List[float] = []
+    best_scores: List[float] = []
+    for step in trace or []:
+        if not isinstance(step, dict) or step.get("tool") != "search_knowledge":
+            continue
+        meta = step.get("meta")
+        if not isinstance(meta, dict):
+            continue
+        if "top_score" not in meta and "best_score" not in meta:
+            continue
+        top = _numeric_score(meta.get("top_score"))
+        best = _numeric_score(meta.get("best_score"))
+        if top is not None:
+            top_scores.append(top)
+        if best is not None:
+            best_scores.append(best)
+    return {
+        "top_score": max(top_scores) if top_scores else None,
+        "best_score": max(best_scores) if best_scores else None,
+    }
+
+
 def build_reason_act_consult_graph(
     deps,
     *,
@@ -251,9 +285,11 @@ async def run_reason_act_consult(
         "trace": [],
     }
     result = await graph.ainvoke(initial)
+    trace = result.get("trace") or []
     return {
         "text": (result.get("final") or "").strip(),
         "pending_ask": result.get("pending_ask"),
-        "trace": result.get("trace") or [],
+        "trace": trace,
         "subject_game": subject_game,
+        "kb_diag": reason_act_kb_diag(trace),
     }
